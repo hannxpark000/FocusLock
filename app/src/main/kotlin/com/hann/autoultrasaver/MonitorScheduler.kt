@@ -185,10 +185,11 @@ object MonitorScheduler {
         accessibilityOk &&
         blockReason == null
       ) {
+        val s = AppStrings.fromContext(context)
         launchCountdownOrFallback(
           context = context,
           forceUltra = true,
-          reason = "Pil seviyesi %$batteryPct altına düştü. Otomatik geçiş yapılıyor:"
+          reason = s.countdownReasonBatteryFmt(batteryPct)
         )
         return 60L
       }
@@ -224,10 +225,11 @@ object MonitorScheduler {
         UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
         UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
       } else {
+        val s = AppStrings.fromContext(context)
         val reason = if (highTemp && todaySec < targetSec) {
-          "Pil sıcaklığı ${battery.tempCelsius.toInt()}°C üstüne çıktı. Otomatik geçiş yapılıyor:"
+          s.countdownReasonTempFmt(battery.tempCelsius.toInt())
         } else {
-          "Günlük ekran süresi limitine ulaşıldı. Otomatik geçiş yapılıyor:"
+          s.countdownReasonLimit
         }
         launchCountdownOrFallback(context = context, forceUltra = false, reason = reason)
       }

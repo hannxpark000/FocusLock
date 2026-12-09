@@ -267,14 +267,16 @@ object UsageStatsHelper {
 
   fun getLast7DaysScreenTime(context: Context, todaySeconds: Long? = null): List<DailyUsageEntry> {
     if (!hasUsageAccess(context)) return emptyList()
+    val s = AppStrings.fromContext(context)
     val calendarTodayKey = SaverPrefs.todayKey()
     val resetTodayKey = SaverPrefs.todayKey(context)
-    val pastSnapshot = ensurePastCache(context, calendarTodayKey)
+    val cacheKey = "${calendarTodayKey}_${if (s.isEnglish) "en" else "tr"}"
+    val pastSnapshot = ensurePastCache(context, cacheKey, s.isEnglish)
 
     val todaySec = todaySeconds ?: getTodayScreenTimeSeconds(context)
     val todayEntry = DailyUsageEntry(
       dateKey = calendarTodayKey,
-      dayLabel = "Bugün",
+      dayLabel = s.todayLabel,
       seconds = todaySec,
       triggeredAtTime = SaverPrefs.getTriggerTimeForDate(context, resetTodayKey)
         ?: SaverPrefs.getTriggerTimeForDate(context, calendarTodayKey)
@@ -288,14 +290,15 @@ object UsageStatsHelper {
 
   fun getWeekOverWeekDeltaPct(context: Context, history7Days: List<DailyUsageEntry>): Int? {
     if (!hasUsageAccess(context)) return null
-    ensurePastCache(context, SaverPrefs.todayKey())
+    val s = AppStrings.fromContext(context)
+    ensurePastCache(context, "${SaverPrefs.todayKey()}_${if (s.isEnglish) "en" else "tr"}", s.isEnglish)
     val prevWeekSec = cachedPrevWeekSeconds ?: return null
     if (prevWeekSec <= 60L) return null
     val thisWeekSec = history7Days.sumOf { it.seconds }
     return (((thisWeekSec - prevWeekSec).toDouble() / prevWeekSec.toDouble()) * 100.0).toInt()
   }
 
-  private fun ensurePastCache(context: Context, todayKey: String): List<DailyUsageEntry> {
+  private fun ensurePastCache(context: Context, todayKey: String, english: Boolean): List<DailyUsageEntry> {
     if (cachedPastDayKey == todayKey && cachedPast6Days.isNotEmpty()) {
       return cachedPast6Days
     }
@@ -304,7 +307,7 @@ object UsageStatsHelper {
         return cachedPast6Days
       }
       val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-      val dayFmt = SimpleDateFormat("EEE", Locale.forLanguageTag("tr"))
+      val dayFmt = SimpleDateFormat("EEE", Locale.forLanguageTag(if (english) "en" else "tr"))
 
       val dayBounds = LongArray(7)
       val dayKeys = Array(6) { "" }

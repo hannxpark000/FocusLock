@@ -36,6 +36,7 @@ class AutoSaverTileService : TileService() {
   private fun updateTileAsync() {
     val appCtx = applicationContext
     BackgroundWork.run {
+      val s = AppStrings.fromContext(appCtx)
       val enabled = SaverPrefs.isAutoMonitorEnabled(appCtx)
       val vacation = SaverPrefs.isVacationMode(appCtx)
       val triggered = SaverPrefs.wasTriggeredToday(appCtx)
@@ -51,10 +52,10 @@ class AutoSaverTileService : TileService() {
         tile.label = "Oto Ultra"
         tile.icon = Icon.createWithResource(this, R.drawable.ic_launcher_foreground)
         tile.subtitle = when {
-          !enabled -> "Kapalı"
-          vacation -> "Donduruldu"
-          triggered -> "Tamamlandı"
-          else -> "$remaining dk kaldı"
+          !enabled -> s.tileClosed
+          vacation -> s.tileFrozen
+          triggered -> s.tileDone
+          else -> s.tileRemainingFmt(remaining)
         }
         tile.updateTile()
       }

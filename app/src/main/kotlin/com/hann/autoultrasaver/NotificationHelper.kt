@@ -19,14 +19,15 @@ object NotificationHelper {
   const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   private fun ensureChannel(context: Context) {
+    val s = AppStrings.fromContext(context)
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(ALERT_CHANNEL_ID) == null) {
       val channel = NotificationChannel(
         ALERT_CHANNEL_ID,
-        "Ultra Tasarruf Uyarıları",
+        s.notifChannelName,
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Süre dolmadan önce ve geçiş sırasında tek seferlik uyarı gösterir"
+        description = s.notifChannelDesc
       }
       nm.createNotificationChannel(channel)
     }
@@ -43,11 +44,12 @@ object NotificationHelper {
 
   fun showPreWarning(context: Context, remainingMinutes: Int) {
     ensureChannel(context)
+    val s = AppStrings.fromContext(context)
     val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
     val modeLabel = if (SaverPrefs.getSaverMode(context) == 1) {
-      "Normal Pil Tasarrufu"
+      s.normalSaverBtn
     } else {
-      OemBatterySaver.ultraFeatureLabel()
+      OemBatterySaver.ultraFeatureLabel(english = s.isEnglish)
     }
     val openIntent = PendingIntent.getActivity(
       context,
@@ -64,22 +66,23 @@ object NotificationHelper {
 
     val builder = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
-      .setContentTitle("$modeLabel yaklaşıyor")
-      .setContentText("Günlük süre limitine $remainingMinutes dk kaldı.")
+      .setContentTitle(s.notifPreTitleFmt(modeLabel))
+      .setContentText(s.notifPreBodyFmt(remainingMinutes))
       .setAutoCancel(true)
       .setContentIntent(openIntent)
     if (SaverPrefs.canSnoozeToday(context)) {
-      builder.addAction(0, "$snoozeStep dk Ertele", snoozeIntent)
+      builder.addAction(0, s.snoozeBtnFmt(snoozeStep), snoozeIntent)
     }
     safeNotify(context, PRE_WARNING_ID, builder.build())
   }
 
   fun showCountdownPrompt(context: Context, forceUltra: Boolean = false) {
     ensureChannel(context)
+    val s = AppStrings.fromContext(context)
     val countdownSec = SaverPrefs.getCountdownSeconds(context)
     val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
     val isUltra = forceUltra || SaverPrefs.getSaverMode(context) == 0
-    val modeLabel = if (isUltra) OemBatterySaver.ultraFeatureLabel() else "Normal Pil Tasarrufu"
+    val modeLabel = if (isUltra) OemBatterySaver.ultraFeatureLabel(english = s.isEnglish) else s.normalSaverBtn
     val snoozeIntent = PendingIntent.getBroadcast(
       context,
       12,
@@ -97,13 +100,13 @@ object NotificationHelper {
 
     val builder = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
-      .setContentTitle("Süre doldu — $modeLabel açılıyor")
-      .setContentText("$countdownSec saniye içinde $modeLabel etkinleştirilecek.")
+      .setContentTitle(s.notifCountdownTitleFmt(modeLabel))
+      .setContentText(s.notifCountdownBodyFmt(countdownSec, modeLabel))
       .setAutoCancel(true)
     if (SaverPrefs.canSnoozeToday(context)) {
-      builder.addAction(0, "$snoozeStep dk Ertele", snoozeIntent)
+      builder.addAction(0, s.snoozeBtnFmt(snoozeStep), snoozeIntent)
     }
-    builder.addAction(0, "Şimdi Geç", nowIntent)
+    builder.addAction(0, s.switchNowBtn, nowIntent)
 
     safeNotify(context, COUNTDOWN_ID, builder.build())
   }

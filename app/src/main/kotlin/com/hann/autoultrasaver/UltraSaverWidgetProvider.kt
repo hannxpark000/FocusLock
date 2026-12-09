@@ -40,6 +40,7 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       widgetIds: IntArray,
       knownTodaySeconds: Long?
     ) {
+      val s = AppStrings.fromContext(context)
       val todaySec = knownTodaySeconds ?: UsageStatsHelper.getTodayScreenTimeSeconds(context)
       val targetMin = SaverPrefs.getEffectiveTargetMinutes(context)
       val targetSec = targetMin * 60L
@@ -47,13 +48,13 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       val isSnoozed = SaverPrefs.getSnoozedUntilMs(context) > System.currentTimeMillis()
       val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
 
-      val usageStr = "${formatShort(todaySec)} / ${formatTarget(targetMin)}"
+      val usageStr = "${formatShort(todaySec, s)} / ${formatTarget(targetMin, s)}"
       val statusStr = when {
-        !SaverPrefs.isAutoMonitorEnabled(context) -> "Koruma kapalı"
-        SaverPrefs.isVacationMode(context) -> "Donduruldu"
-        SaverPrefs.wasTriggeredToday(context) -> "Bugün geçildi"
-        isSnoozed -> "Ertelendi"
-        else -> "$remainingMin dk kaldı"
+        !SaverPrefs.isAutoMonitorEnabled(context) -> s.widgetOff
+        SaverPrefs.isVacationMode(context) -> s.widgetFrozen
+        SaverPrefs.wasTriggeredToday(context) -> s.widgetDone
+        isSnoozed -> s.widgetSnoozed
+        else -> s.widgetRemainingFmt(remainingMin)
       }
 
       val openIntent = PendingIntent.getActivity(
@@ -71,28 +72,29 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
 
       for (widgetId in widgetIds) {
         val views = RemoteViews(context.packageName, R.layout.widget_ultra_saver)
+        views.setTextViewText(R.id.widget_title, s.appName)
         views.setTextViewText(R.id.widget_usage, usageStr)
         views.setTextViewText(R.id.widget_status, statusStr)
-        views.setTextViewText(R.id.widget_snooze_btn, "$snoozeStep dk Ertele")
+        views.setTextViewText(R.id.widget_snooze_btn, s.snoozeBtnFmt(snoozeStep))
         views.setOnClickPendingIntent(R.id.widget_root, openIntent)
         views.setOnClickPendingIntent(R.id.widget_snooze_btn, snoozeIntent)
         manager.updateAppWidget(widgetId, views)
       }
     }
 
-    private fun formatShort(sec: Long): String {
+    private fun formatShort(sec: Long, s: AppStringsData): String {
       val h = sec / 3600
       val m = (sec % 3600) / 60
-      return if (h > 0) "$h sa $m dk" else "$m dk"
+      return if (h > 0) "$h ${s.hrUnit} $m ${s.minUnit}" else "$m ${s.minUnit}"
     }
 
-    private fun formatTarget(minutes: Int): String {
+    private fun formatTarget(minutes: Int, s: AppStringsData): String {
       val h = minutes / 60
       val m = minutes % 60
       return when {
-        h > 0 && m == 0 -> "$h saat"
-        h > 0 -> "$h sa $m dk"
-        else -> "$m dk"
+        h > 0 && m == 0 -> "$h ${s.hrFullUnit}"
+        h > 0 -> "$h ${s.hrUnit} $m ${s.minUnit}"
+        else -> "$m ${s.minUnit}"
       }
     }
   }

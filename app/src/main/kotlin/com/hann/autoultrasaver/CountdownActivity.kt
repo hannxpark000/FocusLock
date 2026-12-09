@@ -55,29 +55,30 @@ class CountdownActivity : ComponentActivity() {
     if (SaverPrefs.isCountdownSoundEnabled(this)) playSubtleTone()
 
     val forceUltra = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
-    val triggerReason = intent.getStringExtra(EXTRA_TRIGGER_REASON)
-      ?: "Günlük ekran süresi limitine ulaşıldı. Otomatik geçiş yapılıyor:"
+    val appCtx = applicationContext
+    val s = AppStrings.fromContext(appCtx)
+    val triggerReason = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
     val isUltra = forceUltra || SaverPrefs.getSaverMode(this) == 0
-    val modeTitle = if (isUltra) OemBatterySaver.ultraFeatureLabel() else "Normal Pil Tasarrufu"
+    val modeTitle = if (isUltra) OemBatterySaver.ultraFeatureLabel(english = s.isEnglish) else s.normalSaverBtn
     val totalSec = SaverPrefs.getCountdownSeconds(this)
     val snoozeMin = SaverPrefs.getSnoozeStepMinutes(this)
     val canSnooze = SaverPrefs.canSnoozeToday(this)
     val holdToSnooze = SaverPrefs.isHoldToSnooze(this)
-    val appCtx = applicationContext
 
     setContent {
       AutoUltraSaverTheme {
-        Surface(
-          modifier = Modifier.fillMaxSize(),
-          color = Color(0xFF064E3B)
-        ) {
-          CountdownWarningScreen(
-            modeTitle = modeTitle,
-            reasonText = triggerReason,
-            totalSeconds = totalSec,
-            snoozeMinutes = snoozeMin,
-            canSnooze = canSnooze,
-            holdToSnooze = holdToSnooze,
+        CompositionLocalProvider(LocalAppStrings provides s) {
+          Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF064E3B)
+          ) {
+            CountdownWarningScreen(
+              modeTitle = modeTitle,
+              reasonText = triggerReason,
+              totalSeconds = totalSec,
+              snoozeMinutes = snoozeMin,
+              canSnooze = canSnooze,
+              holdToSnooze = holdToSnooze,
             onSnooze = {
               if (!actionHandled.compareAndSet(false, true)) return@CountdownWarningScreen
               val ok = SaverPrefs.snoozeMinutes(appCtx, snoozeMin)
@@ -105,6 +106,7 @@ class CountdownActivity : ComponentActivity() {
               finish()
             }
           )
+          }
         }
       }
     }
@@ -175,6 +177,7 @@ private fun CountdownWarningScreen(
   onTriggerNow: () -> Unit
 ) {
   var secondsLeft by remember { mutableIntStateOf(totalSeconds) }
+  val s = LocalAppStrings.current
 
   LaunchedEffect(Unit) {
     while (secondsLeft > 0) {
@@ -255,7 +258,7 @@ private fun CountdownWarningScreen(
                 )
             ) {
               Text(
-                text = "Basılı Tut ($snoozeMinutes dk)",
+                text = s.holdToSnoozeBtnFmt(snoozeMinutes),
                 style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
@@ -268,7 +271,7 @@ private fun CountdownWarningScreen(
               shape = RoundedCornerShape(14.dp),
               modifier = Modifier.weight(1f)
             ) {
-              Text(if (canSnooze) "$snoozeMinutes dk Ertele" else "Hak Doldu")
+              Text(if (canSnooze) s.snoozeBtnFmt(snoozeMinutes) else s.quotaReachedBtn)
             }
           }
           Button(
@@ -277,7 +280,7 @@ private fun CountdownWarningScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
             modifier = Modifier.weight(1f)
           ) {
-            Text("Şimdi Geç")
+            Text(s.switchNowBtn)
           }
         }
       }

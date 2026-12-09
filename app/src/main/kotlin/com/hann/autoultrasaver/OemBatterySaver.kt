@@ -53,13 +53,26 @@ object OemBatterySaver {
     }
   }
 
-  fun ultraFeatureLabel(family: OemFamily = currentOemFamily()): String {
-    return when (family) {
-      OemFamily.XIAOMI -> "Ultra Pil Tasarrufu"
-      OemFamily.SAMSUNG -> "Maksimum Güç Tasarrufu"
-      OemFamily.OPLUS -> "Süper Güç Tasarrufu"
-      OemFamily.HUAWEI_HONOR -> "Ultra Pil Tasarrufu"
-      OemFamily.PIXEL_AOSP -> "Ekstrem Pil Tasarrufu"
+  fun ultraFeatureLabel(
+    family: OemFamily = currentOemFamily(),
+    english: Boolean = false
+  ): String {
+    return if (english) {
+      when (family) {
+        OemFamily.XIAOMI -> "Ultra Battery Saver"
+        OemFamily.SAMSUNG -> "Maximum Power Saving"
+        OemFamily.OPLUS -> "Super Power Saving"
+        OemFamily.HUAWEI_HONOR -> "Ultra Power Saving"
+        OemFamily.PIXEL_AOSP -> "Extreme Battery Saver"
+      }
+    } else {
+      when (family) {
+        OemFamily.XIAOMI -> "Ultra Pil Tasarrufu"
+        OemFamily.SAMSUNG -> "Maksimum Güç Tasarrufu"
+        OemFamily.OPLUS -> "Süper Güç Tasarrufu"
+        OemFamily.HUAWEI_HONOR -> "Ultra Pil Tasarrufu"
+        OemFamily.PIXEL_AOSP -> "Ekstrem Pil Tasarrufu"
+      }
     }
   }
 

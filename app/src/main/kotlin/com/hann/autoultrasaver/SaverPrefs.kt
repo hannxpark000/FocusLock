@@ -62,6 +62,7 @@ data class TrackerUiState(
   val holdToSnooze: Boolean = false,
   val useCircularGauge: Boolean = false,
   val themeMode: Int = 0, // 0: System, 1: Light, 2: Dark
+  val appLanguage: Int = 0, // 0: System, 1: Turkish, 2: English
   val amoledDarkMode: Boolean = false,
   val accentColorIndex: Int = 0,
   val exemptApps: Set<String> = emptySet(),
@@ -132,6 +133,7 @@ object SaverPrefs {
   private const val KEY_HOLD_TO_SNOOZE = "hold_to_snooze"
   private const val KEY_CIRCULAR_GAUGE = "circular_gauge"
   private const val KEY_THEME_MODE = "theme_mode"
+  private const val KEY_APP_LANGUAGE = "app_language"
   private const val KEY_AMOLED_DARK = "amoled_dark"
   private const val KEY_ACCENT_INDEX = "accent_index"
   private const val KEY_EXEMPT_APPS = "exempt_apps"
@@ -488,6 +490,15 @@ object SaverPrefs {
     val clamped = mode.coerceIn(0, 2)
     prefs(context).edit().putInt(KEY_THEME_MODE, clamped).apply()
     TrackerStateHolder.update { it.copy(themeMode = clamped) }
+  }
+
+  fun getAppLanguage(context: Context): Int =
+    prefs(context).getInt(KEY_APP_LANGUAGE, 0).coerceIn(0, 2)
+
+  fun setAppLanguage(context: Context, language: Int) {
+    val clamped = language.coerceIn(0, 2)
+    prefs(context).edit().putInt(KEY_APP_LANGUAGE, clamped).apply()
+    TrackerStateHolder.update { it.copy(appLanguage = clamped) }
   }
 
   fun isAmoledDarkMode(context: Context): Boolean =

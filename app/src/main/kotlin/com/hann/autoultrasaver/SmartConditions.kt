@@ -54,8 +54,9 @@ object SmartConditions {
     knownForegroundPkg: String? = null,
     batterySnapshot: BatterySnapshot? = null
   ): String? {
+    val s = AppStrings.fromContext(context)
     if (SaverPrefs.isVacationMode(context)) {
-      return "Tatil / dondurma modu aktif"
+      return s.vacationActive
     }
 
     if (SaverPrefs.isScheduleEnabled(context)) {
@@ -63,31 +64,31 @@ object SmartConditions {
       val end = SaverPrefs.getScheduleEndHour(context)
       val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
       if (!isWithinScheduleWindow(hour, start, end)) {
-        return "Aktif saat aralığı dışında (%02d:00–%02d:00)".format(start, end)
+        return s.blockScheduleFmt(start, end)
       }
     }
 
     val battery = batterySnapshot ?: readBatterySnapshot(context)
 
     if (SaverPrefs.isPauseWhileCharging(context) && battery.isCharging) {
-      return "Cihaz şarjda olduğu için beklemede"
+      return s.blockCharging
     }
 
     if (SaverPrefs.isBatteryThresholdEnabled(context)) {
       val limit = SaverPrefs.getBatteryThresholdPercent(context)
       if (battery.percent > limit) {
-        return "Pil %${battery.percent} (hedef eşik %$limit altı)"
+        return s.blockBatteryFmt(battery.percent, limit)
       }
     }
 
     if (SaverPrefs.isPauseOnBluetoothAudio(context) && isBluetoothAudioConnected(context)) {
-      return "Bluetooth kulaklık/araç bağlıyken erteleniyor"
+      return s.blockBluetooth
     }
 
     val fg = knownForegroundPkg ?: UsageStatsHelper.getCurrentForegroundPackage(context)
     val exemptApps = SaverPrefs.getExemptApps(context)
     if (fg != null && exemptApps.contains(fg)) {
-      return "İstisna uygulama açıkken erteleniyor"
+      return s.blockExempt
     }
 
     if (SaverPrefs.isPauseInCallOrNav(context)) {
@@ -95,10 +96,10 @@ object SmartConditions {
       val inCall = am.mode == AudioManager.MODE_IN_CALL ||
         am.mode == AudioManager.MODE_IN_COMMUNICATION
       if (inCall) {
-        return "Görüşme sırasında geçiş erteleniyor"
+        return s.blockCall
       }
       if (fg != null && protectedForegroundPackages.contains(fg)) {
-        return "Kamera, navigasyon veya arama açıkken erteleniyor"
+        return s.blockProtectedApp
       }
     }
 

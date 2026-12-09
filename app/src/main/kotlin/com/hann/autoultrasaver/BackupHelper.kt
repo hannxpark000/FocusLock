@@ -44,6 +44,7 @@ object BackupHelper {
       put("useCircularGauge", SaverPrefs.isCircularGauge(context))
       put("amoledDarkMode", SaverPrefs.isAmoledDarkMode(context))
       put("accentColorIndex", SaverPrefs.getAccentColorIndex(context))
+      put("appLanguage", SaverPrefs.getAppLanguage(context))
       put("autoUpdateCheckEnabled", SaverPrefs.isAutoUpdateCheckEnabled(context))
       val arr = JSONArray()
       SaverPrefs.getExemptApps(context).forEach { arr.put(it) }
@@ -137,6 +138,7 @@ object BackupHelper {
     optBooleanSafe(json, "useCircularGauge")?.let { SaverPrefs.setCircularGauge(context, it) }
     optBooleanSafe(json, "amoledDarkMode")?.let { SaverPrefs.setAmoledDarkMode(context, it) }
     optIntSafe(json, "accentColorIndex")?.let { SaverPrefs.setAccentColorIndex(context, it) }
+    optIntSafe(json, "appLanguage")?.let { SaverPrefs.setAppLanguage(context, it) }
     optBooleanSafe(json, "autoUpdateCheckEnabled")?.let { SaverPrefs.setAutoUpdateCheckEnabled(context, it) }
     val arr = json.optJSONArray("exemptApps")
     if (arr != null) {
