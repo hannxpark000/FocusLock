@@ -70,15 +70,15 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
 
 ---
 
-## 🌍 Çoklu Marka / OEM Desteği
+## 🌍 Desteklenen Arayüzler
 
-| Marka / Arayüz | Ultra / Maksimum Mod | Normal Pil Tasarrufu |
-|---|---|---|
-| **Xiaomi / Redmi / POCO (HyperOS / MIUI)** | ✅ `com.miui.powercenter.SUPERPOWER_SAVE` + Erişilebilirlik | ✅ `low_power` |
-| **Samsung (One UI)** | ✅ Device Care / Pil Tasarrufu + Maksimum Güç Tasarrufu taraması | ✅ `low_power` |
-| **OPPO / Realme / OnePlus (ColorOS / OxygenOS)** | ✅ Süper Güç Tasarrufu ekranı + Erişilebilirlik | ✅ `low_power` |
-| **Huawei / Honor (EMUI / MagicOS)** | ✅ Ultra Pil Tasarrufu ekranı + Erişilebilirlik | ✅ `low_power` |
-| **Google Pixel / Standart Android (AOSP)** | ✅ Ekstrem Pil Tasarrufu ekranı (veya Normal Tasarruf fallback) | ✅ `low_power` |
+| Marka / Arayüz | Ultra / Maksimum Mod | Normal Pil Tasarrufu | Durum |
+|---|---|---|---|
+| **Xiaomi / Redmi / POCO (HyperOS / MIUI)** | `com.miui.powercenter.SUPERPOWER_SAVE` + Erişilebilirlik | `low_power` | ✅ Test Edildi |
+| **Samsung (One UI)** | `BATTERY_SAVER_SETTINGS` + Maksimum Güç Tasarrufu | `low_power` | ✅ Test Edildi |
+| **Diğer Android Cihazlar** *(OPPO, OnePlus, Realme, Huawei, Honor, Pixel/AOSP)* | Deneysel ekran/anahtar eşleştirmesi | `low_power` | 🧪 Deneysel (Test Edilmedi) |
+
+> **Deneysel Notu:** Uygulama şu ana kadar yalnızca **HyperOS** ve **One UI** cihazlarda fiziksel olarak test edilmiştir. Diğer Android arayüzlerinde Ultra/Ekstrem pil tasarrufu otomasyonunun çalışıp çalışmadığı doğrulanmamıştır (ancak ADB `WRITE_SECURE_SETTINGS` izniyle **Normal Pil Tasarrufu** standart Android ayarı üzerinden çalışır).
 
 ---
 
