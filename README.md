@@ -180,6 +180,13 @@ adb shell appops set com.hann.autoultrasaver ACCESS_RESTRICTED_SETTINGS allow
 
 ---
 
+## 👥 Contributors / Katkıda Bulunanlar
+
+- **[HAИN (`@hannxpark000`)](https://github.com/hannxpark000)** — Creator, product direction & testing / Geliştirici, ürün tasarımı ve test
+- **Google Gemini** — AI pair programming, code audit & optimization / Yapay zeka destekli geliştirme, kod denetimi ve optimizasyon
+
+---
+
 ## 📄 License / Lisans
 
 Developed for personal use and the open-source community. / Kişisel kullanım ve açık kaynak topluluğu için geliştirilmiştir.
