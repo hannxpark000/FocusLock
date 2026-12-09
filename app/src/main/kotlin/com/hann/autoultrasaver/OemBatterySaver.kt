@@ -74,7 +74,8 @@ object OemBatterySaver {
           Settings.System.getInt(cr, "power_supersave_mode_open", 0) == 1
         OemFamily.SAMSUNG ->
           Settings.System.getInt(cr, "emergency_mode", 0) == 1 ||
-            Settings.System.getInt(cr, "ultra_powersaving_mode", 0) == 1
+            Settings.System.getInt(cr, "ultra_powersaving_mode", 0) == 1 ||
+            Settings.Global.getInt(cr, "low_power", 0) == 1
         OemFamily.OPLUS ->
           Settings.System.getInt(cr, "super_powersave_mode_state", 0) == 1 ||
             Settings.Secure.getInt(cr, "super_powersave_mode_state", 0) == 1
@@ -99,14 +100,14 @@ object OemBatterySaver {
         Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
       )
       OemFamily.SAMSUNG -> listOf(
+        Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS),
         Intent("com.samsung.android.sm.ACTION_BATTERY"),
         Intent().setComponent(
           ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")
         ),
         Intent().setComponent(
           ComponentName("com.samsung.android.sm", "com.samsung.android.sm.battery.ui.BatteryActivity")
-        ),
-        Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+        )
       )
       OemFamily.OPLUS -> listOf(
         Intent("oplus.intent.action.POWER_USAGE_SUMMARY"),

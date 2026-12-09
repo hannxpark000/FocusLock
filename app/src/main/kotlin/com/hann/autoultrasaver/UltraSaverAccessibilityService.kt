@@ -193,6 +193,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
   @Volatile
   private var switchClickedAt = 0L
   private var screenReceiverRegistered = false
+  private val serviceHandler = Handler(Looper.getMainLooper())
+  private val followUpRunnable = Runnable { processActiveWindow() }
 
   fun resetClickState() {
     switchClickedAt = 0L
@@ -267,6 +269,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
   private fun cleanupService() {
     instance = null
+    serviceHandler.removeCallbacks(followUpRunnable)
     TrackerStateHolder.update { it.copy(isAccessibilityEnabled = false) }
     if (screenReceiverRegistered) {
       try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
@@ -275,6 +278,10 @@ class UltraSaverAccessibilityService : AccessibilityService() {
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    processActiveWindow()
+  }
+
+  private fun processActiveWindow() {
     val action = SaverPrefs.getPendingAction(this)
     if (action == SaverPrefs.ACTION_NONE) return
     val root = rootInActiveWindow ?: return
@@ -289,6 +296,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     if (confirmNode != null) {
       confirmNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
       switchClickedAt = now
+      serviceHandler.removeCallbacks(followUpRunnable)
       SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
       TrackerStateHolder.update {
         it.copy(
@@ -301,7 +309,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       return
     }
 
-    if (now - switchClickedAt < 1500L) return
+    val cooldownMs = if (oem == OemFamily.SAMSUNG) 550L else 1500L
+    if (now - switchClickedAt < cooldownMs) return
 
     // 2. Find the main "Ultra pil tasarrufu" switch row
     val targetSwitch = findUltraSaverSwitch(root) ?: return
@@ -316,14 +325,34 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         if (!wantChecked) {
           // Turning OFF usually doesn't show a confirmation dialog
           SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
+        } else if (oem == OemFamily.SAMSUNG) {
+          serviceHandler.removeCallbacks(followUpRunnable)
+          serviceHandler.postDelayed(followUpRunnable, 650L)
         }
         TrackerStateHolder.update {
           it.copy(
             statusMessage = if (wantChecked)
               "Anahtara basıldı, onay bekleniyor..."
             else
-              "Ultra Pil Tasarrufu kapatılıyor..."
+              "${OemBatterySaver.ultraFeatureLabel(oem)} kapatılıyor..."
           )
+        }
+      }
+    } else if (oem == OemFamily.SAMSUNG && wantChecked) {
+      // On One UI, Standart/Maksimum radio buttons are enabled after main switch is ON
+      val maxModeRow = findSamsungMaximumModeRow(root)
+      if (maxModeRow != null && maxModeRow.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        switchClickedAt = now
+        serviceHandler.removeCallbacks(followUpRunnable)
+        serviceHandler.postDelayed(followUpRunnable, 850L)
+        TrackerStateHolder.update {
+          it.copy(statusMessage = "Maksimum Güç Tasarrufu seçiliyor...")
+        }
+      } else {
+        serviceHandler.removeCallbacks(followUpRunnable)
+        SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
+        TrackerStateHolder.update {
+          it.copy(statusMessage = "Maksimum Güç Tasarrufu etkinleştirildi!")
         }
       }
     } else {
@@ -331,7 +360,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       TrackerStateHolder.update {
         it.copy(
           statusMessage = if (wantChecked)
-            "Ultra Pil Tasarrufu zaten açık."
+            "${OemBatterySaver.ultraFeatureLabel(oem)} zaten açık."
           else
             "Zaten normal modda."
         )
@@ -341,7 +370,43 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
   override fun onInterrupt() = Unit
 
+  private fun findSamsungMaximumModeRow(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    val candidates = (root.findAccessibilityNodeInfosByText("Maksimum") ?: emptyList()) +
+      (root.findAccessibilityNodeInfosByText("Maximum") ?: emptyList())
+    for (textNode in candidates) {
+      val txt = textNode.text?.toString()?.trim()?.lowercase() ?: continue
+      if (txt != "maksimum" && txt != "maximum") continue
+      var row: AccessibilityNodeInfo? = textNode.parent
+      while (row != null && !(row.isClickable && row.isEnabled)) {
+        row = row.parent
+      }
+      if (row != null && hasUncheckedRadioButton(row)) {
+        return row
+      }
+    }
+    return null
+  }
+
+  private fun hasUncheckedRadioButton(node: AccessibilityNodeInfo): Boolean {
+    if (node.isCheckable &&
+      node.className?.toString()?.contains("RadioButton") == true &&
+      !@Suppress("DEPRECATION") node.isChecked
+    ) {
+      return true
+    }
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
+      if (hasUncheckedRadioButton(child)) return true
+    }
+    return false
+  }
+
   private fun findUltraSaverSwitch(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    if (OemBatterySaver.currentOemFamily() == OemFamily.SAMSUNG) {
+      val seslSwitches = root.findAccessibilityNodeInfosByViewId("com.samsung.android.lool:id/sesl_switchbar_switch")
+      val seslSwitch = seslSwitches?.firstOrNull { it.isCheckable }
+      if (seslSwitch != null) return seslSwitch
+    }
     val keywords = OemBatterySaver.ultraSwitchKeywords()
     val queue = ArrayDeque<AccessibilityNodeInfo>()
     queue.add(root)
@@ -378,10 +443,20 @@ class UltraSaverAccessibilityService : AccessibilityService() {
   }
 
   private fun hasMatchingChildText(parent: AccessibilityNodeInfo, keywords: List<String>): Boolean {
-    for (i in 0 until parent.childCount) {
-      val child = parent.getChild(i) ?: continue
+    return hasMatchingDescendantText(parent, keywords, maxDepth = 1)
+  }
+
+  private fun hasMatchingDescendantText(
+    node: AccessibilityNodeInfo,
+    keywords: List<String>,
+    maxDepth: Int
+  ): Boolean {
+    if (maxDepth < 0) return false
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
       val txt = "${child.text ?: ""} ${child.contentDescription ?: ""}".lowercase()
       if (keywords.any { txt.contains(it) }) return true
+      if (maxDepth > 0 && hasMatchingDescendantText(child, keywords, maxDepth - 1)) return true
     }
     return false
   }
