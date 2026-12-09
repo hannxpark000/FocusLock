@@ -20,9 +20,9 @@ data class ReleaseUpdateInfo(
 
 object UpdateChecker {
   private const val LATEST_RELEASE_API =
-    "https://api.github.com/repos/hannxpark000/AutoUltraSaver/releases/latest"
+    "https://api.github.com/repos/hannxpark000/FocusLock/releases/latest"
   private const val RELEASES_FALLBACK_URL =
-    "https://github.com/hannxpark000/AutoUltraSaver/releases/latest"
+    "https://github.com/hannxpark000/FocusLock/releases/latest"
 
   fun currentVersionName(context: Context): String {
     return try {
@@ -119,7 +119,7 @@ object UpdateChecker {
         connectTimeout = 6000
         readTimeout = 6000
         setRequestProperty("Accept", "application/vnd.github+json")
-        setRequestProperty("User-Agent", "AutoUltraSaver-Android")
+        setRequestProperty("User-Agent", "FocusLock-Android")
       }
       try {
         val code = conn.responseCode
@@ -163,7 +163,7 @@ object UpdateChecker {
     return try {
       val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
       updatesDir.listFiles()?.forEach { it.delete() }
-      val targetFile = File(updatesDir, "OtoUltraTasarruf-update.apk")
+      val targetFile = File(updatesDir, "FocusLock-update.apk")
 
       var currentUrl = downloadUrl
       var conn: HttpURLConnection
@@ -173,7 +173,7 @@ object UpdateChecker {
           instanceFollowRedirects = false
           connectTimeout = 10_000
           readTimeout = 15_000
-          setRequestProperty("User-Agent", "AutoUltraSaver-Android")
+          setRequestProperty("User-Agent", "FocusLock-Android")
         }
         val code = conn.responseCode
         if (code in 300..399 && redirects < 5) {

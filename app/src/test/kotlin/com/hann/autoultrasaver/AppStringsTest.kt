@@ -23,7 +23,7 @@ class AppStringsTest {
     assertFalse(AppStrings.isEnglish(1, enLocale))
     assertTrue(AppStrings.isEnglish(2, trLocale))
 
-    assertEquals("Oto Ultra Tasarruf", AppStrings.forMode(1, enLocale).appName)
-    assertEquals("AutoUltraSaver", AppStrings.forMode(2, trLocale).appName)
+    assertEquals("FocusLock", AppStrings.forMode(1, enLocale).appName)
+    assertEquals("FocusLock", AppStrings.forMode(2, trLocale).appName)
   }
 }

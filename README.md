@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🔋 AutoUltraSaver (Oto Ultra Tasarruf)
+# 🔋 FocusLock: Screen Time Limit
 
-**Smart Android battery automation that monitors your daily screen time and battery level/temperature, automatically switching to Ultra / Maximum or Standard Battery Saver.**
+**Smart Android focus & screen-time limiter that monitors your daily usage and battery level/temperature, automatically switching to Ultra / Maximum or Standard Battery Saver when your limit is reached.**
 
 ![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-2.x-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
@@ -10,7 +10,7 @@
 ![MinSDK](https://img.shields.io/badge/Min%20SDK-29%20(Android%2010)-059669?style=for-the-badge)
 ![TargetSDK](https://img.shields.io/badge/Target%20SDK-36-064E3B?style=for-the-badge)
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-v2.11%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v2.12%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/FocusLock/releases/latest)
 
 **Language / Dil:** [🇬🇧 English](#-english) • [🇹🇷 Türkçe](#-türkçe)
 
@@ -22,7 +22,7 @@
 
 ### ⬇️ Download (APK)
 
-Download the latest signed APK directly from **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)**.
+Download the latest signed APK directly from **[GitHub Releases](https://github.com/hannxpark000/FocusLock/releases/latest)**.
 
 ---
 
@@ -107,11 +107,11 @@ adb shell appops set com.hann.autoultrasaver ACCESS_RESTRICTED_SETTINGS allow
 
 ## 🇹🇷 Türkçe
 
-**Günlük ekran sürenize veya pil seviyenize göre telefonunuzu otomatik olarak Ultra / Maksimum veya Normal Pil Tasarrufu moduna geçiren akıllı Android otomasyon uygulaması.**
+**Günlük ekran sürenizi takip ederek odaklanmanıza yardımcı olan; süre veya pil eşiği dolduğunda cihazı otomatik olarak Ultra / Maksimum veya Normal Pil Tasarrufu moduna geçiren akıllı Android uygulaması.**
 
 ### ⬇️ İndirme (APK)
 
-Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)** sayfasından indirebilirsiniz.
+Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](https://github.com/hannxpark000/FocusLock/releases/latest)** sayfasından indirebilirsiniz.
 
 ---
 

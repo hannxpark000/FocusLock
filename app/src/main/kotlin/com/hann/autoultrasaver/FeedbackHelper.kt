@@ -12,7 +12,7 @@ enum class FeedbackType {
 }
 
 object FeedbackHelper {
-  const val REPO_NEW_ISSUE_URL = "https://github.com/hannxpark000/AutoUltraSaver/issues/new"
+  const val REPO_NEW_ISSUE_URL = "https://github.com/hannxpark000/FocusLock/issues/new"
   const val CONTACT_EMAIL = "yasinberat823@gmail.com"
 
   fun buildDeviceDiagnostics(context: Context, includeLogs: Boolean): String {
@@ -30,7 +30,7 @@ object FeedbackHelper {
     val sb = StringBuilder()
     sb.appendLine("---")
     sb.appendLine("**Device / Diagnostic Info:**")
-    sb.appendLine("- App: AutoUltraSaver v$appVer")
+    sb.appendLine("- App: FocusLock v$appVer")
     sb.appendLine("- Device: ${Build.MANUFACTURER} ${Build.MODEL} ($oem)")
     sb.appendLine("- Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
     sb.appendLine("- Mode: $mode | Usage: $usageOk | Accessibility: $accOk | SecureSettings: $secureOk")
@@ -65,7 +65,7 @@ object FeedbackHelper {
   }
 
   fun buildEmailSubject(type: FeedbackType, title: String): String {
-    val tag = if (type == FeedbackType.BUG) "[AutoUltraSaver Bug]" else "[AutoUltraSaver Feature]"
+    val tag = if (type == FeedbackType.BUG) "[FocusLock Bug]" else "[FocusLock Feature]"
     return "$tag ${title.trim()}".take(140)
   }
 

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Oto Ultra Tasarruf</string>
+    <string name="app_name">FocusLock</string>
     <string name="accessibility_service_description">Belirlenen ekran açık kullanım süresi dolduğunda cihazın Ultra veya Maksimum Pil Tasarrufu ekranını açar ve anahtarı otomatik olarak etkinleştirir.</string>
     <string name="shortcut_snooze_short">Geçişi Ertele</string>
     <string name="shortcut_snooze_long">Tasarruf moduna geçişi ertele</string>

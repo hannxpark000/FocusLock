@@ -397,7 +397,7 @@ interface AppStringsData {
 
 object TrStrings : AppStringsData {
   override val isEnglish = false
-  override val appName = "Oto Ultra Tasarruf"
+  override val appName = "FocusLock"
   override val settings = "Ayarlar"
   override val homeTitle = "Ana Sayfa"
   override val homeSubtitle = "Günlük özet ve hızlı kontrol"
@@ -753,6 +753,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.12" -> "• Yeni marka adı: FocusLock: Screen Time Limit\n• Uygulama Durumu ekranında eksik izinler için tek dokunuşla ayar yönlendirmesi\n• ADB izni için 'Opsiyonel (ADB)' bilgilendirmesi"
       "2.11" -> "• Alt gezinme çubuğu ve açılır/kapanır akordeon kategori kartları\n• Bento kart tasarımı, AMOLED kontrastı ve geri sayım halkası cilası\n• Pil Şarj Koruma Uyarısı (%80 / %85 / %90 dolunca bildirim)\n• Ana ekranda 'Bugünlük +30 dk Uzat' ve aktif kural çipleri"
       "2.10" -> "• Tatil Modu (Dondur) için ayrı Hızlı Ayar kutucuğu\n• Odak Sayacı bitişinde otomatik Normal Tasarruf açma seçeneği\n• Ayarlar'dan Yenilikler penceresine erişim"
       "2.9" -> "• Material You dinamik tema desteği\n• Hızlı Odak / Pomodoro sayacı\n• Araç modu koruması ve 30 günlük uygulama trendi"
@@ -790,7 +791,7 @@ object TrStrings : AppStringsData {
 
 object EnStrings : AppStringsData {
   override val isEnglish = true
-  override val appName = "AutoUltraSaver"
+  override val appName = "FocusLock"
   override val settings = "Settings"
   override val homeTitle = "Home"
   override val homeSubtitle = "Daily summary and quick controls"
@@ -1146,6 +1147,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.12" -> "• Rebranded to FocusLock: Screen Time Limit\n• 1-tap permission quick-fix links in App Status dialog\n• Clarified ADB permission as Optional (ADB)"
       "2.11" -> "• Bottom navigation bar & expandable accordion category cards\n• Bento card design, AMOLED contrast & countdown ring polish\n• Battery Charge Guard alert (notify at 80% / 85% / 90%)\n• Quick '+30m Today' extension & active rule chips on Home"
       "2.10" -> "• Dedicated Quick Settings tile for Freeze / Vacation mode\n• Optional Battery Saver activation when Focus Timer ends\n• What's New dialog accessible from Settings"
       "2.9" -> "• Material You dynamic color support\n• Quick Focus / Pomodoro timer\n• Car Mode protection & 30-day app usage trend"

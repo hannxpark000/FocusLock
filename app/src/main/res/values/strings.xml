@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AutoUltraSaver</string>
+    <string name="app_name">FocusLock</string>
     <string name="accessibility_service_description">Automatically opens the device Ultra or Maximum Battery Saver screen and enables the switch when your daily screen-time limit is reached.</string>
     <string name="shortcut_snooze_short">Snooze</string>
     <string name="shortcut_snooze_long">Snooze battery saver transition</string>

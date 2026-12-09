@@ -128,8 +128,8 @@ class SmartConditionsTest {
 
   @Test
   fun feedbackFormattingIncludesPrefixAndDiagnostics() {
-    assertEquals("[AutoUltraSaver Bug] Crash", FeedbackHelper.buildEmailSubject(FeedbackType.BUG, "  Crash  "))
-    assertEquals("[AutoUltraSaver Feature] Widget", FeedbackHelper.buildEmailSubject(FeedbackType.FEATURE, "Widget"))
+    assertEquals("[FocusLock Bug] Crash", FeedbackHelper.buildEmailSubject(FeedbackType.BUG, "  Crash  "))
+    assertEquals("[FocusLock Feature] Widget", FeedbackHelper.buildEmailSubject(FeedbackType.FEATURE, "Widget"))
     assertEquals("Hello", FeedbackHelper.composeFullBody("  Hello  ", null))
     assertEquals("Hello\n\nDiag", FeedbackHelper.composeFullBody("Hello", "Diag"))
   }

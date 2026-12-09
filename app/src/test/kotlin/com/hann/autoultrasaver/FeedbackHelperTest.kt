@@ -29,11 +29,11 @@ class FeedbackHelperTest {
   @Test
   fun buildEmailSubjectAndBody_formatsCleanly() {
     assertEquals(
-      "[AutoUltraSaver Bug] Test başlık",
+      "[FocusLock Bug] Test başlık",
       FeedbackHelper.buildEmailSubject(FeedbackType.BUG, "  Test başlık  ")
     )
     assertEquals(
-      "[AutoUltraSaver Feature] İstek",
+      "[FocusLock Feature] İstek",
       FeedbackHelper.buildEmailSubject(FeedbackType.FEATURE, "İstek")
     )
     assertEquals("Hello", FeedbackHelper.composeFullBody("  Hello ", null))
