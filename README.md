@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🔋 Oto Ultra Tasarruf (AutoUltraSaver)
+# 🔋 AutoUltraSaver (Oto Ultra Tasarruf)
 
-**Günlük ekran sürenize veya pil seviyenize göre telefonunuzu otomatik olarak Ultra / Normal Pil Tasarrufu moduna geçiren akıllı Android otomasyon uygulaması.**
+**Smart Android battery automation that monitors your daily screen time and battery level/temperature, automatically switching to Ultra / Maximum or Standard Battery Saver.**
 
 ![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-2.x-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
@@ -10,40 +10,44 @@
 ![MinSDK](https://img.shields.io/badge/Min%20SDK-29%20(Android%2010)-059669?style=for-the-badge)
 ![TargetSDK](https://img.shields.io/badge/Target%20SDK-36-064E3B?style=for-the-badge)
 
-[![İndir APK](https://img.shields.io/badge/APK%20%C4%B0ndir-v2.1%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v2.1%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
+
+**Language / Dil:** [🇬🇧 English](#-english) • [🇹🇷 Türkçe](#-türkçe)
 
 </div>
 
 ---
 
-## ⬇️ İndirme (APK)
+## 🇬🇧 English
 
-Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)** sayfasından indirebilirsiniz.
+### ⬇️ Download (APK)
+
+Download the latest signed APK directly from **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)**.
 
 ---
 
-## 📱 Ekran Görüntüleri
+### 📱 Screenshots
 
 <p align="center">
   <table>
     <tr>
-      <td align="center"><b>Ana Sayfa &amp; Dairesel Sayaç</b></td>
-      <td align="center"><b>Uygulama Kullanımı &amp; 7 Günlük Grafik</b></td>
-      <td align="center"><b>Sol Çekmece Menü</b></td>
+      <td align="center"><b>Home &amp; Circular Gauge</b></td>
+      <td align="center"><b>App Usage &amp; 7-Day Chart</b></td>
+      <td align="center"><b>Navigation Drawer</b></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/home_clean.png" width="240" alt="Ana Sayfa"/></td>
-      <td><img src="docs/screenshots/stats_clean.png" width="240" alt="İstatistikler"/></td>
-      <td><img src="docs/screenshots/drawer_clean.png" width="240" alt="Menü"/></td>
+      <td><img src="docs/screenshots/home_clean.png" width="240" alt="Home"/></td>
+      <td><img src="docs/screenshots/stats_clean.png" width="240" alt="Stats"/></td>
+      <td><img src="docs/screenshots/drawer_clean.png" width="240" alt="Drawer"/></td>
     </tr>
     <tr>
-      <td align="center"><b>Pil &amp; Akıllı Koşullar</b></td>
-      <td align="center"><b>Zamanlama, Uyarı &amp; Tema</b></td>
+      <td align="center"><b>Battery &amp; Smart Conditions</b></td>
+      <td align="center"><b>Schedule, Alerts &amp; Theme</b></td>
       <td align="center"></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/conditions_clean.png" width="240" alt="Pil ve Koşullar"/></td>
-      <td><img src="docs/screenshots/settings_clean.png" width="240" alt="Ayarlar"/></td>
+      <td><img src="docs/screenshots/conditions_clean.png" width="240" alt="Conditions"/></td>
+      <td><img src="docs/screenshots/settings_clean.png" width="240" alt="Settings"/></td>
       <td></td>
     </tr>
   </table>
@@ -51,13 +55,81 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+### ✨ Key Features
+
+- **Digital Wellbeing-Accurate Tracking (`UsageEvents`)**: Excludes launchers, system UI, and AOD packages to accurately measure daily screen-on time, unlock count, average session length, and top used apps.
+- **Visual Over-Limit Alert**: When your daily screen-time limit is exceeded, the progress ring turns red and launches a configurable countdown warning screen (5 / 10 / 30 s) before switching.
+- **Battery Level Automation**:
+  - Automatically enable **Standard Battery Saver** below a chosen percentage (15%–30%).
+  - Automatically switch to **Ultra / Maximum Mode** below a critical percentage (5%–20%).
+  - Auto-disable Standard Battery Saver when plugged in, and immediately re-evaluate when unplugged.
+- **Smart Conditions & Protections**:
+  - Pause while charging, during phone calls, camera, or navigation apps, and while Bluetooth audio is connected.
+  - Battery temperature trigger (42°C+), active hours schedule, weekend target mode, vacation/freeze mode, and exempt apps list.
+  - Automatic return to normal mode and daily reset at your chosen hour (`00:00` / `02:00` / `04:00` / `06:00`).
+- **Low Background Battery Drain**: Cancels periodic alarms when the screen is off and uses adaptive Doze-friendly scheduling (5 min → 2 min → 1 min) while the screen is on.
+- **Modern UI & Extras**:
+  - Material 3, System / Light / Dark themes, AMOLED Pure Black, 4 accent colors, Circular or Linear gauge.
+  - Home Screen **Widget**, Quick Settings **Tile**, app shortcuts, **JSON settings backup**, **7-day CSV report export**, and **in-app GitHub Release update checker**.
+
+---
+
+### 🌍 Supported Interfaces
+
+| Brand / UI | Ultra / Maximum Mode | Standard Battery Saver | Status |
+|---|---|---|---|
+| **Xiaomi / Redmi / POCO (HyperOS / MIUI)** | `com.miui.powercenter.SUPERPOWER_SAVE` + Accessibility | `low_power` | ✅ Tested |
+| **Samsung (One UI)** | `BATTERY_SAVER_SETTINGS` + Maximum Power Saving | `low_power` | ✅ Tested |
+| **Other Android Devices** *(OPPO, OnePlus, Realme, Huawei, Honor, Pixel/AOSP)* | Experimental screen/switch matching | `low_power` | 🧪 Experimental (Untested) |
+
+> **Experimental Note:** The app has only been physically tested on **HyperOS** and **One UI** devices so far. Ultra/Extreme mode automation on other Android skins is unverified (though **Standard Battery Saver** works via standard Android `low_power` when `WRITE_SECURE_SETTINGS` is granted via ADB).
+
+---
+
+### ⚙️ Setup & ADB Permissions
+
+You can grant **Usage Access** and **Accessibility** directly inside the app. For one-tap/automatic Standard Battery Saver toggling and automatic Accessibility recovery on HyperOS, these ADB grants are recommended:
+
+```bash
+adb shell pm grant com.hann.autoultrasaver android.permission.WRITE_SECURE_SETTINGS
+adb shell appops set com.hann.autoultrasaver GET_USAGE_STATS allow
+adb shell appops set com.hann.autoultrasaver SCHEDULE_EXACT_ALARM allow
+adb shell appops set com.hann.autoultrasaver SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.hann.autoultrasaver ACCESS_RESTRICTED_SETTINGS allow
+```
+
+---
+
+### 🛠️ Build & Test
+
+```bash
+# Run unit tests
+./gradlew testDebugUnitTest
+
+# Run lint and build Release APK
+./gradlew lintDebug assembleRelease
+```
+
+---
+---
+
+## 🇹🇷 Türkçe
+
+**Günlük ekran sürenize veya pil seviyenize göre telefonunuzu otomatik olarak Ultra / Maksimum veya Normal Pil Tasarrufu moduna geçiren akıllı Android otomasyon uygulaması.**
+
+### ⬇️ İndirme (APK)
+
+Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)** sayfasından indirebilirsiniz.
+
+---
+
+### ✨ Öne Çıkan Özellikler
 
 - **Gerçek Dijital Denge Doğruluğu (`UsageEvents`)**: Launcher, sistem arayüzü ve AOD paketlerini hariç tutarak günlük ekran süresini, kilit açma sayısını, ortalama oturum süresini ve en çok kullanılan uygulamaları hesaplar.
 - **Limit Aşımında Görsel Uyarı**: Günlük hedef süre aşıldığında sayaç halkası kırmızıya döner ve yapılandırılabilir (5 / 10 / 30 sn) geri sayım uyarı ekranı açılır.
 - **Pil Seviyesine Göre Otomasyon**:
   - Belirlenen pil yüzdesinin (%15–%30) altında otomatik **Normal Pil Tasarrufu**.
-  - Kritik pil yüzdesinin (%5–%20) altında otomatik **Ultra Mod**.
+  - Kritik pil yüzdesinin (%5–%20) altında otomatik **Ultra / Maksimum Mod**.
   - Şarja takılınca Normal Pil Tasarrufu'nu otomatik kapatma ve şarjdan çıkarılınca limit aşılmışsa anında yeniden değerlendirme.
 - **Akıllı Koşullar & Korumalar**:
   - Şarjdayken bekletme, arama/kamera/navigasyon sırasında erteleme, Bluetooth ses cihazı bağlıyken erteleme.
@@ -66,11 +138,11 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
 - **Minimum Pil Tüketimi**: Ekran kapalıyken arka plan alarmları durur; ekran açıkken kalan süreye göre uyarlanabilir (5 dk → 2 dk → 1 dk) Doze dostu zamanlama kullanır.
 - **Modern Arayüz & Ekstralar**:
   - Material 3, Sistem/Açık/Koyu tema, AMOLED Tam Siyah desteği, 4 vurgu rengi, Dairesel veya Çizgisel sayaç.
-  - Ana ekran **Widget'ı**, Kontrol Merkezi **Quick Settings Tile**, uygulama kısayolları, **JSON ayar yedeği** ve **7 günlük CSV rapor** dışa aktarma.
+  - Ana ekran **Widget'ı**, Kontrol Merkezi **Quick Settings Tile**, uygulama kısayolları, **JSON ayar yedeği**, **7 günlük CSV rapor** dışa aktarma ve **uygulama içi GitHub güncelleme kontrolü**.
 
 ---
 
-## 🌍 Desteklenen Arayüzler
+### 🌍 Desteklenen Arayüzler
 
 | Marka / Arayüz | Ultra / Maksimum Mod | Normal Pil Tasarrufu | Durum |
 |---|---|---|---|
@@ -82,7 +154,7 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
 
 ---
 
-## ⚙️ Kurulum ve İzinler
+### ⚙️ Kurulum ve İzinler
 
 Uygulama içinden **Ekran Süresi İzni** ve **Erişilebilirlik (Otomatik Geçiş)** izinleri verilebilir. Normal Pil Tasarrufu'nun tek dokunuşla/otomatik açılıp kapanması ve HyperOS'ta erişilebilirlik servisinin otomatik korunması için aşağıdaki ADB izinleri önerilir:
 
@@ -96,7 +168,7 @@ adb shell appops set com.hann.autoultrasaver ACCESS_RESTRICTED_SETTINGS allow
 
 ---
 
-## 🛠️ Derleme ve Test
+### 🛠️ Derleme ve Test
 
 ```bash
 # Birim testlerini çalıştır
@@ -108,6 +180,6 @@ adb shell appops set com.hann.autoultrasaver ACCESS_RESTRICTED_SETTINGS allow
 
 ---
 
-## 📄 Lisans
+## 📄 License / Lisans
 
-Bu proje kişisel kullanım ve açık kaynak topluluğu için geliştirilmiştir.
+Developed for personal use and the open-source community. / Kişisel kullanım ve açık kaynak topluluğu için geliştirilmiştir.
