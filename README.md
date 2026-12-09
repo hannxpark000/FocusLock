@@ -32,9 +32,9 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
       <td align="center"><b>Sol Çekmece Menü</b></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/home.png" width="240" alt="Ana Sayfa"/></td>
-      <td><img src="docs/screenshots/stats.png" width="240" alt="İstatistikler"/></td>
-      <td><img src="docs/screenshots/drawer.png" width="240" alt="Menü"/></td>
+      <td><img src="docs/screenshots/home_clean.png" width="240" alt="Ana Sayfa"/></td>
+      <td><img src="docs/screenshots/stats_clean.png" width="240" alt="İstatistikler"/></td>
+      <td><img src="docs/screenshots/drawer_clean.png" width="240" alt="Menü"/></td>
     </tr>
     <tr>
       <td align="center"><b>Pil &amp; Akıllı Koşullar</b></td>
@@ -42,8 +42,8 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
       <td align="center"></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/conditions.png" width="240" alt="Pil ve Koşullar"/></td>
-      <td><img src="docs/screenshots/settings.png" width="240" alt="Ayarlar"/></td>
+      <td><img src="docs/screenshots/conditions_clean.png" width="240" alt="Pil ve Koşullar"/></td>
+      <td><img src="docs/screenshots/settings_clean.png" width="240" alt="Ayarlar"/></td>
       <td></td>
     </tr>
   </table>
