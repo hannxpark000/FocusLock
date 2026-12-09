@@ -118,7 +118,7 @@ data class TrackerUiState(
   val holdToSnooze: Boolean = false,
   val useCircularGauge: Boolean = false,
   val themeMode: Int = 0, // 0: System, 1: Light, 2: Dark
-  val appLanguage: Int = 0, // 0: System, 1: Turkish, 2: English
+  val appLanguage: Int = 0, // 0: System, 1: TR, 2: EN, 3: ES, 4: ZH, 5: HI, 6: AR, 7: PT, 8: FR, 9: DE, 10: RU, 11: JA, 12: KO
   val amoledDarkMode: Boolean = false,
   val accentColorIndex: Int = 0,
   val exemptApps: Set<String> = emptySet(),
@@ -755,10 +755,10 @@ object SaverPrefs {
   }
 
   fun getAppLanguage(context: Context): Int =
-    prefs(context).getInt(KEY_APP_LANGUAGE, 0).coerceIn(0, 2)
+    prefs(context).getInt(KEY_APP_LANGUAGE, 0).coerceIn(0, 12)
 
   fun setAppLanguage(context: Context, language: Int) {
-    val clamped = language.coerceIn(0, 2)
+    val clamped = language.coerceIn(0, 12)
     prefs(context).edit().putInt(KEY_APP_LANGUAGE, clamped).apply()
     TrackerStateHolder.update { it.copy(appLanguage = clamped) }
   }

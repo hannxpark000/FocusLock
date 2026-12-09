@@ -753,6 +753,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.13" -> "• Odak Halkası + Kilit yeni uygulama logosu\n• En popüler 10 küresel dil desteği (toplam 12 dil + Sistem)\n• Yeni kaydırılabilir Dil Seçici penceresi"
       "2.12" -> "• Yeni marka adı: FocusLock: Screen Time Limit\n• Uygulama Durumu ekranında eksik izinler için tek dokunuşla ayar yönlendirmesi\n• ADB izni için 'Opsiyonel (ADB)' bilgilendirmesi"
       "2.11" -> "• Alt gezinme çubuğu ve açılır/kapanır akordeon kategori kartları\n• Bento kart tasarımı, AMOLED kontrastı ve geri sayım halkası cilası\n• Pil Şarj Koruma Uyarısı (%80 / %85 / %90 dolunca bildirim)\n• Ana ekranda 'Bugünlük +30 dk Uzat' ve aktif kural çipleri"
       "2.10" -> "• Tatil Modu (Dondur) için ayrı Hızlı Ayar kutucuğu\n• Odak Sayacı bitişinde otomatik Normal Tasarruf açma seçeneği\n• Ayarlar'dan Yenilikler penceresine erişim"
@@ -1147,6 +1148,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.13" -> "• New Focus Ring + Padlock app icon\n• Added 10 top global languages (12 languages + System)\n• New scrollable Language Picker dialog"
       "2.12" -> "• Rebranded to FocusLock: Screen Time Limit\n• 1-tap permission quick-fix links in App Status dialog\n• Clarified ADB permission as Optional (ADB)"
       "2.11" -> "• Bottom navigation bar & expandable accordion category cards\n• Bento card design, AMOLED contrast & countdown ring polish\n• Battery Charge Guard alert (notify at 80% / 85% / 90%)\n• Quick '+30m Today' extension & active rule chips on Home"
       "2.10" -> "• Dedicated Quick Settings tile for Freeze / Vacation mode\n• Optional Battery Saver activation when Focus Timer ends\n• What's New dialog accessible from Settings"
@@ -1185,17 +1187,77 @@ object EnStrings : AppStringsData {
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }
 
+data class LanguageOption(
+  val id: Int,
+  val nativeName: String
+)
+
 object AppStrings {
+  val supportedLanguages: List<LanguageOption> = listOf(
+    LanguageOption(0, "System"),
+    LanguageOption(2, "English"),
+    LanguageOption(1, "Türkçe"),
+    LanguageOption(3, "Español"),
+    LanguageOption(4, "中文 (简体)"),
+    LanguageOption(5, "हिन्दी"),
+    LanguageOption(6, "العربية"),
+    LanguageOption(7, "Português"),
+    LanguageOption(8, "Français"),
+    LanguageOption(9, "Deutsch"),
+    LanguageOption(10, "Русский"),
+    LanguageOption(11, "日本語"),
+    LanguageOption(12, "한국어")
+  )
+
   fun isEnglish(languageMode: Int, locale: Locale = Locale.getDefault()): Boolean {
     return when (languageMode) {
       1 -> false
-      2 -> true
+      in 2..12 -> true
       else -> !locale.language.equals("tr", ignoreCase = true)
     }
   }
 
+  private fun modeForLocale(locale: Locale): Int {
+    return when (locale.language.lowercase(Locale.US)) {
+      "tr" -> 1
+      "es" -> 3
+      "zh" -> 4
+      "hi" -> 5
+      "ar" -> 6
+      "pt" -> 7
+      "fr" -> 8
+      "de" -> 9
+      "ru" -> 10
+      "ja" -> 11
+      "ko" -> 12
+      else -> 2
+    }
+  }
+
+  fun languageDisplayName(mode: Int, systemLabel: String, locale: Locale = Locale.getDefault()): String {
+    if (mode == 0) {
+      val resolved = supportedLanguages.firstOrNull { it.id == modeForLocale(locale) }?.nativeName ?: "English"
+      return "$systemLabel ($resolved)"
+    }
+    return supportedLanguages.firstOrNull { it.id == mode }?.nativeName ?: "English"
+  }
+
   fun forMode(languageMode: Int, locale: Locale = Locale.getDefault()): AppStringsData {
-    return if (isEnglish(languageMode, locale)) EnStrings else TrStrings
+    val resolved = if (languageMode == 0) modeForLocale(locale) else languageMode
+    return when (resolved) {
+      1 -> TrStrings
+      3 -> EsStrings
+      4 -> ZhStrings
+      5 -> HiStrings
+      6 -> ArStrings
+      7 -> PtStrings
+      8 -> FrStrings
+      9 -> DeStrings
+      10 -> RuStrings
+      11 -> JaStrings
+      12 -> KoStrings
+      else -> EnStrings
+    }
   }
 
   fun fromContext(context: Context): AppStringsData {

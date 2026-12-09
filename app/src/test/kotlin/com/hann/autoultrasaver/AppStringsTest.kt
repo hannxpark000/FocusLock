@@ -25,5 +25,19 @@ class AppStringsTest {
 
     assertEquals("FocusLock", AppStrings.forMode(1, enLocale).appName)
     assertEquals("FocusLock", AppStrings.forMode(2, trLocale).appName)
+
+    // Top 10 global languages resolve natively both by explicit mode and system locale
+    assertEquals("Inicio", AppStrings.forMode(3, enLocale).homeTitle)
+    assertEquals("Inicio", AppStrings.forMode(0, Locale.forLanguageTag("es-ES")).homeTitle)
+    assertEquals("首页", AppStrings.forMode(4, enLocale).homeTitle)
+    assertEquals("होम", AppStrings.forMode(5, enLocale).homeTitle)
+    assertEquals("الرئيسية", AppStrings.forMode(6, enLocale).homeTitle)
+    assertEquals("Início", AppStrings.forMode(7, enLocale).homeTitle)
+    assertEquals("Accueil", AppStrings.forMode(8, enLocale).homeTitle)
+    assertEquals("Start", AppStrings.forMode(9, enLocale).homeTitle)
+    assertEquals("Главная", AppStrings.forMode(10, enLocale).homeTitle)
+    assertEquals("ホーム", AppStrings.forMode(11, enLocale).homeTitle)
+    assertEquals("홈", AppStrings.forMode(12, enLocale).homeTitle)
+    assertEquals(13, AppStrings.supportedLanguages.size)
   }
 }

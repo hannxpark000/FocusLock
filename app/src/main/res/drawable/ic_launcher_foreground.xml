@@ -4,25 +4,36 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer timer arc -->
+    <!-- Outer Focus / Timer Arc (270 deg, open bottom-left) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,28 A26,26 0 1,1 32.5,68.6"
+        android:pathData="M54,26 A28,28 0 1,1 29.8,68"
         android:strokeColor="#A7F3D0"
         android:strokeLineCap="round"
-        android:strokeWidth="4.5" />
-    <!-- Battery terminal -->
+        android:strokeWidth="4.2" />
+    <!-- Accent progress dot at arc start -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M48,35 L60,35 C61.1,35 62,35.9 62,37 L62,38 L46,38 L46,37 C46,35.9 46.9,35 48,35 Z" />
-    <!-- Battery body outline -->
+        android:pathData="M54,26m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+    <!-- Padlock shackle -->
     <path
-        android:fillColor="#26FFFFFF"
-        android:pathData="M43,38 L65,38 C67.2,38 69,39.8 69,42 L69,69 C69,71.2 67.2,73 65,73 L43,73 C40.8,73 39,71.2 39,69 L39,42 C39,39.8 40.8,38 43,38 Z"
+        android:fillColor="#00000000"
+        android:pathData="M45,51 L45,44 A9,9 0 0,1 63,44 L63,51"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.2" />
-    <!-- Lightning bolt inside battery -->
+        android:strokeLineCap="round"
+        android:strokeWidth="4.2" />
+    <!-- Padlock body -->
     <path
-        android:fillColor="#FFFDE047"
-        android:pathData="M56,44 L47,56 L54,56 L52,67 L61,54 L54,54 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M43,50 L65,50 C67.8,50 70,52.2 70,55 L70,68 C70,70.8 67.8,73 65,73 L43,73 C40.2,73 38,70.8 38,68 L38,55 C38,52.2 40.2,50 43,50 Z" />
+    <!-- Focus keyhole (emerald focus dot + short stem) -->
+    <path
+        android:fillColor="#FF064E3B"
+        android:pathData="M54,58.5m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,60.5 L54,66.5"
+        android:strokeColor="#FF064E3B"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
 </vector>

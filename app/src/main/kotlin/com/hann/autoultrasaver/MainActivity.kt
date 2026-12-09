@@ -2124,20 +2124,42 @@ private fun SettingsSection(
     onToggle = { toggleSettingCard(2) }
   ) {
 
-      Text(s.languageTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(0 to s.langSystem, 1 to s.langTurkish, 2 to s.langEnglish).forEach { (lang, lbl) ->
-          FilterChip(
-            selected = state.appLanguage == lang,
-            onClick = {
-              SaverPrefs.setAppLanguage(context, lang)
-              UsageStatsHelper.invalidateCaches()
-              onSettingsChanged()
-            },
-            label = { Text(lbl, maxLines = 1) },
-            modifier = Modifier.weight(1f)
+      var showLanguageDialog by remember { mutableStateOf(false) }
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(12.dp))
+          .clickable { showLanguageDialog = true }
+          .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+          Text(s.languageTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+          Text(
+            text = AppStrings.languageDisplayName(state.appLanguage, s.langSystem),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
           )
         }
+        FilledTonalButton(
+          onClick = { showLanguageDialog = true },
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+          Text(s.choose)
+        }
+      }
+      if (showLanguageDialog) {
+        LanguagePickerDialog(
+          selectedLanguage = state.appLanguage,
+          onSelect = { lang ->
+            SaverPrefs.setAppLanguage(context, lang)
+            UsageStatsHelper.invalidateCaches()
+            onSettingsChanged()
+          },
+          onDismiss = { showLanguageDialog = false }
+        )
       }
 
       Text(s.themeModeTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

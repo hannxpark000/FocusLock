@@ -1067,4 +1067,53 @@ internal fun ExemptAppsPickerDialog(
   )
 }
 
+@Composable
+internal fun LanguagePickerDialog(
+  selectedLanguage: Int,
+  onSelect: (Int) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val s = LocalAppStrings.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.languageTitle) },
+    text = {
+      LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(AppStrings.supportedLanguages, key = { it.id }) { opt ->
+          val label = if (opt.id == 0) AppStrings.languageDisplayName(0, s.langSystem) else opt.nativeName
+          val selected = selectedLanguage == opt.id
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .clickable {
+                onSelect(opt.id)
+                onDismiss()
+              }
+              .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            RadioButton(
+              selected = selected,
+              onClick = {
+                onSelect(opt.id)
+                onDismiss()
+              }
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = label,
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
 
