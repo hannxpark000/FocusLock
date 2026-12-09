@@ -56,6 +56,10 @@ kotlin {
   jvmToolchain(17)
 }
 
+base {
+  archivesName.set("AutoUltraSaver-v${android.defaultConfig.versionName}")
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
