@@ -373,6 +373,7 @@ private fun AutoUltraSaverAppContent(
   var showAllAppsDialog by remember { mutableStateOf(false) }
   var showHealthDialog by remember { mutableStateOf(false) }
   var showLogsDialog by remember { mutableStateOf(false) }
+  var showFeedbackDialog by remember { mutableStateOf(false) }
   var showResetConfirmDialog by remember { mutableStateOf(false) }
   var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
   var isCheckingUpdate by remember { mutableStateOf(false) }
@@ -631,6 +632,7 @@ private fun AutoUltraSaverAppContent(
               onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
               onOpenHealth = { showHealthDialog = true },
               onOpenLogs = { showLogsDialog = true },
+              onOpenFeedback = { showFeedbackDialog = true },
               onOpenGuide = { showGuideDialog = true }
             )
           }
@@ -690,6 +692,10 @@ private fun AutoUltraSaverAppContent(
 
   if (showLogsDialog) {
     LogsDialog(onDismiss = { showLogsDialog = false })
+  }
+
+  if (showFeedbackDialog) {
+    FeedbackDialog(onDismiss = { showFeedbackDialog = false })
   }
 
   if (showGuideDialog) {
@@ -1159,6 +1165,7 @@ private fun SettingsSection(
   onImportJson: () -> Unit,
   onOpenHealth: () -> Unit,
   onOpenLogs: () -> Unit,
+  onOpenFeedback: () -> Unit,
   onOpenGuide: () -> Unit
 ) {
   val context = LocalContext.current
@@ -1322,11 +1329,105 @@ private fun SettingsSection(
         OutlinedButton(onClick = onOpenHealth, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.appHealthBtn) }
         OutlinedButton(onClick = onOpenLogs, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.logsBtn) }
       }
+      FilledTonalButton(onClick = onOpenFeedback, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(s.feedbackBtn)
+      }
       TextButton(onClick = onOpenGuide, modifier = Modifier.align(Alignment.CenterHorizontally)) {
         Text(s.guideNotesBtn)
       }
     }
   }
+}
+
+@Composable
+private fun FeedbackDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var type by remember { mutableStateOf(FeedbackType.BUG) }
+  var title by remember { mutableStateOf("") }
+  var description by remember { mutableStateOf("") }
+  var includeLogs by remember { mutableStateOf(true) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.feedbackDialogTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = type == FeedbackType.BUG,
+            onClick = { type = FeedbackType.BUG },
+            label = { Text(s.feedbackTypeBug, maxLines = 1) },
+            modifier = Modifier.weight(1f)
+          )
+          FilterChip(
+            selected = type == FeedbackType.FEATURE,
+            onClick = { type = FeedbackType.FEATURE },
+            label = { Text(s.feedbackTypeFeature, maxLines = 1) },
+            modifier = Modifier.weight(1f)
+          )
+        }
+        OutlinedTextField(
+          value = title,
+          onValueChange = { title = it },
+          placeholder = { Text(s.feedbackTitleHint) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = description,
+          onValueChange = { description = it },
+          placeholder = { Text(s.feedbackDescHint) },
+          minLines = 3,
+          maxLines = 5,
+          modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().clickable { includeLogs = !includeLogs },
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Checkbox(checked = includeLogs, onCheckedChange = { includeLogs = it })
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(s.feedbackIncludeLogs, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(
+            onClick = {
+              if (title.isBlank() || description.isBlank()) {
+                Toast.makeText(context, s.feedbackEmptyToast, Toast.LENGTH_SHORT).show()
+                return@Button
+              }
+              val diag = FeedbackHelper.buildDeviceDiagnostics(context, includeLogs)
+              val fullBody = FeedbackHelper.composeFullBody(description, diag)
+              val ok = FeedbackHelper.openGitHubIssue(context, type, title, fullBody)
+              if (ok) onDismiss() else Toast.makeText(context, s.feedbackNoBrowserToast, Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(s.feedbackSendGitHub, maxLines = 1)
+          }
+          OutlinedButton(
+            onClick = {
+              if (title.isBlank() || description.isBlank()) {
+                Toast.makeText(context, s.feedbackEmptyToast, Toast.LENGTH_SHORT).show()
+                return@OutlinedButton
+              }
+              val diag = FeedbackHelper.buildDeviceDiagnostics(context, includeLogs)
+              val fullBody = FeedbackHelper.composeFullBody(description, diag)
+              val ok = FeedbackHelper.openEmailClient(context, type, title, fullBody)
+              if (ok) onDismiss() else Toast.makeText(context, s.feedbackNoEmailToast, Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(s.feedbackSendEmail, maxLines = 1)
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
 }
 
 @Composable
