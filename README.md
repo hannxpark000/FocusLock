@@ -32,23 +32,15 @@ Download the latest signed APK directly from **[GitHub Releases](https://github.
   <table>
     <tr>
       <td align="center"><b>Home &amp; Circular Gauge</b></td>
-      <td align="center"><b>App Usage &amp; 7-Day Chart</b></td>
-      <td align="center"><b>Navigation Drawer</b></td>
-    </tr>
-    <tr>
-      <td><img src="docs/screenshots/home_clean.png" width="240" alt="Home"/></td>
-      <td><img src="docs/screenshots/stats_clean.png" width="240" alt="Stats"/></td>
-      <td><img src="docs/screenshots/drawer_clean.png" width="240" alt="Drawer"/></td>
-    </tr>
-    <tr>
-      <td align="center"><b>Battery &amp; Smart Conditions</b></td>
+      <td align="center"><b>7-Day &amp; 30-Day Analytics</b></td>
+      <td align="center"><b>Battery &amp; Rules</b></td>
       <td align="center"><b>Schedule, Alerts &amp; Theme</b></td>
-      <td align="center"></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/conditions_clean.png" width="240" alt="Conditions"/></td>
-      <td><img src="docs/screenshots/settings_clean.png" width="240" alt="Settings"/></td>
-      <td></td>
+      <td><img src="docs/screenshots/home_v211.png" width="210" alt="Home"/></td>
+      <td><img src="docs/screenshots/stats_v211.png" width="210" alt="Stats"/></td>
+      <td><img src="docs/screenshots/conditions_v211.png" width="210" alt="Battery & Rules"/></td>
+      <td><img src="docs/screenshots/settings_v211.png" width="210" alt="Settings"/></td>
     </tr>
   </table>
 </p>
