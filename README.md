@@ -10,7 +10,15 @@
 ![MinSDK](https://img.shields.io/badge/Min%20SDK-29%20(Android%2010)-059669?style=for-the-badge)
 ![TargetSDK](https://img.shields.io/badge/Target%20SDK-36-064E3B?style=for-the-badge)
 
+[![İndir APK](https://img.shields.io/badge/APK%20%C4%B0ndir-v2.0%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
+
 </div>
+
+---
+
+## ⬇️ İndirme (APK)
+
+Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)** sayfasından indirebilirsiniz.
 
 ---
 
