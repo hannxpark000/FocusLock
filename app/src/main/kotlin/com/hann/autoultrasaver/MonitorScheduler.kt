@@ -8,10 +8,13 @@ import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
 import com.hann.autoultrasaver.BackgroundWork.runAsync
+import java.util.Calendar
 
 object MonitorScheduler {
   private const val MONITOR_REQ_CODE = 3001
   private const val DELAYED_TRIGGER_REQ_CODE = 3002
+  private const val NIGHT_IDLE_REQ_CODE = 3003
+  private const val POMODORO_REQ_CODE = 3004
   private const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   /**
@@ -90,6 +93,78 @@ object MonitorScheduler {
     if (pi != null) am.cancel(pi)
   }
 
+  fun scheduleNightIdleCheck(context: Context) {
+    if (!SaverPrefs.isNightIdleEnabled(context) || SaverPrefs.isVacationMode(context)) return
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    if (!SmartConditions.isWithinNightIdleWindow(hour, SaverPrefs.getNightIdleStartHour(context))) return
+    val delayMs = SaverPrefs.getNightIdleDelayMinutes(context) * 60_000L
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      NIGHT_IDLE_REQ_CODE,
+      Intent(context, NightIdleReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, pi)
+  }
+
+  fun cancelNightIdleCheck(context: Context) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      NIGHT_IDLE_REQ_CODE,
+      Intent(context, NightIdleReceiver::class.java),
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (pi != null) am.cancel(pi)
+  }
+
+  fun startPomodoro(context: Context, minutes: Int) {
+    val endMs = System.currentTimeMillis() + minutes * 60_000L
+    SaverPrefs.setPomodoroEndMs(context, endMs)
+    schedulePomodoroAlarm(context, endMs)
+  }
+
+  fun reschedulePomodoroIfActive(context: Context) {
+    val endMs = SaverPrefs.getPomodoroEndMs(context)
+    if (endMs > System.currentTimeMillis()) {
+      schedulePomodoroAlarm(context, endMs)
+    } else if (endMs > 0L) {
+      SaverPrefs.setPomodoroEndMs(context, 0L)
+    }
+  }
+
+  private fun schedulePomodoroAlarm(context: Context, endMs: Long) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      POMODORO_REQ_CODE,
+      Intent(context, PomodoroReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+      } else {
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+      }
+    } catch (_: SecurityException) {
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+    }
+  }
+
+  fun cancelPomodoro(context: Context) {
+    SaverPrefs.setPomodoroEndMs(context, 0L)
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      POMODORO_REQ_CODE,
+      Intent(context, PomodoroReceiver::class.java),
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (pi != null) am.cancel(pi)
+  }
+
   fun evaluateAndScheduleNext(context: Context) {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isInteractive) {
@@ -109,7 +184,13 @@ object MonitorScheduler {
       return
     }
     if (remainingSec == Long.MAX_VALUE && SaverPrefs.wasTriggeredToday(context)) {
-      if (SaverPrefs.isLowBatteryNormalEnabled(context) || SaverPrefs.isTempThresholdEnabled(context)) {
+      val needsChargeGuard = SaverPrefs.isChargeGuardEnabled(context) &&
+        !SaverPrefs.wasChargeGuardSent(context) &&
+        SmartConditions.readBatterySnapshot(context).isCharging
+      if (SaverPrefs.isLowBatteryNormalEnabled(context) ||
+        SaverPrefs.isTempThresholdEnabled(context) ||
+        needsChargeGuard
+      ) {
         scheduleNextCheck(context, 300_000L)
       } else {
         cancelChecks(context)
@@ -128,9 +209,11 @@ object MonitorScheduler {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isInteractive) return Long.MAX_VALUE
 
+    SmartConditions.applyWifiProfileRuleIfNeeded(context)
+
     val saverMode = SaverPrefs.getSaverMode(context)
     val lowBattUltraEnabled = SaverPrefs.isLowBatteryUltraEnabled(context)
-    val accessibilityOk = if (saverMode == 0 || lowBattUltraEnabled) {
+    val accessibilityOk = if (saverMode == 0 || saverMode == 2 || lowBattUltraEnabled) {
       UltraSaverAccessibilityService.ensureAccessibilityEnabled(context)
     } else {
       UltraSaverAccessibilityService.isServiceEnabled(context)
@@ -144,6 +227,7 @@ object MonitorScheduler {
     val snoozedUntil = SaverPrefs.getSnoozedUntilMs(context)
     val isSnoozed = snoozedUntil > System.currentTimeMillis()
     val battery = SmartConditions.readBatterySnapshot(context)
+    val chargingSec = SaverPrefs.recordChargingScreenTick(context, battery.isCharging && pm.isInteractive)
     val blockReason = SmartConditions.getBlockingReason(
       context = context,
       knownForegroundPkg = snapshot.foregroundPackage,
@@ -159,7 +243,8 @@ object MonitorScheduler {
         effectiveTargetMinutes = targetMin,
         triggeredToday = triggeredToday,
         snoozedUntilMs = snoozedUntil,
-        blockReason = blockReason
+        blockReason = blockReason,
+        chargingScreenSecondsToday = chargingSec
       )
     }
     UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
@@ -170,6 +255,17 @@ object MonitorScheduler {
 
     val charging = battery.isCharging
     val batteryPct = battery.percent
+
+    if (!charging) {
+      SaverPrefs.clearChargeGuardSent(context)
+    } else if (SaverPrefs.isChargeGuardEnabled(context) &&
+      batteryPct >= SaverPrefs.getChargeGuardPercent(context) &&
+      !SaverPrefs.wasChargeGuardSent(context)
+    ) {
+      NotificationHelper.showChargeGuardAlert(context, batteryPct)
+      SaverPrefs.markChargeGuardSent(context)
+      AppLogger.log(context, "Şarj koruma uyarısı gönderildi (%$batteryPct)")
+    }
 
     if (SaverPrefs.isAutoDisableNormalOnCharge(context) &&
       charging &&
@@ -202,9 +298,40 @@ object MonitorScheduler {
       }
     }
 
-    val needsAccessibility = saverMode == 0
+    val needsAccessibility = saverMode == 0 || saverMode == 2
     if ((needsAccessibility && !accessibilityOk) || triggeredToday || isSnoozed) {
       return Long.MAX_VALUE
+    }
+
+    // Check per-app daily quota for the active foreground app
+    val fgPkg = snapshot.foregroundPackage
+    val appLimitMin = if (fgPkg != null) SaverPrefs.getAppLimits(context)[fgPkg] else null
+    if (fgPkg != null && appLimitMin != null && snapshot.foregroundAppSeconds >= appLimitMin * 60L && blockReason == null) {
+      val s = AppStrings.fromContext(context)
+      val appName = UsageStatsHelper.resolveAppName(context, fgPkg)
+      launchCountdownOrFallback(
+        context = context,
+        forceUltra = saverMode != 1,
+        reason = s.countdownReasonAppLimitFmt(appName, appLimitMin)
+      )
+      return 60L
+    }
+
+    // Check app group daily quota for the active foreground app
+    if (fgPkg != null && blockReason == null) {
+      val matchedGroup = SaverPrefs.getAppGroupLimits(context).firstOrNull { group ->
+        group.packages.contains(fgPkg) &&
+          group.packages.sumOf { snapshot.appSecondsMap[it] ?: 0L } >= group.limitMinutes * 60L
+      }
+      if (matchedGroup != null) {
+        val s = AppStrings.fromContext(context)
+        launchCountdownOrFallback(
+          context = context,
+          forceUltra = saverMode != 1,
+          reason = s.countdownReasonAppLimitFmt(matchedGroup.name, matchedGroup.limitMinutes)
+        )
+        return 60L
+      }
     }
 
     val remainingSec = (targetSec - todaySec).coerceAtLeast(0L)
@@ -220,18 +347,26 @@ object MonitorScheduler {
 
     val highTemp = SmartConditions.isHighTemperatureTrigger(context, battery)
     if ((todaySec >= targetSec || highTemp) && blockReason == null) {
+      val s = AppStrings.fromContext(context)
       if (saverMode == 1) {
         SaverPrefs.markTriggeredToday(context)
         UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
         UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
+      } else if (saverMode == 2 && !highTemp && todaySec < targetSec + 900L) {
+        if (!SaverPrefs.wasStagedNormalTriggeredToday(context)) {
+          SaverPrefs.markStagedNormalTriggeredToday(context)
+          UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
+          AppLogger.log(context, s.stagedNormalToast)
+          UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
+        }
+        return (targetSec + 900L - todaySec).coerceAtLeast(60L)
       } else {
-        val s = AppStrings.fromContext(context)
         val reason = if (highTemp && todaySec < targetSec) {
           s.countdownReasonTempFmt(battery.tempCelsius.toInt())
         } else {
           s.countdownReasonLimit
         }
-        launchCountdownOrFallback(context = context, forceUltra = false, reason = reason)
+        launchCountdownOrFallback(context = context, forceUltra = saverMode == 2, reason = reason)
       }
       return 60L
     }
@@ -286,6 +421,40 @@ class DelayedTriggerReceiver : BroadcastReceiver() {
         UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
       }
       UltraSaverWidgetProvider.updateAll(appCtx)
+    }
+  }
+}
+
+class NightIdleReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent?) {
+    val appCtx = context.applicationContext
+    runAsync {
+      val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
+      if (pm.isInteractive) return@runAsync
+      if (!SaverPrefs.isNightIdleEnabled(appCtx) || SaverPrefs.isVacationMode(appCtx)) return@runAsync
+      if (SaverPrefs.wasTriggeredToday(appCtx)) return@runAsync
+      if (SmartConditions.getBlockingReason(appCtx, knownForegroundPkg = "") != null) return@runAsync
+      val enabled = UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, true)
+      if (enabled) {
+        SaverPrefs.markTriggeredToday(appCtx)
+        AppLogger.log(appCtx, "Gece boşta kalma koruması tetiklendi")
+        UltraSaverWidgetProvider.updateAll(appCtx)
+      }
+    }
+  }
+}
+
+class PomodoroReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent?) {
+    val appCtx = context.applicationContext
+    runAsync {
+      SaverPrefs.setPomodoroEndMs(appCtx, 0L)
+      val s = AppStrings.fromContext(appCtx)
+      if (SaverPrefs.isPomodoroAutoSaverEnabled(appCtx)) {
+        UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, true)
+      }
+      NotificationHelper.showPomodoroDone(appCtx, s.pomodoroDoneTitle, s.pomodoroDoneBody)
+      AppLogger.log(appCtx, "Odak seansı tamamlandı")
     }
   }
 }

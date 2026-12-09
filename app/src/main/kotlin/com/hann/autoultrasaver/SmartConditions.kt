@@ -1,12 +1,20 @@
 package com.hann.autoultrasaver
 
+import android.Manifest
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import java.util.Calendar
 
 data class BatterySnapshot(
@@ -59,12 +67,23 @@ object SmartConditions {
       return s.vacationActive
     }
 
-    if (SaverPrefs.isScheduleEnabled(context)) {
+    val scheduleEnabled = SaverPrefs.isScheduleEnabled(context)
+    val breakEnabled = SaverPrefs.isBreakWindowEnabled(context)
+    val currentHour = if (scheduleEnabled || breakEnabled) Calendar.getInstance().get(Calendar.HOUR_OF_DAY) else -1
+
+    if (scheduleEnabled) {
       val start = SaverPrefs.getScheduleStartHour(context)
       val end = SaverPrefs.getScheduleEndHour(context)
-      val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-      if (!isWithinScheduleWindow(hour, start, end)) {
+      if (!isWithinScheduleWindow(currentHour, start, end)) {
         return s.blockScheduleFmt(start, end)
+      }
+    }
+
+    if (breakEnabled) {
+      val bStart = SaverPrefs.getBreakStartHour(context)
+      val bEnd = SaverPrefs.getBreakEndHour(context)
+      if (isWithinScheduleWindow(currentHour, bStart, bEnd)) {
+        return s.blockBreakFmt(bStart, bEnd)
       }
     }
 
@@ -98,6 +117,10 @@ object SmartConditions {
       if (inCall) {
         return s.blockCall
       }
+      val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+      if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_CAR) {
+        return s.blockCarMode
+      }
       if (fg != null && protectedForegroundPackages.contains(fg)) {
         return s.blockProtectedApp
       }
@@ -106,28 +129,105 @@ object SmartConditions {
     return null
   }
 
-  fun getBatteryPercent(context: Context): Int = readBatterySnapshot(context).percent
-
-  fun isCharging(context: Context): Boolean = readBatterySnapshot(context).isCharging
-
   fun isHighTemperatureTrigger(context: Context, batterySnapshot: BatterySnapshot? = null): Boolean {
     if (!SaverPrefs.isTempThresholdEnabled(context)) return false
     val battery = batterySnapshot ?: readBatterySnapshot(context)
     return battery.tempCelsius >= SaverPrefs.getTempThresholdCelsius(context).toFloat()
   }
 
+  private fun isBluetoothAudioDevice(dev: AudioDeviceInfo): Boolean =
+    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+      dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+      (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (
+        dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+          dev.type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
+          dev.type == AudioDeviceInfo.TYPE_HEARING_AID
+        ))
+
+  fun getConnectedBluetoothAudioNames(context: Context): List<String> {
+    return try {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { isBluetoothAudioDevice(it) }
+        .mapNotNull { it.productName?.toString()?.trim()?.takeIf { n -> n.isNotEmpty() } }
+        .distinct()
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
+  internal fun matchesBluetoothAllowlist(connectedNames: List<String>, allowed: Set<String>): Boolean {
+    if (allowed.isEmpty()) return true
+    return connectedNames.any { name -> allowed.any { it.equals(name, ignoreCase = true) } }
+  }
+
+  fun isWithinNightIdleWindow(hour: Int, startHour: Int): Boolean {
+    return hour >= startHour || hour < 6
+  }
+
+  fun hasWifiLocationPermission(context: Context): Boolean {
+    return ContextCompat.checkSelfPermission(
+      context,
+      Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
+  }
+
+  @Suppress("DEPRECATION")
+  fun getCurrentWifiSsid(context: Context): String? {
+    if (!hasWifiLocationPermission(context)) return null
+    return try {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+      val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return null
+      if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
+      val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+      val raw = wm.connectionInfo?.ssid?.trim()?.removePrefix("\"")?.removeSuffix("\"")
+      if (raw.isNullOrBlank() || raw.equals("<unknown ssid>", ignoreCase = true)) null else raw
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  fun applyWifiProfileRuleIfNeeded(context: Context): Boolean {
+    if (!SaverPrefs.isWifiRuleEnabled(context)) return false
+    val rules = SaverPrefs.getWifiRules(context)
+    if (rules.isEmpty()) return false
+    val ssid = getCurrentWifiSsid(context)
+    if (ssid == null) {
+      if (SaverPrefs.getLastAppliedWifiSsid(context).isNotEmpty()) {
+        SaverPrefs.setLastAppliedWifiSsid(context, "")
+      }
+      return false
+    }
+    if (ssid.equals(SaverPrefs.getLastAppliedWifiSsid(context), ignoreCase = true)) return false
+    val match = rules.firstOrNull { it.ssid.equals(ssid, ignoreCase = true) }
+    if (match == null) {
+      if (SaverPrefs.getLastAppliedWifiSsid(context).isNotEmpty()) {
+        SaverPrefs.setLastAppliedWifiSsid(context, "")
+      }
+      return false
+    }
+    if (match.profileIndex in 0..2) {
+      SaverPrefs.applyQuickProfile(context, match.profileIndex)
+    } else {
+      val custom = SaverPrefs.getCustomProfiles(context)
+        .firstOrNull { it.name.equals(match.customProfileName, ignoreCase = true) }
+        ?: return false
+      SaverPrefs.applyNamedCustomProfile(context, custom)
+    }
+    SaverPrefs.setLastAppliedWifiSsid(context, ssid)
+    AppLogger.log(context, "Wi-Fi kuralı uygulandı: $ssid")
+    return true
+  }
+
   private fun isBluetoothAudioConnected(context: Context): Boolean {
     return try {
       val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-      am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { dev ->
-        dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-          dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-          (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (
-            dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-              dev.type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
-              dev.type == AudioDeviceInfo.TYPE_HEARING_AID
-            ))
-      }
+      val btDevices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { isBluetoothAudioDevice(it) }
+      if (btDevices.isEmpty()) return false
+      val allowed = SaverPrefs.getBtAllowedDevices(context)
+      if (allowed.isEmpty()) return true
+      val names = btDevices.mapNotNull { it.productName?.toString()?.trim()?.takeIf { n -> n.isNotEmpty() } }
+      matchesBluetoothAllowlist(names, allowed)
     } catch (_: Exception) {
       false
     }

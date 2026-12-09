@@ -1,8 +1,13 @@
 -keep class com.hann.autoultrasaver.UltraSaverAccessibilityService { *; }
 -keep class com.hann.autoultrasaver.AutoSaverTileService { *; }
+-keep class com.hann.autoultrasaver.VacationTileService { *; }
 -keep class com.hann.autoultrasaver.BootReceiver { *; }
 -keep class com.hann.autoultrasaver.MidnightResetReceiver { *; }
+-keep class com.hann.autoultrasaver.EveningSummaryReceiver { *; }
 -keep class com.hann.autoultrasaver.MonitorReceiver { *; }
 -keep class com.hann.autoultrasaver.DelayedTriggerReceiver { *; }
+-keep class com.hann.autoultrasaver.NightIdleReceiver { *; }
+-keep class com.hann.autoultrasaver.PomodoroReceiver { *; }
 -keep class com.hann.autoultrasaver.AlertActionReceiver { *; }
 -keep class com.hann.autoultrasaver.UltraSaverWidgetProvider { *; }
+-keep class com.hann.autoultrasaver.MiniSaverWidgetProvider { *; }

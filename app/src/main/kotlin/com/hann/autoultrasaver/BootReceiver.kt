@@ -18,16 +18,20 @@ class BootReceiver : BroadcastReceiver() {
           if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
             UsageStatsHelper.invalidateCaches()
           }
-          if (SaverPrefs.getSaverMode(appCtx) == 0 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
+          val saverMode = SaverPrefs.getSaverMode(appCtx)
+          if (saverMode == 0 || saverMode == 2 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
             UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx)
           }
           MidnightScheduler.scheduleNextMidnight(appCtx)
+          MidnightScheduler.scheduleEveningSummary(appCtx)
+          MonitorScheduler.reschedulePomodoroIfActive(appCtx)
           if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
             MonitorScheduler.scheduleNextCheck(appCtx, 15_000L)
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }
         Intent.ACTION_POWER_DISCONNECTED -> {
+          SaverPrefs.clearChargeGuardSent(appCtx)
           if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
             MonitorScheduler.evaluateAndScheduleNext(appCtx)
           }

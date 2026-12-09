@@ -18,12 +18,22 @@ data class TodayInsights(
   val unlockCount: Int,
   val avgSessionMinutes: Int,
   val topApps: List<AppUsageItem>,
-  val foregroundPackage: String?
+  val foregroundPackage: String?,
+  val hourlyBlocksMinutes: List<Int> = emptyList()
 )
 
 data class TodaySnapshot(
   val totalSeconds: Long,
-  val foregroundPackage: String?
+  val foregroundPackage: String?,
+  val foregroundAppSeconds: Long = 0L,
+  val appSecondsMap: Map<String, Long> = emptyMap()
+)
+
+data class MonthlyStats(
+  val avgDailyMinutes: Int,
+  val goalMetPct: Int,
+  val peakDayLabel: String,
+  val peakMinutes: Int
 )
 
 object UsageStatsHelper {
@@ -74,16 +84,23 @@ object UsageStatsHelper {
   @Volatile private var cachedPastDayKey: String = ""
   @Volatile private var cachedPast6Days: List<DailyUsageEntry> = emptyList()
   @Volatile private var cachedPrevWeekSeconds: Long? = null
+  @Volatile private var cachedMonthlyDayKey: String = ""
+  @Volatile private var cachedMonthlyPastMinutes: IntArray = IntArray(0)
+  @Volatile private var cachedMonthlyPastLabels: Array<String> = emptyArray()
 
   fun invalidateCaches() {
     synchronized(pastCacheLock) {
       cachedPastDayKey = ""
       cachedPast6Days = emptyList()
       cachedPrevWeekSeconds = null
+      cachedMonthlyDayKey = ""
+      cachedMonthlyPastMinutes = IntArray(0)
+      cachedMonthlyPastLabels = emptyArray()
     }
     cachedExcluded = null
   }
 
+  @Suppress("DEPRECATION")
   fun hasUsageAccess(context: Context): Boolean {
     val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
     val mode = appOps.unsafeCheckOpNoThrow(
@@ -115,95 +132,15 @@ object UsageStatsHelper {
     val events = usm.queryEvents(startMs, endMs)
     val event = UsageEvents.Event()
 
-    var totalMs = 0L
-    var activePkg: String? = null
-    var activeStart: Long? = null
-    var lastForegroundPkg: String? = null
-
-    while (events.hasNextEvent()) {
-      events.getNextEvent(event)
-      val pkg = event.packageName
-      when (event.eventType) {
-        UsageEvents.Event.ACTIVITY_RESUMED -> {
-          lastForegroundPkg = pkg
-          val prevStart = activeStart
-          if (prevStart != null && activePkg != pkg) {
-            val diff = event.timeStamp - prevStart
-            if (diff in 1..14_400_000L) totalMs += diff
-          }
-          if (pkg != null && !excluded.contains(pkg)) {
-            if (activePkg != pkg || prevStart == null) {
-              activePkg = pkg
-              activeStart = event.timeStamp
-            }
-          } else {
-            activePkg = null
-            activeStart = null
-          }
-        }
-        UsageEvents.Event.ACTIVITY_PAUSED,
-        UsageEvents.Event.ACTIVITY_STOPPED -> {
-          val prevStart = activeStart
-          if (prevStart != null && pkg == activePkg) {
-            val diff = event.timeStamp - prevStart
-            if (diff in 1..14_400_000L) totalMs += diff
-            activePkg = null
-            activeStart = null
-          }
-        }
-        UsageEvents.Event.SCREEN_NON_INTERACTIVE,
-        UsageEvents.Event.DEVICE_SHUTDOWN -> {
-          lastForegroundPkg = null
-          val prevStart = activeStart
-          if (prevStart != null) {
-            val diff = event.timeStamp - prevStart
-            if (diff in 1..14_400_000L) totalMs += diff
-            activePkg = null
-            activeStart = null
-          }
-        }
-      }
-    }
-
-    val remainingStart = activeStart
-    if (remainingStart != null) {
-      val diff = endMs - remainingStart
-      if (diff in 1..14_400_000L) totalMs += diff
-    }
-
-    return TodaySnapshot((totalMs / 1000L).coerceAtLeast(0L), lastForegroundPkg)
-  }
-
-  /**
-   * Single-pass query over today's UsageEvents for total time, unlock count,
-   * average session duration, top 5 apps, and current foreground package.
-   */
-  fun getTodayInsights(context: Context, topLimit: Int = 5): TodayInsights {
-    if (!hasUsageAccess(context)) return TodayInsights(0L, 0, 0, emptyList(), null)
-    val startMs = startOfToday().timeInMillis
-    val endMs = System.currentTimeMillis()
-    if (endMs <= startMs) return TodayInsights(0L, 0, 0, emptyList(), null)
-
-    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-    val excluded = getExcludedPackages(context)
-    val pm = context.packageManager
-
-    val events = usm.queryEvents(startMs, endMs)
-    val event = UsageEvents.Event()
-
     val totals = HashMap<String, Long>()
     var activePkg: String? = null
     var activeStart: Long? = null
     var lastForegroundPkg: String? = null
-    var unlocks = 0
 
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       val pkg = event.packageName
       when (event.eventType) {
-        UsageEvents.Event.KEYGUARD_HIDDEN -> {
-          unlocks += 1
-        }
         UsageEvents.Event.ACTIVITY_RESUMED -> {
           lastForegroundPkg = pkg
           val prevStart = activeStart
@@ -255,14 +192,115 @@ object UsageStatsHelper {
     }
 
     val totalSec = (totals.values.sum() / 1000L).coerceAtLeast(0L)
+    val fgSec = if (lastForegroundPkg != null) ((totals[lastForegroundPkg] ?: 0L) / 1000L) else 0L
+    val secMap = totals.mapValues { (_, ms) -> (ms / 1000L).coerceAtLeast(0L) }
+    return TodaySnapshot(totalSec, lastForegroundPkg, fgSec, secMap)
+  }
+
+  /**
+   * Single-pass query over today's UsageEvents for total time, unlock count,
+   * average session duration, top 5 apps, and current foreground package.
+   */
+  fun getTodayInsights(context: Context, topLimit: Int = 5): TodayInsights {
+    if (!hasUsageAccess(context)) return TodayInsights(0L, 0, 0, emptyList(), null)
+    val startMs = startOfToday().timeInMillis
+    val endMs = System.currentTimeMillis()
+    if (endMs <= startMs) return TodayInsights(0L, 0, 0, emptyList(), null)
+
+    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val excluded = getExcludedPackages(context)
+    val pm = context.packageManager
+
+    val events = usm.queryEvents(startMs, endMs)
+    val event = UsageEvents.Event()
+
+    val totals = HashMap<String, Long>()
+    val blockBounds = LongArray(7) { i -> startMs + i * 14_400_000L }
+    val blockBuckets = LongArray(6)
+    var activePkg: String? = null
+    var activeStart: Long? = null
+    var lastForegroundPkg: String? = null
+    var unlocks = 0
+
+    while (events.hasNextEvent()) {
+      events.getNextEvent(event)
+      val pkg = event.packageName
+      when (event.eventType) {
+        UsageEvents.Event.KEYGUARD_HIDDEN -> {
+          unlocks += 1
+        }
+        UsageEvents.Event.ACTIVITY_RESUMED -> {
+          lastForegroundPkg = pkg
+          val prevStart = activeStart
+          val prevPkg = activePkg
+          if (prevStart != null && prevPkg != null && prevPkg != pkg) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) {
+              totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+            }
+          }
+          if (pkg != null && !excluded.contains(pkg)) {
+            if (prevPkg != pkg || prevStart == null) {
+              activePkg = pkg
+              activeStart = event.timeStamp
+            }
+          } else {
+            activePkg = null
+            activeStart = null
+          }
+        }
+        UsageEvents.Event.ACTIVITY_PAUSED,
+        UsageEvents.Event.ACTIVITY_STOPPED -> {
+          val prevStart = activeStart
+          if (prevStart != null && pkg == activePkg) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) {
+              totals[pkg] = (totals[pkg] ?: 0L) + diff
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+            }
+            activePkg = null
+            activeStart = null
+          }
+        }
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+        UsageEvents.Event.DEVICE_SHUTDOWN -> {
+          lastForegroundPkg = null
+          val prevStart = activeStart
+          val prevPkg = activePkg
+          if (prevStart != null && prevPkg != null) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) {
+              totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+            }
+            activePkg = null
+            activeStart = null
+          }
+        }
+      }
+    }
+
+    val remainingStart = activeStart
+    val remainingPkg = activePkg
+    if (remainingStart != null && remainingPkg != null) {
+      val diff = endMs - remainingStart
+      if (diff in 1..14_400_000L) {
+        totals[remainingPkg] = (totals[remainingPkg] ?: 0L) + diff
+        addSessionOverlapToBuckets(remainingStart, endMs, blockBounds, blockBuckets)
+      }
+    }
+
+    val totalSec = (totals.values.sum() / 1000L).coerceAtLeast(0L)
     val avgMin = if (unlocks > 0 && totalSec >= 60L) ((totalSec / 60L) / unlocks).toInt().coerceAtLeast(1) else 0
     val topApps = totals.entries
       .filter { it.value >= 10_000L }
       .sortedByDescending { it.value }
       .take(topLimit)
       .map { (pkg, ms) -> AppUsageItem(pkg, resolveAppLabel(pm, pkg), ms / 1000L) }
+    val hourlyBlocks = blockBuckets.map { (it / 60_000L).toInt().coerceAtLeast(0) }
 
-    return TodayInsights(totalSec, unlocks, avgMin, topApps, lastForegroundPkg)
+    return TodayInsights(totalSec, unlocks, avgMin, topApps, lastForegroundPkg, hourlyBlocks)
   }
 
   fun getLast7DaysScreenTime(context: Context, todaySeconds: Long? = null): List<DailyUsageEntry> {
@@ -296,6 +334,20 @@ object UsageStatsHelper {
     if (prevWeekSec <= 60L) return null
     val thisWeekSec = history7Days.sumOf { it.seconds }
     return (((thisWeekSec - prevWeekSec).toDouble() / prevWeekSec.toDouble()) * 100.0).toInt()
+  }
+
+  fun computePaceDeltaPct(
+    todaySeconds: Long,
+    history7Days: List<DailyUsageEntry>,
+    currentMinuteOfDay: Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+  ): Int? {
+    val pastDays = history7Days.dropLast(1).filter { it.seconds > 0L }
+    if (pastDays.isEmpty()) return null
+    val avgPastSec = pastDays.sumOf { it.seconds }.toDouble() / pastDays.size.toDouble()
+    val dayFraction = ((currentMinuteOfDay - 360).coerceAtLeast(60) / 1080.0).coerceIn(0.15, 1.0)
+    val expectedNow = avgPastSec * dayFraction
+    if (expectedNow < 300.0) return null
+    return (((todaySeconds.toDouble() - expectedNow) / expectedNow) * 100.0).toInt()
   }
 
   private fun ensurePastCache(context: Context, todayKey: String, english: Boolean): List<DailyUsageEntry> {
@@ -430,6 +482,134 @@ object UsageStatsHelper {
     return getTodayInsights(context, limit).topApps
   }
 
+  fun getMonthlyStats(
+    context: Context,
+    targetMinutes: Int,
+    todaySeconds: Long = getTodayScreenTimeSeconds(context)
+  ): MonthlyStats {
+    if (!hasUsageAccess(context)) return MonthlyStats(0, 100, "-", 0)
+    val s = AppStrings.fromContext(context)
+    val langTag = if (s.isEnglish) "en" else "tr"
+    val cacheKey = "${SaverPrefs.todayKey()}_$langTag"
+    var pastMinutes = cachedMonthlyPastMinutes
+    var pastLabels = cachedMonthlyPastLabels
+    if (cachedMonthlyDayKey != cacheKey || pastMinutes.size != 29) {
+      synchronized(pastCacheLock) {
+        if (cachedMonthlyDayKey != cacheKey || cachedMonthlyPastMinutes.size != 29) {
+          val labelFmt = SimpleDateFormat("d MMM", Locale.forLanguageTag(langTag))
+          val dayBounds = LongArray(30)
+          val labels = Array(29) { "" }
+          for (i in 0 until 29) {
+            val daysAgo = 29 - i
+            val cal = Calendar.getInstance().apply {
+              add(Calendar.DAY_OF_YEAR, -daysAgo)
+              set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            dayBounds[i] = cal.timeInMillis
+            labels[i] = labelFmt.format(cal.time)
+          }
+          dayBounds[29] = startOfToday().timeInMillis
+          val bucketMs = queryDailyBuckets(context, dayBounds)
+          val mins = IntArray(29) { i -> (bucketMs[i] / 60_000L).toInt().coerceAtLeast(0) }
+          cachedMonthlyPastMinutes = mins
+          cachedMonthlyPastLabels = labels
+          cachedMonthlyDayKey = cacheKey
+        }
+        pastMinutes = cachedMonthlyPastMinutes
+        pastLabels = cachedMonthlyPastLabels
+      }
+    }
+
+    val todayMin = (todaySeconds / 60L).toInt().coerceAtLeast(0)
+    val todayLabel = SimpleDateFormat("d MMM", Locale.forLanguageTag(langTag))
+      .format(Calendar.getInstance().time)
+
+    val allEntries = ArrayList<Pair<String, Int>>(30)
+    for (i in pastMinutes.indices) {
+      if (pastMinutes[i] > 0) allEntries.add(pastLabels[i] to pastMinutes[i])
+    }
+    if (todayMin > 0 || allEntries.isEmpty()) {
+      allEntries.add(todayLabel to todayMin)
+    }
+
+    val avg = if (allEntries.isEmpty()) 0 else allEntries.sumOf { it.second } / allEntries.size
+    val goalMetCount = allEntries.count { it.second <= targetMinutes }
+    val goalPct = if (allEntries.isEmpty()) 100 else (goalMetCount * 100) / allEntries.size
+    val peak = allEntries.maxByOrNull { it.second } ?: (todayLabel to 0)
+    return MonthlyStats(
+      avgDailyMinutes = avg,
+      goalMetPct = goalPct,
+      peakDayLabel = peak.first,
+      peakMinutes = peak.second
+    )
+  }
+
+  fun getAppLast7DaysMinutes(context: Context, packageName: String, days: Int = 7): List<Pair<String, Int>> {
+    if (!hasUsageAccess(context)) return emptyList()
+    val count = days.coerceIn(1, 30)
+    val s = AppStrings.fromContext(context)
+    val pattern = if (count <= 7) "EEE" else "d"
+    val dayFmt = SimpleDateFormat(pattern, Locale.forLanguageTag(if (s.isEnglish) "en" else "tr"))
+    val dayBounds = LongArray(count + 1)
+    val dayLabels = Array(count) { "" }
+    for (i in 0 until count) {
+      val daysAgo = (count - 1) - i
+      val cal = Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, -daysAgo)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+      }
+      dayBounds[i] = cal.timeInMillis
+      dayLabels[i] = dayFmt.format(cal.time)
+    }
+    val endMs = System.currentTimeMillis()
+    dayBounds[count] = endMs
+    val startMs = dayBounds[0]
+    if (endMs <= startMs) return List(count) { i -> dayLabels[i] to 0 }
+
+    val buckets = LongArray(count)
+    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val events = usm.queryEvents(startMs, endMs)
+    val event = UsageEvents.Event()
+    var activeStart: Long? = null
+
+    while (events.hasNextEvent()) {
+      events.getNextEvent(event)
+      val pkg = event.packageName
+      when (event.eventType) {
+        UsageEvents.Event.ACTIVITY_RESUMED -> {
+          val prevStart = activeStart
+          if (prevStart != null && pkg != packageName) {
+            addSessionOverlapToBuckets(prevStart, event.timeStamp, dayBounds, buckets)
+            activeStart = null
+          } else if (pkg == packageName && prevStart == null) {
+            activeStart = event.timeStamp
+          }
+        }
+        UsageEvents.Event.ACTIVITY_PAUSED,
+        UsageEvents.Event.ACTIVITY_STOPPED -> {
+          val prevStart = activeStart
+          if (prevStart != null && pkg == packageName) {
+            addSessionOverlapToBuckets(prevStart, event.timeStamp, dayBounds, buckets)
+            activeStart = null
+          }
+        }
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+        UsageEvents.Event.DEVICE_SHUTDOWN -> {
+          val prevStart = activeStart
+          if (prevStart != null) {
+            addSessionOverlapToBuckets(prevStart, event.timeStamp, dayBounds, buckets)
+            activeStart = null
+          }
+        }
+      }
+    }
+    val remaining = activeStart
+    if (remaining != null) {
+      addSessionOverlapToBuckets(remaining, endMs, dayBounds, buckets)
+    }
+    return List(count) { i -> dayLabels[i] to (buckets[i] / 60_000L).toInt().coerceAtLeast(0) }
+  }
+
   fun getInstalledLaunchableApps(context: Context): List<InstalledAppInfo> {
     val pm = context.packageManager
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -476,7 +656,7 @@ object UsageStatsHelper {
     set(Calendar.MILLISECOND, 0)
   }
 
-  private fun getScreenTimeSecondsInRange(context: Context, startMs: Long, endMs: Long): Long {
+  fun getScreenTimeSecondsInRange(context: Context, startMs: Long, endMs: Long): Long {
     if (!hasUsageAccess(context) || endMs <= startMs) return 0L
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val excluded = getExcludedPackages(context)
@@ -554,6 +734,10 @@ object UsageStatsHelper {
     val result = excludedSystemPackages + homes
     cachedExcluded = result
     return result
+  }
+
+  fun resolveAppName(context: Context, packageName: String): String {
+    return resolveAppLabel(context.packageManager, packageName)
   }
 
   private fun resolveAppLabel(pm: PackageManager, pkg: String): String {

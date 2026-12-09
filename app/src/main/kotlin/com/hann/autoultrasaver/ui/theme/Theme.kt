@@ -45,9 +45,10 @@ fun AutoUltraSaverTheme(
     2 -> true
     else -> isSystemInDarkTheme()
   }
+  val isMaterialYou = accentIndex == 4 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
   val accent = AccentColors.getOrElse(accentIndex) { AccentColors[0] }
   val baseScheme = when {
-    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+    (isMaterialYou || dynamicColor) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
       val context = LocalContext.current
       if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
@@ -55,17 +56,30 @@ fun AutoUltraSaverTheme(
     else -> LightColorScheme
   }
 
-  val finalScheme = if (darkTheme && amoledDark) {
-    baseScheme.copy(
-      background = Color.Black,
-      surface = Color(0xFF0A0A0A),
-      surfaceContainerLowest = Color.Black,
-      primary = accent
-    )
-  } else if (accentIndex != 0) {
-    baseScheme.copy(primary = accent)
-  } else {
+  val effectiveAccent = if (isMaterialYou) baseScheme.primary else accent
+  val themedScheme = if (isMaterialYou) {
     baseScheme
+  } else {
+    baseScheme.copy(
+      primary = accent,
+      onPrimary = Color.White,
+      secondaryContainer = accent.copy(alpha = if (darkTheme) 0.24f else 0.16f),
+      onSecondaryContainer = if (darkTheme) Color.White else accent
+    )
+  }
+  val finalScheme = if (darkTheme && amoledDark) {
+    themedScheme.copy(
+      background = Color.Black,
+      surface = Color(0xFF111111),
+      surfaceVariant = Color(0xFF1E1E1E),
+      surfaceContainer = Color(0xFF0B0B0B),
+      surfaceContainerLowest = Color.Black,
+      surfaceTint = Color.Transparent,
+      outlineVariant = effectiveAccent.copy(alpha = 0.28f),
+      primary = effectiveAccent
+    )
+  } else {
+    themedScheme
   }
 
   MaterialTheme(

@@ -22,4 +22,26 @@
             android:targetClass="com.hann.autoultrasaver.MainActivity"
             android:targetPackage="com.hann.autoultrasaver" />
     </shortcut>
+    <shortcut
+        android:shortcutId="toggle_vacation"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_vacation_short"
+        android:shortcutLongLabel="@string/shortcut_vacation_long">
+        <intent
+            android:action="com.hann.autoultrasaver.SHORTCUT_VACATION"
+            android:targetClass="com.hann.autoultrasaver.MainActivity"
+            android:targetPackage="com.hann.autoultrasaver" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle_normal_saver"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_normal_short"
+        android:shortcutLongLabel="@string/shortcut_normal_long">
+        <intent
+            android:action="com.hann.autoultrasaver.SHORTCUT_NORMAL_SAVER"
+            android:targetClass="com.hann.autoultrasaver.MainActivity"
+            android:targetPackage="com.hann.autoultrasaver" />
+    </shortcut>
 </shortcuts>

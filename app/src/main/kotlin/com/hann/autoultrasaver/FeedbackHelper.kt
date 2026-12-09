@@ -21,7 +21,11 @@ object FeedbackHelper {
     val usageOk = UsageStatsHelper.hasUsageAccess(context)
     val accOk = UltraSaverAccessibilityService.isServiceEnabled(context)
     val secureOk = UltraSaverAccessibilityService.hasSecureSettingsPermission(context)
-    val mode = if (SaverPrefs.getSaverMode(context) == 1) "Normal" else "Ultra"
+    val mode = when (SaverPrefs.getSaverMode(context)) {
+      1 -> "Normal"
+      2 -> "Staged"
+      else -> "Ultra"
+    }
 
     val sb = StringBuilder()
     sb.appendLine("---")

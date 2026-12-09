@@ -5,4 +5,15 @@
     <string name="shortcut_snooze_long">Snooze battery saver transition</string>
     <string name="shortcut_now_short">Switch Now</string>
     <string name="shortcut_now_long">Switch to battery saver now</string>
+    <string name="shortcut_vacation_short">Freeze Mode</string>
+    <string name="shortcut_vacation_long">Toggle vacation / freeze mode</string>
+    <string name="shortcut_normal_short">Battery Saver</string>
+    <string name="shortcut_normal_long">Toggle normal battery saver</string>
+    <string name="tile_main_label">Auto Ultra</string>
+    <string name="tile_vacation_label">Freeze Mode</string>
+    <string name="widget_preview_status">Active</string>
+    <string name="widget_preview_usage">0m / 1 hr</string>
+    <string name="widget_preview_usage_mini">0m / 1h</string>
+    <string name="widget_preview_freeze">Pause</string>
+    <string name="widget_preview_snooze">Snooze 15m</string>
 </resources>

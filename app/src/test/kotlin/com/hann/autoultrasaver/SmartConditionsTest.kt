@@ -63,4 +63,74 @@ class SmartConditionsTest {
     assertEquals(240_000L, buckets[0])
     assertEquals(360_000L, buckets[1])
   }
+
+  @Test
+  fun rolloverBonusCapsAtSixtyMinutesAndNeverNegative() {
+    assertEquals(0, MidnightScheduler.computeRolloverBonusMinutes(baseTargetMinutes = 60, yesterdayMinutes = 90))
+    assertEquals(15, MidnightScheduler.computeRolloverBonusMinutes(baseTargetMinutes = 60, yesterdayMinutes = 30))
+    assertEquals(60, MidnightScheduler.computeRolloverBonusMinutes(baseTargetMinutes = 240, yesterdayMinutes = 0))
+  }
+
+  @Test
+  fun bluetoothAllowlistMatchesCaseInsensitivelyOrAllowsAllWhenEmpty() {
+    assertTrue(SmartConditions.matchesBluetoothAllowlist(listOf("Pixel Buds"), emptySet()))
+    assertTrue(SmartConditions.matchesBluetoothAllowlist(listOf("Sony WH-1000XM5"), setOf("sony wh-1000xm5")))
+    assertFalse(SmartConditions.matchesBluetoothAllowlist(listOf("JBL Flip 6"), setOf("Sony WH-1000XM5")))
+    assertFalse(SmartConditions.matchesBluetoothAllowlist(emptyList(), setOf("Sony WH-1000XM5")))
+  }
+
+  @Test
+  fun nightIdleWindowMatchesOvernightUntilSixAm() {
+    assertTrue(SmartConditions.isWithinNightIdleWindow(hour = 23, startHour = 23))
+    assertTrue(SmartConditions.isWithinNightIdleWindow(hour = 2, startHour = 23))
+    assertFalse(SmartConditions.isWithinNightIdleWindow(hour = 6, startHour = 23))
+    assertFalse(SmartConditions.isWithinNightIdleWindow(hour = 14, startHour = 22))
+  }
+
+  @Test
+  fun paceDeltaComparesTodayAgainstExpectedHalfDayAverage() {
+    val history = listOf(
+      DailyUsageEntry("2026-12-07", "Pzt", 3600L, null),
+      DailyUsageEntry("2026-12-08", "Sal", 3600L, null),
+      DailyUsageEntry("2026-12-09", "Çar", 2700L, null)
+    )
+    // At 15:00 (minute 900 -> (900-360)/1080 = 0.5 day fraction), expected = 1800s; 2700s = +50%
+    assertEquals(50, UsageStatsHelper.computePaceDeltaPct(2700L, history, currentMinuteOfDay = 900))
+    // 900s at 15:00 = -50%
+    assertEquals(-50, UsageStatsHelper.computePaceDeltaPct(900L, history, currentMinuteOfDay = 900))
+  }
+
+  @Test
+  fun rolloverAndScheduleEdgeCasesHold() {
+    assertEquals(0, MidnightScheduler.computeRolloverBonusMinutes(baseTargetMinutes = 45, yesterdayMinutes = 45))
+    assertEquals(1, MidnightScheduler.computeRolloverBonusMinutes(baseTargetMinutes = 60, yesterdayMinutes = 58))
+    assertTrue(SmartConditions.isWithinScheduleWindow(hour = 0, startHour = 23, endHour = 1))
+    assertFalse(SmartConditions.isWithinScheduleWindow(hour = 1, startHour = 23, endHour = 1))
+  }
+
+  @Test
+  fun versionComparisonHandlesMajorMinorAndPatch() {
+    assertTrue(UpdateChecker.isNewerVersion("2.12", "2.11"))
+    assertTrue(UpdateChecker.isNewerVersion("v2.11.1", "2.11"))
+    assertTrue(UpdateChecker.isNewerVersion("3.0", "2.99"))
+    assertFalse(UpdateChecker.isNewerVersion("2.11", "2.11"))
+    assertFalse(UpdateChecker.isNewerVersion("2.10", "2.11"))
+  }
+
+  @Test
+  fun languageSelectionDefaultsToEnglishOutsideTurkish() {
+    val trLocale = java.util.Locale.forLanguageTag("tr-TR")
+    assertFalse(AppStrings.isEnglish(languageMode = 1, locale = java.util.Locale.US))
+    assertTrue(AppStrings.isEnglish(languageMode = 2, locale = trLocale))
+    assertFalse(AppStrings.isEnglish(languageMode = 0, locale = trLocale))
+    assertTrue(AppStrings.isEnglish(languageMode = 0, locale = java.util.Locale.GERMANY))
+  }
+
+  @Test
+  fun feedbackFormattingIncludesPrefixAndDiagnostics() {
+    assertEquals("[AutoUltraSaver Bug] Crash", FeedbackHelper.buildEmailSubject(FeedbackType.BUG, "  Crash  "))
+    assertEquals("[AutoUltraSaver Feature] Widget", FeedbackHelper.buildEmailSubject(FeedbackType.FEATURE, "Widget"))
+    assertEquals("Hello", FeedbackHelper.composeFullBody("  Hello  ", null))
+    assertEquals("Hello\n\nDiag", FeedbackHelper.composeFullBody("Hello", "Diag"))
+  }
 }

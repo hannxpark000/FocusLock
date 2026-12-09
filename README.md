@@ -10,7 +10,7 @@
 ![MinSDK](https://img.shields.io/badge/Min%20SDK-29%20(Android%2010)-059669?style=for-the-badge)
 ![TargetSDK](https://img.shields.io/badge/Target%20SDK-36-064E3B?style=for-the-badge)
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-v2.4%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v2.11%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/AutoUltraSaver/releases/latest)
 
 **Language / Dil:** [🇬🇧 English](#-english) • [🇹🇷 Türkçe](#-türkçe)
 
@@ -57,20 +57,20 @@ Download the latest signed APK directly from **[GitHub Releases](https://github.
 
 ### ✨ Key Features
 
-- **Digital Wellbeing-Accurate Tracking (`UsageEvents`)**: Excludes launchers, system UI, and AOD packages to accurately measure daily screen-on time, unlock count, average session length, and top used apps.
-- **Visual Over-Limit Alert**: When your daily screen-time limit is exceeded, the progress ring turns red and launches a configurable countdown warning screen (5 / 10 / 30 s) before switching.
-- **Battery Level Automation**:
-  - Automatically enable **Standard Battery Saver** below a chosen percentage (15%–30%).
-  - Automatically switch to **Ultra / Maximum Mode** below a critical percentage (5%–20%).
-  - Auto-disable Standard Battery Saver when plugged in, and immediately re-evaluate when unplugged.
-- **Smart Conditions & Protections**:
-  - Pause while charging, during phone calls, camera, or navigation apps, and while Bluetooth audio is connected.
-  - Battery temperature trigger (42°C+), active hours schedule, weekend target mode, vacation/freeze mode, and exempt apps list.
+- **Digital Wellbeing-Accurate Tracking (`UsageEvents`)**: Excludes launchers, system UI, and AOD packages to accurately measure daily screen-on time, unlock count, average session length, pace vs. weekly average, charging screen time, hourly 4-hour blocks, and 7/30-day app & monthly summaries.
+- **Visual Over-Limit Alert & Staged Protection**: When your daily screen-time limit is exceeded, the progress ring turns red and launches a themed countdown screen (5 / 10 / 30 s, optional custom message). Supports **Ultra / Maximum Mode**, **Standard Saver**, and **Staged Mode** (Standard Saver first, Ultra +15 min later).
+- **Per-App & Group Quotas + Focus Lock**: Set individual daily limits per app, shared **App Group Limits** (e.g., Social Media), **+30m Today** quick extension, **Unused Time Rollover** (up to +60m), and **Focus Lock** (Math or 4-digit PIN) to guard snoozing and limit raises.
+- **Battery Level Automation & Charge Guard**:
+  - Automatically enable **Standard Battery Saver** below 15%–30%, or **Ultra / Maximum Mode** below 5%–20%.
+  - **Charge Guard Alert** notifies once when charging reaches 80% / 85% / 90%; auto-disables Standard Battery Saver when plugged in and re-evaluates on unplug.
+- **Smart Conditions & Context Rules**:
+  - Pause while charging, during phone calls, **Car Mode**, camera, or navigation apps, and while Bluetooth audio is connected (with **specific device pinning**).
+  - Battery temperature trigger (42°C+), active hours schedule, **Break / Lunch Exception Window**, **Night Idle Protection**, **Wi-Fi SSID Profile Automation**, **Auto DND**, weekend limit, vacation/freeze mode, and exempt apps list.
   - Automatic return to normal mode and daily reset at your chosen hour (`00:00` / `02:00` / `04:00` / `06:00`).
 - **Low Background Battery Drain**: Cancels periodic alarms when the screen is off and uses adaptive Doze-friendly scheduling (5 min → 2 min → 1 min) while the screen is on.
-- **Modern UI & Extras**:
-  - Material 3, System / Light / Dark themes, AMOLED Pure Black, 4 accent colors, Circular or Linear gauge.
-  - Home Screen **Widget**, Quick Settings **Tile**, app shortcuts, **JSON settings backup**, **7-day CSV report export**, and **in-app GitHub Release update checker**.
+- **Modern UI, Widgets & Extras**:
+  - **Bottom Navigation**, searchable expandable accordion cards, Material 3, **Material You Dynamic Color** (Android 12+), **AMOLED Pure Black**, Circular/Linear gauge, and **Quick Focus / Pomodoro Timer** (25m / 45m).
+  - **4x2 & 2x1 Mini Home Widgets** (Emerald / AMOLED / Glass themes, optional ETA), **Auto Ultra** & **Freeze Mode** Quick Settings tiles, **Custom Profiles**, **Condition Simulator**, **JSON backup & weekly SAF auto-backup**, **CSV & PNG weekly summary share**, **Activity Log export**, **English / Turkish** UI, in-app **GitHub Release updater**, and **Feedback (GitHub Issue / Email)**.
 
 ---
 
@@ -125,20 +125,20 @@ Doğrudan kurulum için en güncel imzalı APK dosyasını **[GitHub Releases](h
 
 ### ✨ Öne Çıkan Özellikler
 
-- **Gerçek Dijital Denge Doğruluğu (`UsageEvents`)**: Launcher, sistem arayüzü ve AOD paketlerini hariç tutarak günlük ekran süresini, kilit açma sayısını, ortalama oturum süresini ve en çok kullanılan uygulamaları hesaplar.
-- **Limit Aşımında Görsel Uyarı**: Günlük hedef süre aşıldığında sayaç halkası kırmızıya döner ve yapılandırılabilir (5 / 10 / 30 sn) geri sayım uyarı ekranı açılır.
-- **Pil Seviyesine Göre Otomasyon**:
-  - Belirlenen pil yüzdesinin (%15–%30) altında otomatik **Normal Pil Tasarrufu**.
-  - Kritik pil yüzdesinin (%5–%20) altında otomatik **Ultra / Maksimum Mod**.
-  - Şarja takılınca Normal Pil Tasarrufu'nu otomatik kapatma ve şarjdan çıkarılınca limit aşılmışsa anında yeniden değerlendirme.
-- **Akıllı Koşullar & Korumalar**:
-  - Şarjdayken bekletme, arama/kamera/navigasyon sırasında erteleme, Bluetooth ses cihazı bağlıyken erteleme.
-  - Sıcaklık koruması (42°C+), saat aralığı kuralı, hafta sonu farklı hedef, tatil/dondurma modu ve istisna uygulama listesi.
+- **Gerçek Dijital Denge Doğruluğu (`UsageEvents`)**: Launcher, sistem arayüzü ve AOD paketlerini hariç tutarak günlük ekran süresini, kilit açma sayısını, ortalama oturum süresini, haftalık tempo farkını, şarjda kullanım süresini, 4 saatlik dağılımı ve 7/30 günlük uygulama & aylık özetleri hesaplar.
+- **Limit Aşımında Görsel Uyarı & Kademeli Koruma**: Günlük hedef süre aşıldığında sayaç halkası kırmızıya döner ve temaya uyumlu geri sayım ekranı (5 / 10 / 30 sn, özel mesaj destekli) açılır. **Ultra / Maksimum Mod**, **Normal Tasarruf** ve **Kademeli Mod** (önce Normal Tasarruf, +15 dk sonra Ultra) desteklenir.
+- **Uygulama / Grup Limitleri & Odak Kilidi**: Uygulama bazlı günlük kotalar, ortak **Uygulama Grubu Limitleri** (Sosyal Medya, Oyunlar vb.), **+30 dk Bugün** hızlı uzatma, **Artan Süreyi Devretme** (max +60 dk) ve erteleme/limit artışını koruyan **Odak Kilidi** (Matematik veya 4 haneli PIN).
+- **Pil Seviyesine Göre Otomasyon & Şarj Koruma**:
+  - Belirlenen pil yüzdesinin (%15–%30) altında otomatik **Normal Pil Tasarrufu**, kritik seviyede (%5–%20) otomatik **Ultra / Maksimum Mod**.
+  - **Şarj Koruma Uyarısı** (%80 / %85 / %90 dolunca tek seferlik bildirim), şarja takılınca Normal Tasarruf'u kapatma ve çıkarılınca anında yeniden değerlendirme.
+- **Akıllı Koşullar & Bağlam Kuralları**:
+  - Şarjdayken, arama/kamera/navigasyon açıkken, **Araç Modu** aktifken ve Bluetooth ses cihazı bağlıyken (**özel cihaz filtreli**) geçişi bekletme.
+  - Sıcaklık koruması (42°C+), saat aralığı kuralı, **Öğle / Mola İstisna Penceresi**, **Gece Boşta Kalma Koruması**, **Wi-Fi SSID Otomatik Profili**, **Otomatik Rahatsız Etme (DND)**, hafta sonu limiti, tatil/dondurma modu ve istisna uygulamalar.
   - Seçilen saatte (`00:00` / `02:00` / `04:00` / `06:00`) normal moda otomatik geri dönüş ve günlük sıfırlama.
-- **Minimum Pil Tüketimi**: Ekran kapalıyken arka plan alarmları durur; ekran açıkken kalan süreye göre uyarlanabilir (5 dk → 2 dk → 1 dk) Doze dostu zamanlama kullanır.
-- **Modern Arayüz & Ekstralar**:
-  - Material 3, Sistem/Açık/Koyu tema, AMOLED Tam Siyah desteği, 4 vurgu rengi, Dairesel veya Çizgisel sayaç.
-  - Ana ekran **Widget'ı**, Kontrol Merkezi **Quick Settings Tile**, uygulama kısayolları, **JSON ayar yedeği**, **7 günlük CSV rapor** dışa aktarma ve **uygulama içi GitHub güncelleme kontrolü**.
+- **Minimum Pil Tüketimi**: Ekran kapalıyken periyodik alarmlar durur; ekran açıkken kalan süreye göre uyarlanabilir (5 dk → 2 dk → 1 dk) Doze dostu zamanlama kullanır.
+- **Modern Arayüz, Widget'lar & Ekstralar**:
+  - **Alt Gezinme Çubuğu**, aranabilir akordeon kategori kartları, Material 3, **Material You Dinamik Renk** (Android 12+), **AMOLED Tam Siyah**, Dairesel/Çizgisel sayaç ve **Hızlı Odak / Pomodoro Sayacı** (25 / 45 dk).
+  - **4x2 ve 2x1 Mini Widget** (Zümrüt / AMOLED / Cam temaları, opsiyonel bitiş saati), **Oto Ultra** ve **Dondur** Kontrol Merkezi kutucukları, **Özel Profiller**, **Koşul Simülatörü**, **JSON yedek & haftalık otomatik klasör yedeği**, **CSV rapor & PNG görsel paylaşımı**, **İşlem Geçmişi dışa aktarma**, **Türkçe / İngilizce** arayüz, **uygulama içi GitHub güncelleme** ve **Hata / İstek Bildirimi**.
 
 ---
 

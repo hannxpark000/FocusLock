@@ -5,4 +5,15 @@
     <string name="shortcut_snooze_long">Tasarruf moduna geçişi ertele</string>
     <string name="shortcut_now_short">Şimdi Geç</string>
     <string name="shortcut_now_long">Pil tasarrufuna şimdi geç</string>
+    <string name="shortcut_vacation_short">Dondur</string>
+    <string name="shortcut_vacation_long">Tatil / dondurma modunu aç/kapat</string>
+    <string name="shortcut_normal_short">Normal Tasarruf</string>
+    <string name="shortcut_normal_long">Normal pil tasarrufunu aç/kapat</string>
+    <string name="tile_main_label">Oto Ultra</string>
+    <string name="tile_vacation_label">Dondur</string>
+    <string name="widget_preview_status">Aktif</string>
+    <string name="widget_preview_usage">0 dk / 1 saat</string>
+    <string name="widget_preview_usage_mini">0 dk / 1 sa</string>
+    <string name="widget_preview_freeze">Dondur</string>
+    <string name="widget_preview_snooze">15 dk Ertele</string>
 </resources>

@@ -13,9 +13,11 @@ object NotificationHelper {
   private const val ALERT_CHANNEL_ID = "ultra_saver_alerts"
   private const val PRE_WARNING_ID = 2001
   const val COUNTDOWN_ID = 2002
+  private const val WEEKLY_SUMMARY_ID = 2003
 
   const val ACTION_SNOOZE_15 = "com.hann.autoultrasaver.SNOOZE_15"
   const val ACTION_TRIGGER_NOW = "com.hann.autoultrasaver.TRIGGER_NOW"
+  const val ACTION_TOGGLE_VACATION = "com.hann.autoultrasaver.TOGGLE_VACATION"
   const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   private fun ensureChannel(context: Context) {
@@ -114,6 +116,81 @@ object NotificationHelper {
   fun cancelCountdown(context: Context) {
     context.getSystemService(NotificationManager::class.java).cancel(COUNTDOWN_ID)
   }
+
+  fun showWeeklySummary(context: Context, totalFormatted: String, topAppName: String) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      14,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
+      .setContentTitle(s.notifWeeklyTitle)
+      .setContentText(s.notifWeeklyBodyFmt(totalFormatted, topAppName))
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID, notification)
+  }
+
+  fun showEveningSummary(context: Context, title: String, body: String) {
+    ensureChannel(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      15,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 1, notification)
+  }
+
+  fun showChargeGuardAlert(context: Context, percent: Int) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      16,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+      .setContentTitle(s.chargeGuardNotifTitle)
+      .setContentText(s.chargeGuardNotifBodyFmt(percent))
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 2, notification)
+  }
+
+  fun showPomodoroDone(context: Context, title: String, body: String) {
+    ensureChannel(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      17,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 3, notification)
+  }
 }
 
 class AlertActionReceiver : BroadcastReceiver() {
@@ -143,6 +220,18 @@ class AlertActionReceiver : BroadcastReceiver() {
             UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
           } else {
             UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
+          }
+          UltraSaverWidgetProvider.updateAll(appCtx)
+        }
+        NotificationHelper.ACTION_TOGGLE_VACATION -> {
+          val next = !SaverPrefs.isVacationMode(appCtx)
+          SaverPrefs.setVacationMode(appCtx, next)
+          if (next) {
+            MonitorScheduler.cancelChecks(appCtx)
+            MonitorScheduler.cancelDelayedTrigger(appCtx)
+            MonitorScheduler.cancelNightIdleCheck(appCtx)
+          } else if (SaverPrefs.isAutoMonitorEnabled(appCtx)) {
+            MonitorScheduler.evaluateAndScheduleNext(appCtx)
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }

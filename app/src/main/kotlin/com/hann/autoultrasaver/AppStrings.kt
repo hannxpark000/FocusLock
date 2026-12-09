@@ -4,733 +4,1181 @@ import android.content.Context
 import androidx.compose.runtime.compositionLocalOf
 import java.util.Locale
 
-data class AppStringsData(
-  val isEnglish: Boolean,
-  val appName: String,
-  val settings: String,
-  val homeTitle: String,
-  val homeSubtitle: String,
-  val conditionsTitle: String,
-  val conditionsSubtitle: String,
-  val settingsTitle: String,
-  val settingsSubtitle: String,
-  val usageGuide: String,
-  val setupComplete: String,
-  val usagePermDesc: String,
-  val grantUsagePerm: String,
-  val accPermDesc: String,
-  val openAccPerm: String,
-  val todayScreenTime: String,
-  val statusFrozen: String,
-  val statusDone: String,
-  val statusSnoozed: String,
-  val statusActive: String,
-  val statusWaiting: String,
-  val waitingForPerm: String,
-  val vacationActive: String,
-  val autoProtectionOff: String,
-  val normalOpenedToday: String,
-  val ultraTriggeredToday: String,
-  val snoozedForMin: (Long) -> String,
-  val limitReachedReady: String,
-  val remainingFmt: (String, String) -> String,
-  val targetFmt: (String) -> String,
-  val unlocksLabel: String,
-  val sessionLabel: String,
-  val streakLabel: String,
-  val streakDaysFmt: (Int) -> String,
-  val rearmButton: String,
-  val cancelSnoozeButton: String,
-  val snoozeBtnFmt: (Int) -> String,
-  val snoozeLimitReached: String,
-  val snoozedToastFmt: (Int) -> String,
-  val undo: String,
-  val weekdayLimitTitle: String,
-  val dailyLimitTitle: String,
-  val selectedFmt: (String) -> String,
-  val modeOnLimitTitle: String,
-  val ultraModeChip: String,
-  val normalSaverChip: String,
-  val notEnoughDataToday: String,
-  val topAppsTitle: String,
-  val seeAll: String,
-  val last7DaysTitle: String,
-  val totalFmt: (String) -> String,
-  val vsLastWeekFmt: (String, Int) -> String,
-  val reportBtn: String,
-  val triggeredAtFmt: (String) -> String,
-  val notTriggered: String,
-  val normalSaverBtn: String,
-  val tryUltraBtn: String,
-  val normalSaverOnToast: String,
-  val normalSaverOffToast: String,
-  val openingBatteryScreenToast: String,
-  val batteryAutoCardTitle: String,
-  val normalBelowTitle: (Int) -> String,
-  val normalBelowSub: String,
-  val ultraBelowTitle: (Int) -> String,
-  val ultraBelowSub: String,
-  val disableNormalOnChargeTitle: String,
-  val disableNormalOnChargeSub: String,
-  val smartConditionsTitle: String,
-  val autoProtectionTitle: String,
-  val autoProtectionSub: String,
-  val vacationModeTitle: String,
-  val vacationModeSub: String,
-  val pauseChargingTitle: String,
-  val pauseChargingSub: String,
-  val pauseCallNavTitle: String,
-  val pauseCallNavSub: String,
-  val pauseBtTitle: String,
-  val pauseBtSub: String,
-  val batteryThreshTitle: (Int) -> String,
-  val batteryThreshSub: String,
-  val tempThreshTitle: String,
-  val tempThreshSub: String,
-  val exemptAppsTitle: String,
-  val noExemptApps: String,
-  val exemptAppsCountFmt: (Int) -> String,
-  val choose: String,
-  val scheduleResetTitle: String,
-  val autoReturnTitle: String,
-  val autoReturnSubFmt: (Int) -> String,
-  val weekendLimitTitle: String,
-  val weekendLimitSubFmt: (String) -> String,
-  val weekendLabelFmt: (String) -> String,
-  val activeWindowTitle: String,
-  val activeWindowSubFmt: (Int, Int) -> String,
-  val startLabel: String,
-  val endLabel: String,
-  val alertsSnoozeTitle: String,
-  val countdownDurationTitle: String,
-  val snoozeDurationTitle: String,
-  val maxSnoozesTitle: String,
-  val unlimited: String,
-  val maxNFmt: (Int) -> String,
-  val milestoneAlertsTitle: String,
-  val milestoneAlertsSub: String,
-  val vibrateTitle: String,
-  val vibrateSub: String,
-  val soundTitle: String,
-  val soundSub: String,
-  val holdToSnoozeTitle: String,
-  val holdToSnoozeSub: String,
-  val appearanceTitle: String,
-  val languageTitle: String,
-  val langSystem: String,
-  val langTurkish: String,
-  val langEnglish: String,
-  val themeModeTitle: String,
-  val themeSystem: String,
-  val themeLight: String,
-  val themeDark: String,
-  val amoledTitle: String,
-  val amoledSub: String,
-  val circularGaugeTitle: String,
-  val circularGaugeSub: String,
-  val accentColorTitle: String,
-  val accentEmerald: String,
-  val accentBlue: String,
-  val accentPurple: String,
-  val accentOrange: String,
-  val systemBackupTitle: String,
-  val deviceProfileFmt: (String, String) -> String,
-  val autoUpdateTitle: String,
-  val autoUpdateSub: String,
-  val checkingUpdate: String,
-  val checkUpdateFmt: (String) -> String,
-  val appUpToDateFmt: (String) -> String,
-  val updateCheckFailed: String,
-  val autostartBtn: String,
-  val batterySettingsBtn: String,
-  val backupBtn: String,
-  val restoreBtn: String,
-  val appHealthBtn: String,
-  val logsBtn: String,
-  val feedbackBtn: String,
-  val feedbackDialogTitle: String,
-  val feedbackTypeBug: String,
-  val feedbackTypeFeature: String,
-  val feedbackTitleHint: String,
-  val feedbackDescHint: String,
-  val feedbackIncludeLogs: String,
-  val feedbackEmptyToast: String,
-  val feedbackSendGitHub: String,
-  val feedbackSendEmail: String,
-  val feedbackNoBrowserToast: String,
-  val feedbackNoEmailToast: String,
-  val guideNotesBtn: String,
-  val backupSaved: String,
-  val backupFailed: String,
-  val csvExported: String,
-  val exportFailed: String,
-  val backupRestored: String,
-  val invalidBackup: String,
-  val todayLabel: String,
-  val close: String,
-  val ok: String,
-  val cancel: String,
-  val clear: String,
-  val copy: String,
-  val copied: String,
-  val clearAll: String,
-  val searchAppHint: String,
-  val allAppsUsageTitle: String,
-  val logsTitle: String,
-  val noLogsYet: String,
-  val appHealthTitle: String,
-  val resetSettings: String,
-  val resetConfirmTitle: String,
-  val resetConfirmBody: String,
-  val yesReset: String,
-  val settingsResetDone: String,
-  val welcomeTitle: String,
-  val welcomeBody: String,
-  val startBtn: String,
-  val healthUsage: String,
-  val healthAcc: String,
-  val healthSecure: String,
-  val healthBatteryOpt: String,
-  val healthOverlay: String,
-  val healthExactAlarm: String,
-  val healthOk: String,
-  val healthMissing: String,
-  val guideTitleFmt: (String) -> String,
-  val guide1Title: String,
-  val guide1Body: String,
-  val guide2Title: String,
-  val guide2BodyFmt: (String) -> String,
-  val guide3Title: String,
-  val guide3Body: String,
-  val understood: String,
-  val newVersionTitleFmt: (String) -> String,
-  val versionCompareFmt: (String, String) -> String,
-  val downloadingFmt: (Int) -> String,
-  val later: String,
-  val downloadAndInstall: String,
-  val downloading: String,
-  val allowInstallToast: String,
-  val installerFailedToast: String,
-  val downloadFailedToast: String,
-  val countdownReasonLimit: String,
-  val countdownReasonBatteryFmt: (Int) -> String,
-  val countdownReasonTempFmt: (Int) -> String,
-  val holdToSnoozeBtnFmt: (Int) -> String,
-  val quotaReachedBtn: String,
-  val switchNowBtn: String,
-  val tileClosed: String,
-  val tileFrozen: String,
-  val tileDone: String,
-  val tileRemainingFmt: (Int) -> String,
-  val widgetOff: String,
-  val widgetFrozen: String,
-  val widgetDone: String,
-  val widgetSnoozed: String,
-  val widgetRemainingFmt: (Int) -> String,
-  val notifChannelName: String,
-  val notifChannelDesc: String,
-  val notifPreTitleFmt: (String) -> String,
-  val notifPreBodyFmt: (Int) -> String,
-  val notifCountdownTitleFmt: (String) -> String,
-  val notifCountdownBodyFmt: (Int, String) -> String,
-  val blockCharging: String,
-  val blockScheduleFmt: (Int, Int) -> String,
-  val blockBatteryFmt: (Int, Int) -> String,
-  val blockBluetooth: String,
-  val blockExempt: String,
-  val blockCall: String,
-  val blockProtectedApp: String,
-  val secUnit: String,
-  val minUnit: String,
-  val hrUnit: String,
+interface AppStringsData {
+  val isEnglish: Boolean
+  val appName: String
+  val settings: String
+  val homeTitle: String
+  val homeSubtitle: String
+  val conditionsTitle: String
+  val conditionsSubtitle: String
+  val settingsTitle: String
+  val settingsSubtitle: String
+  val usageGuide: String
+  val setupComplete: String
+  val usagePermDesc: String
+  val grantUsagePerm: String
+  val accPermDesc: String
+  val openAccPerm: String
+  val todayScreenTime: String
+  val statusFrozen: String
+  val statusDone: String
+  val statusSnoozed: String
+  val statusActive: String
+  val statusWaiting: String
+  val waitingForPerm: String
+  val vacationActive: String
+  val autoProtectionOff: String
+  val normalOpenedToday: String
+  val ultraTriggeredToday: String
+  val snoozedForMin: (Long) -> String
+  val limitReachedReady: String
+  val remainingFmt: (String, String) -> String
+  val targetFmt: (String) -> String
+  val unlocksLabel: String
+  val sessionLabel: String
+  val streakLabel: String
+  val streakDaysFmt: (Int) -> String
+  val rearmButton: String
+  val cancelSnoozeButton: String
+  val snoozeBtnFmt: (Int) -> String
+  val snoozeLimitReached: String
+  val snoozedToastFmt: (Int) -> String
+  val undo: String
+  val weekdayLimitTitle: String
+  val dailyLimitTitle: String
+  val selectedFmt: (String) -> String
+  val modeOnLimitTitle: String
+  val ultraModeChip: String
+  val normalSaverChip: String
+  val stagedModeChip: String
+  val quickProfilesTitle: String
+  val profileNormal: String
+  val profileFocus: String
+  val profileTravel: String
+  val profileAppliedFmt: (String) -> String
+  val appLimitsTitle: String
+  val appLimitsSubEmpty: String
+  val appLimitsSubCountFmt: (Int) -> String
+  val appLimitsDialogTitle: String
+  val appLimitsNone: String
+  val focusLockTitle: String
+  val focusLockOff: String
+  val focusLockMath: String
+  val focusLockPin: String
+  val focusPinHint: String
+  val focusUnlockTitle: String
+  val focusMathPromptFmt: (Int, Int) -> String
+  val focusPinPrompt: String
+  val focusWrongAnswer: String
+  val unlockBtn: String
+  val widgetThemeTitle: String
+  val widgetEmerald: String
+  val widgetAmoled: String
+  val widgetGlass: String
+  val widgetFreezeBtn: String
+  val widgetUnfreezeBtn: String
+  val weeklySummaryTitle: String
+  val weeklySummarySub: String
+  val notifWeeklyTitle: String
+  val notifWeeklyBodyFmt: (String, String) -> String
+  val hourlyCardTitle: String
+  val restrictedGuideBtn: String
+  val restrictedGuideTitle: String
+  val restrictedGuideBody: String
+  val openAppInfoBtn: String
+  val countdownReasonAppLimitFmt: (String, Int) -> String
+  val stagedNormalToast: String
+  val dndOnSaverTitle: String
+  val dndOnSaverSub: String
+  val dndPermToast: String
+  val rolloverTitle: String
+  val rolloverSub: String
+  val rolloverBonusFmt: (Int) -> String
+  val saveCustomProfileBtn: String
+  val saveCustomProfileTitle: String
+  val customProfileHint: String
+  val saveBtn: String
+  val btSpecificTitle: String
+  val btAllDevices: String
+  val btSelectedFmt: (Int) -> String
+  val btPickerTitle: String
+  val btNoConnectedDevices: String
+  val monthlySummaryTitle: String
+  val monthlyAvgLabel: String
+  val monthlyGoalRateLabel: String
+  val monthlyPeakLabel: String
+  val appDetailShareFmt: (Int) -> String
+  val appDetailLast7Days: String
+  val logFilterAll: String
+  val logFilterTriggers: String
+  val logFilterSnoozes: String
+  val logFilterOther: String
+  val shareBtn: String
+  val notEnoughDataToday: String
+  val topAppsTitle: String
+  val seeAll: String
+  val last7DaysTitle: String
+  val totalFmt: (String) -> String
+  val vsLastWeekFmt: (String, Int) -> String
+  val reportBtn: String
+  val triggeredAtFmt: (String) -> String
+  val notTriggered: String
+  val normalSaverBtn: String
+  val tryUltraBtn: String
+  val normalSaverOnToast: String
+  val normalSaverOffToast: String
+  val openingBatteryScreenToast: String
+  val batteryAutoCardTitle: String
+  val normalBelowTitle: (Int) -> String
+  val normalBelowSub: String
+  val ultraBelowTitle: (Int) -> String
+  val ultraBelowSub: String
+  val disableNormalOnChargeTitle: String
+  val disableNormalOnChargeSub: String
+  val autoProtectionTitle: String
+  val autoProtectionSub: String
+  val vacationModeTitle: String
+  val vacationModeSub: String
+  val pauseChargingTitle: String
+  val pauseChargingSub: String
+  val pauseCallNavTitle: String
+  val pauseCallNavSub: String
+  val pauseBtTitle: String
+  val pauseBtSub: String
+  val batteryThreshTitle: (Int) -> String
+  val batteryThreshSub: String
+  val tempThreshTitle: String
+  val tempThreshSub: String
+  val exemptAppsTitle: String
+  val noExemptApps: String
+  val exemptAppsCountFmt: (Int) -> String
+  val choose: String
+  val scheduleResetTitle: String
+  val autoReturnTitle: String
+  val autoReturnSubFmt: (Int) -> String
+  val weekendLimitTitle: String
+  val weekendLimitSubFmt: (String) -> String
+  val weekendLabelFmt: (String) -> String
+  val activeWindowTitle: String
+  val activeWindowSubFmt: (Int, Int) -> String
+  val startLabel: String
+  val endLabel: String
+  val alertsSnoozeTitle: String
+  val countdownDurationTitle: String
+  val snoozeDurationTitle: String
+  val maxSnoozesTitle: String
+  val unlimited: String
+  val maxNFmt: (Int) -> String
+  val milestoneAlertsTitle: String
+  val milestoneAlertsSub: String
+  val vibrateTitle: String
+  val vibrateSub: String
+  val soundTitle: String
+  val soundSub: String
+  val holdToSnoozeTitle: String
+  val holdToSnoozeSub: String
+  val appearanceTitle: String
+  val languageTitle: String
+  val langSystem: String
+  val langTurkish: String
+  val langEnglish: String
+  val themeModeTitle: String
+  val themeSystem: String
+  val themeLight: String
+  val themeDark: String
+  val amoledTitle: String
+  val amoledSub: String
+  val circularGaugeTitle: String
+  val circularGaugeSub: String
+  val accentColorTitle: String
+  val accentEmerald: String
+  val accentBlue: String
+  val accentPurple: String
+  val accentOrange: String
+  val deviceProfileFmt: (String, String) -> String
+  val autoUpdateTitle: String
+  val autoUpdateSub: String
+  val checkingUpdate: String
+  val checkUpdateFmt: (String) -> String
+  val appUpToDateFmt: (String) -> String
+  val updateCheckFailed: String
+  val autostartBtn: String
+  val batterySettingsBtn: String
+  val backupBtn: String
+  val restoreBtn: String
+  val appHealthBtn: String
+  val logsBtn: String
+  val feedbackBtn: String
+  val feedbackDialogTitle: String
+  val feedbackTypeBug: String
+  val feedbackTypeFeature: String
+  val feedbackTitleHint: String
+  val feedbackDescHint: String
+  val feedbackIncludeLogs: String
+  val feedbackEmptyToast: String
+  val feedbackSendGitHub: String
+  val feedbackSendEmail: String
+  val feedbackNoBrowserToast: String
+  val feedbackNoEmailToast: String
+  val guideNotesBtn: String
+  val backupSaved: String
+  val backupFailed: String
+  val csvExported: String
+  val exportFailed: String
+  val backupRestored: String
+  val invalidBackup: String
+  val todayLabel: String
+  val close: String
+  val ok: String
+  val cancel: String
+  val clear: String
+  val copy: String
+  val copied: String
+  val clearAll: String
+  val searchAppHint: String
+  val allAppsUsageTitle: String
+  val logsTitle: String
+  val noLogsYet: String
+  val appHealthTitle: String
+  val resetSettings: String
+  val resetConfirmTitle: String
+  val resetConfirmBody: String
+  val yesReset: String
+  val settingsResetDone: String
+  val healthUsage: String
+  val healthAcc: String
+  val healthSecure: String
+  val healthBatteryOpt: String
+  val healthOverlay: String
+  val healthExactAlarm: String
+  val healthOk: String
+  val healthMissing: String
+  val guideTitleFmt: (String) -> String
+  val guide1Title: String
+  val guide1Body: String
+  val guide2Title: String
+  val guide2BodyFmt: (String) -> String
+  val guide3Title: String
+  val guide3Body: String
+  val understood: String
+  val newVersionTitleFmt: (String) -> String
+  val versionCompareFmt: (String, String) -> String
+  val downloadingFmt: (Int) -> String
+  val later: String
+  val downloadAndInstall: String
+  val downloading: String
+  val allowInstallToast: String
+  val installerFailedToast: String
+  val downloadFailedToast: String
+  val countdownReasonLimit: String
+  val countdownReasonBatteryFmt: (Int) -> String
+  val countdownReasonTempFmt: (Int) -> String
+  val holdToSnoozeBtnFmt: (Int) -> String
+  val quotaReachedBtn: String
+  val switchNowBtn: String
+  val tileClosed: String
+  val tileFrozen: String
+  val tileDone: String
+  val tileRemainingFmt: (Int) -> String
+  val widgetOff: String
+  val widgetFrozen: String
+  val widgetDone: String
+  val widgetRemainingFmt: (Int) -> String
+  val notifChannelName: String
+  val notifChannelDesc: String
+  val notifPreTitleFmt: (String) -> String
+  val notifPreBodyFmt: (Int) -> String
+  val notifCountdownTitleFmt: (String) -> String
+  val notifCountdownBodyFmt: (Int, String) -> String
+  val blockCharging: String
+  val blockScheduleFmt: (Int, Int) -> String
+  val blockBatteryFmt: (Int, Int) -> String
+  val blockBluetooth: String
+  val blockExempt: String
+  val blockCall: String
+  val blockProtectedApp: String
+  val secUnit: String
+  val minUnit: String
+  val hrUnit: String
   val hrFullUnit: String
-)
+  // v2.7 strings
+  val groupLimitsTitle: String
+  val groupLimitsSub: String
+  val groupLimitsCountFmt: (Int) -> String
+  val addGroupBtn: String
+  val groupNameHint: String
+  val groupLimitMinFmt: (Int) -> String
+  val nightIdleTitle: String
+  val nightIdleSubFmt: (Int, Int) -> String
+  val wifiRulesTitle: String
+  val wifiRulesSub: String
+  val wifiRulesCountFmt: (Int) -> String
+  val wifiSsidHint: String
+  val wifiUseCurrentBtn: String
+  val wifiLocationPermToast: String
+  val wifiAddRuleBtn: String
+  val onboardingStep1Title: String
+  val onboardingStep1Body: String
+  val onboardingStep2Title: String
+  val onboardingStep2Body: String
+  val onboardingStep3Title: String
+  val onboardingStep3Body: String
+  val onboardingNext: String
+  val onboardingSkip: String
+  val onboardingFinish: String
+  val chartAllAppsChip: String
+  val shareWeeklyCardBtn: String
+  val weeklyShareTitle: String
+  val healthCheckBannerTitle: String
+  val healthFixBtn: String
+  val autoBackupTitle: String
+  val autoBackupSub: String
+  val autoBackupChooseFolder: String
+  val autoBackupNowBtn: String
+  val autoBackupDoneToast: String
+  val autoBackupFailToast: String
+  val deleteBtn: String
+  // v2.8 strings
+  val eveningSummaryTitle: String
+  val eveningSummarySubFmt: (Int) -> String
+  val eveningNotifTitle: String
+  val eveningNotifGoalMetFmt: (String, String, Int) -> String
+  val eveningNotifOverFmt: (String, String) -> String
+  val paceFasterFmt: (Int) -> String
+  val paceSlowerFmt: (Int) -> String
+  val chargingUsageFmt: (String) -> String
+  val customCountdownMsgTitle: String
+  val customCountdownMsgHint: String
+  val searchSettingsHint: String
+  val breakWindowTitle: String
+  val breakWindowSubFmt: (Int, Int) -> String
+  val blockBreakFmt: (Int, Int) -> String
+  val simulatorBtn: String
+  val simulatorTitle: String
+  val simulatorReady: String
+  val simulatorBlockedFmt: (String) -> String
+  val simulatorPreviewBtn: String
+  // v2.9 strings
+  val accentDynamicLabel: String
+  val whatsNewTitleFmt: (String) -> String
+  val whatsNewBodyForVersion: (String) -> String
+  val pomodoroTitle: String
+  val pomodoroRunningFmt: (String) -> String
+  val pomodoroStart25: String
+  val pomodoroStart45: String
+  val pomodoroCancel: String
+  val pomodoroDoneTitle: String
+  val pomodoroDoneBody: String
+  val blockCarMode: String
+  val appDetailLast30Days: String
+  val miniWidgetEtaTitle: String
+  val miniWidgetEtaSub: String
+  val exportTxtBtn: String
+  val logsSavedTxtToast: String
+  val pomodoroAutoSaverLabel: String
+  val whatsNewBtn: String
+  // v2.11 strings
+  val chargeGuardTitleFmt: (Int) -> String
+  val chargeGuardSub: String
+  val chargeGuardNotifTitle: String
+  val chargeGuardNotifBodyFmt: (Int) -> String
+  val extendToday30Btn: String
+  val todayBonusFmt: (Int) -> String
+  // Category titles
+  val condProtectionCardTitle: String
+  val condPauseCardTitle: String
+  val condAppsContextCardTitle: String
+  val condTimeWindowsCardTitle: String
+  val settingsBackupCardTitle: String
+  val settingsHelpCardTitle: String
+}
 
-val TrStrings = AppStringsData(
-  isEnglish = false,
-  appName = "Oto Ultra Tasarruf",
-  settings = "Ayarlar",
-  homeTitle = "Ana Sayfa",
-  homeSubtitle = "Günlük özet ve hızlı kontrol",
-  conditionsTitle = "Pil & Koşullar",
-  conditionsSubtitle = "Otomatik geçiş kuralları",
-  settingsTitle = "Ayarlar",
-  settingsSubtitle = "Görünüm, uyarı, yedek ve durum",
-  usageGuide = "❓ Kullanım Rehberi",
-  setupComplete = "Kurulumu Tamamla",
-  usagePermDesc = "Günlük ekran süreni otomatik takip edebilmek için kullanım erişimi izni gerekiyor.",
-  grantUsagePerm = "Ekran Süresi İznini Ver",
-  accPermDesc = "Ultra Pil Tasarrufu'nu otomatik açabilmem için erişilebilirlik iznini aç.",
-  openAccPerm = "Otomatik Geçiş İznini Aç",
-  todayScreenTime = "Bugünkü Ekran Süren",
-  statusFrozen = "Donduruldu",
-  statusDone = "Tamamlandı",
-  statusSnoozed = "Ertelendi",
-  statusActive = "Aktif",
-  statusWaiting = "Beklemede",
-  waitingForPerm = "İzin bekleniyor",
-  vacationActive = "Tatil / dondurma modu aktif",
-  autoProtectionOff = "Otomatik koruma kapalı",
-  normalOpenedToday = "Bugün Normal Tasarruf açıldı",
-  ultraTriggeredToday = "Bugün Ultra moda geçildi",
-  snoozedForMin = { m -> "$m dk ertelendi" },
-  limitReachedReady = "Süre doldu, geçiş hazır",
-  remainingFmt = { rem, est -> "Kalan: $rem (~$est)" },
-  targetFmt = { t -> "Hedef: $t" },
-  unlocksLabel = "Kilit",
-  sessionLabel = "Oturum",
-  streakLabel = "Seri",
-  streakDaysFmt = { d -> "$d gün" },
-  rearmButton = "Tekrar Aktifleştir",
-  cancelSnoozeButton = "Ertelemeyi İptal Et",
-  snoozeBtnFmt = { m -> "$m dk Ertele" },
-  snoozeLimitReached = "Erteleme Hakkı Doldu",
-  snoozedToastFmt = { m -> "$m dk ertelendi" },
-  undo = "Geri Al",
-  weekdayLimitTitle = "Hafta İçi Süre Limiti",
-  dailyLimitTitle = "Günlük Süre Limiti",
-  selectedFmt = { t -> "Seçili: $t" },
-  modeOnLimitTitle = "Süre Dolunca Geçilecek Mod",
-  ultraModeChip = "Ultra Mod",
-  normalSaverChip = "Normal Tasarruf",
-  notEnoughDataToday = "Bugün henüz yeterli uygulama kullanım verisi oluşmadı.",
-  topAppsTitle = "Bugün En Çok Kullanılanlar",
-  seeAll = "Tümünü Gör",
-  last7DaysTitle = "Son 7 Gün",
-  totalFmt = { t -> "Toplam: $t" },
-  vsLastWeekFmt = { sign, pct -> " • Geçen haftaya göre $sign$pct%" },
-  reportBtn = "Rapor",
-  triggeredAtFmt = { t -> "$t'te geçildi" },
-  notTriggered = "Geçiş yapılmadı",
-  normalSaverBtn = "Normal Tasarruf",
-  tryUltraBtn = "Ultra Modu Dene",
-  normalSaverOnToast = "Normal Pil Tasarrufu açıldı",
-  normalSaverOffToast = "Normal Pil Tasarrufu kapatıldı",
-  openingBatteryScreenToast = "Pil tasarrufu ekranı açılıyor...",
-  batteryAutoCardTitle = "Pil Seviyesine Göre Otomasyon",
-  normalBelowTitle = { p -> "Normal Tasarruf (%$p altı)" },
-  normalBelowSub = "Pil bu seviyenin altına düşünce otomatik Normal Tasarruf aç",
-  ultraBelowTitle = { p -> "Ultra Mod (%$p altı)" },
-  ultraBelowSub = "Pil kritik seviyeye düşünce otomatik Ultra Moda geç",
-  disableNormalOnChargeTitle = "Şarjda Normal Tasarruf'u Kapat",
-  disableNormalOnChargeSub = "Telefon şarja takılınca Normal Pil Tasarrufu'ndan çık",
-  smartConditionsTitle = "Akıllı Koşullar",
-  autoProtectionTitle = "Otomatik Koruma",
-  autoProtectionSub = "Limit dolduğunda seçili tasarruf modunu aç",
-  vacationModeTitle = "Tatil / Dondurma Modu",
-  vacationModeSub = "Tüm otomatik geçişleri geçici olarak durdur",
-  pauseChargingTitle = "Şarjdayken Geçme",
-  pauseChargingSub = "Telefon şarja takılıysa geçişi beklet",
-  pauseCallNavTitle = "Arama, Kamera & Navigasyon",
-  pauseCallNavSub = "Bu uygulamalar açıkken geçişi ertele",
-  pauseBtTitle = "Bluetooth Ses Koruması",
-  pauseBtSub = "Bluetooth kulaklık/araç bağlıyken geçişi ertele",
-  batteryThreshTitle = { p -> "Pil Eşiği (%$p altı)" },
-  batteryThreshSub = "Süre dolsa bile yalnızca pil bu seviyenin altındayken geç",
-  tempThreshTitle = "Sıcaklık Koruması (42°C+)",
-  tempThreshSub = "Pil 42°C üstüne çıkarsa süreyi beklemeden geç",
-  exemptAppsTitle = "İstisna Uygulamalar",
-  noExemptApps = "Seçili uygulama yok",
-  exemptAppsCountFmt = { n -> "$n uygulama seçili" },
-  choose = "Seç",
-  scheduleResetTitle = "Zamanlama & Sıfırlama",
-  autoReturnTitle = "Normal Moda Otomatik Dön",
-  autoReturnSubFmt = { h -> "Saat %02d:00 olduğunda normal moda geri dön".format(h) },
-  weekendLimitTitle = "Hafta Sonu Farklı Limit",
-  weekendLimitSubFmt = { t -> "Cumartesi ve Pazar için $t" },
-  weekendLabelFmt = { t -> "Hafta sonu: $t" },
-  activeWindowTitle = "Saat Aralığı Kuralı",
-  activeWindowSubFmt = { s, e -> "Yalnızca %02d:00–%02d:00 arasında aktif ol".format(s, e) },
-  startLabel = "Başlangıç",
-  endLabel = "Bitiş",
-  alertsSnoozeTitle = "Uyarı & Erteleme",
-  countdownDurationTitle = "Geri Sayım Süresi",
-  snoozeDurationTitle = "Erteleme Süresi",
-  maxSnoozesTitle = "Günlük Erteleme Sınırı",
-  unlimited = "Sınırsız",
-  maxNFmt = { n -> "Max $n" },
-  milestoneAlertsTitle = "Ara Uyarı Bildirimleri",
-  milestoneAlertsSub = "%75 ve son 5 dk kala tek seferlik uyarı",
-  vibrateTitle = "Uyarı Titreşimi",
-  vibrateSub = "Geri sayım açılırken hafif titreşim",
-  soundTitle = "Uyarı Sesi",
-  soundSub = "Geri sayım açılırken kısa bip sesi",
-  holdToSnoozeTitle = "Basılı Tutarak Ertele",
-  holdToSnoozeSub = "Yanlışlıkla ertelemeyi önler",
-  appearanceTitle = "Görünüm & Tema",
-  languageTitle = "Uygulama Dili",
-  langSystem = "Sistem",
-  langTurkish = "Türkçe",
-  langEnglish = "English",
-  themeModeTitle = "Tema Modu",
-  themeSystem = "Sistem",
-  themeLight = "Açık",
-  themeDark = "Koyu",
-  amoledTitle = "AMOLED Tam Siyah",
-  amoledSub = "Koyu temada saf siyah arka plan kullan",
-  circularGaugeTitle = "Dairesel Sayaç",
-  circularGaugeSub = "Ana ekrandaki süreyi halka şeklinde göster",
-  accentColorTitle = "Vurgu Rengi",
-  accentEmerald = "Zümrüt",
-  accentBlue = "Mavi",
-  accentPurple = "Mor",
-  accentOrange = "Turuncu",
-  systemBackupTitle = "Sistem, Yedek & Durum",
-  deviceProfileFmt = { oem, feat -> "Cihaz profili: $oem • $feat" },
-  autoUpdateTitle = "Otomatik Güncelleme Kontrolü",
-  autoUpdateSub = "Açılışta GitHub üzerinden yeni sürümü kontrol et",
-  checkingUpdate = "Güncelleme kontrol ediliyor...",
-  checkUpdateFmt = { v -> "Güncellemeyi Kontrol Et (v$v)" },
-  appUpToDateFmt = { v -> "Uygulama güncel (v$v)" },
-  updateCheckFailed = "Güncelleme kontrol edilemedi",
-  autostartBtn = "Oto Başlatma",
-  batterySettingsBtn = "Pil Ayarları",
-  backupBtn = "Ayarları Yedekle",
-  restoreBtn = "Geri Yükle",
-  appHealthBtn = "Uygulama Durumu",
-  logsBtn = "İşlem Geçmişi",
-  feedbackBtn = "Hata / İstek Bildir",
-  feedbackDialogTitle = "Geri Bildirim Gönder",
-  feedbackTypeBug = "🐞 Hata Bildir",
-  feedbackTypeFeature = "💡 Özellik İste",
-  feedbackTitleHint = "Kısa başlık (örn. Otomatik geçmedi)",
-  feedbackDescHint = "Detaylı açıklama yazın...",
-  feedbackIncludeLogs = "Cihaz bilgisini ve son logları ekle",
-  feedbackEmptyToast = "Lütfen başlık ve açıklama girin",
-  feedbackSendGitHub = "GitHub Issue Aç",
-  feedbackSendEmail = "E-posta Gönder",
-  feedbackNoBrowserToast = "Tarayıcı açılamadı",
-  feedbackNoEmailToast = "E-posta uygulaması bulunamadı",
-  guideNotesBtn = "Hızlı Rehber & Sürüm Notları",
-  backupSaved = "Ayarlar yedeklendi",
-  backupFailed = "Yedekleme başarısız",
-  csvExported = "CSV dışa aktarıldı",
-  exportFailed = "Dışa aktarma başarısız",
-  backupRestored = "Ayarlar geri yüklendi",
-  invalidBackup = "Geçersiz yedek dosyası",
-  todayLabel = "Bugün",
-  close = "Kapat",
-  ok = "Tamam",
-  cancel = "İptal",
-  clear = "Temizle",
-  copy = "Kopyala",
-  copied = "Kopyalandı",
-  clearAll = "Tümünü Temizle",
-  searchAppHint = "Uygulama ara...",
-  allAppsUsageTitle = "Bugünkü Uygulama Süreleri",
-  logsTitle = "İşlem Geçmişi",
-  noLogsYet = "Henüz kayıtlı olay yok.",
-  appHealthTitle = "Uygulama Durumu",
-  resetSettings = "Ayarları Sıfırla",
-  resetConfirmTitle = "Ayarlar Sıfırlansın mı?",
-  resetConfirmBody = "Tüm süre limitleri, akıllı koşullar ve istisna uygulamalar varsayılan ayarlara dönecektir.",
-  yesReset = "Evet, Sıfırla",
-  settingsResetDone = "Ayarlar sıfırlandı",
-  welcomeTitle = "Hoş Geldiniz!",
-  welcomeBody = "Oto Ultra Tasarruf, günlük ekran sürenize göre telefonunuzu otomatik korur. Başlamak için 2 kısa izin gerekir:",
-  startBtn = "Başla",
-  healthUsage = "Ekran Süresi İzni",
-  healthAcc = "Otomatik Geçiş İzni",
-  healthSecure = "Otomatik İzin Yenileme",
-  healthBatteryOpt = "Arka Plan Pil Muafiyeti",
-  healthOverlay = "Uyarı Ekranı İzni",
-  healthExactAlarm = "Tam Zamanlı Kontrol",
-  healthOk = "Tamam",
-  healthMissing = "Eksik",
-  guideTitleFmt = { v -> "Hızlı Rehber (v$v)" },
-  guide1Title = "1. Soldan Çekmeli Menü",
-  guide1Body = "Ekranın solundan sağa kaydırarak veya ☰ butonuna basarak Ana Sayfa, Pil & Koşullar ve Ayarlar sekmelerine geçebilirsiniz.",
-  guide2Title = "2. Arka Plan Güvenilirliği",
-  guide2BodyFmt = { oem -> "Ayarlar → Arka Plan / Pil Ayarları üzerinden sistem arka plan kısıtlamasını kapatın ($oem)." },
-  guide3Title = "3. Kontrol Merkezi & Widget",
-  guide3Body = "Kontrol Merkezi'ne 'Oto Ultra' kutucuğunu, ana ekrana da Widget'ı ekleyebilirsiniz.",
-  understood = "Anladım",
-  newVersionTitleFmt = { v -> "Yeni Sürüm Mevcut (v$v)" },
-  versionCompareFmt = { cur, next -> "Mevcut sürüm: v$cur → Yeni: v$next" },
-  downloadingFmt = { p -> "İndiriliyor: %$p" },
-  later = "Daha Sonra",
-  downloadAndInstall = "İndir ve Güncelle",
-  downloading = "İndiriliyor...",
-  allowInstallToast = "APK kurulumu için izin verin",
-  installerFailedToast = "Kurulum ekranı açılamadı",
-  downloadFailedToast = "İndirme başarısız",
-  countdownReasonLimit = "Günlük ekran süresi limitine ulaşıldı. Otomatik geçiş yapılıyor:",
-  countdownReasonBatteryFmt = { p -> "Pil seviyesi %$p altına düştü. Otomatik geçiş yapılıyor:" },
-  countdownReasonTempFmt = { c -> "Pil sıcaklığı ${c}°C üstüne çıktı. Otomatik geçiş yapılıyor:" },
-  holdToSnoozeBtnFmt = { m -> "Basılı Tut ($m dk)" },
-  quotaReachedBtn = "Hak Doldu",
-  switchNowBtn = "Şimdi Geç",
-  tileClosed = "Kapalı",
-  tileFrozen = "Donduruldu",
-  tileDone = "Tamamlandı",
-  tileRemainingFmt = { m -> "$m dk kaldı" },
-  widgetOff = "Koruma kapalı",
-  widgetFrozen = "Donduruldu",
-  widgetDone = "Bugün geçildi",
-  widgetSnoozed = "Ertelendi",
-  widgetRemainingFmt = { m -> "$m dk kaldı" },
-  notifChannelName = "Ultra Tasarruf Uyarıları",
-  notifChannelDesc = "Süre dolmadan önce ve geçiş sırasında tek seferlik uyarı gösterir",
-  notifPreTitleFmt = { mode -> "$mode yaklaşıyor" },
-  notifPreBodyFmt = { m -> "Günlük süre limitine $m dk kaldı." },
-  notifCountdownTitleFmt = { mode -> "Süre doldu — $mode açılıyor" },
-  notifCountdownBodyFmt = { s, mode -> "$s saniye içinde $mode etkinleştirilecek." },
-  blockCharging = "Cihaz şarjda olduğu için beklemede",
-  blockScheduleFmt = { s, e -> "Aktif saat aralığı dışında (%02d:00–%02d:00)".format(s, e) },
-  blockBatteryFmt = { pct, lim -> "Pil %$pct (hedef eşik %$lim altı)" },
-  blockBluetooth = "Bluetooth kulaklık/araç bağlıyken erteleniyor",
-  blockExempt = "İstisna uygulama açıkken erteleniyor",
-  blockCall = "Görüşme sırasında geçiş erteleniyor",
-  blockProtectedApp = "Kamera, navigasyon veya arama açıkken erteleniyor",
-  secUnit = "sn",
-  minUnit = "dk",
-  hrUnit = "sa",
-  hrFullUnit = "saat"
-)
+object TrStrings : AppStringsData {
+  override val isEnglish = false
+  override val appName = "Oto Ultra Tasarruf"
+  override val settings = "Ayarlar"
+  override val homeTitle = "Ana Sayfa"
+  override val homeSubtitle = "Günlük özet ve hızlı kontrol"
+  override val conditionsTitle = "Pil & Koşullar"
+  override val conditionsSubtitle = "Otomatik geçiş kuralları"
+  override val settingsTitle = "Ayarlar"
+  override val settingsSubtitle = "Görünüm, uyarı, yedek ve durum"
+  override val usageGuide = "❓ Kullanım Rehberi"
+  override val setupComplete = "Kurulumu Tamamla"
+  override val usagePermDesc = "Günlük ekran süreni otomatik takip edebilmek için kullanım erişimi izni gerekiyor."
+  override val grantUsagePerm = "Ekran Süresi İznini Ver"
+  override val accPermDesc = "Ultra Pil Tasarrufu'nu otomatik açabilmem için erişilebilirlik iznini aç."
+  override val openAccPerm = "Otomatik Geçiş İznini Aç"
+  override val todayScreenTime = "Bugünkü Ekran Süren"
+  override val statusFrozen = "Donduruldu"
+  override val statusDone = "Tamamlandı"
+  override val statusSnoozed = "Ertelendi"
+  override val statusActive = "Aktif"
+  override val statusWaiting = "Beklemede"
+  override val waitingForPerm = "İzin bekleniyor"
+  override val vacationActive = "Tatil / dondurma modu aktif"
+  override val autoProtectionOff = "Otomatik koruma kapalı"
+  override val normalOpenedToday = "Bugün Normal Tasarruf açıldı"
+  override val ultraTriggeredToday = "Bugün Ultra moda geçildi"
+  override val snoozedForMin: (Long) -> String = { m -> "$m dk ertelendi" }
+  override val limitReachedReady = "Süre doldu, geçiş hazır"
+  override val remainingFmt: (String, String) -> String = { rem, est -> "Kalan: $rem (~$est)" }
+  override val targetFmt: (String) -> String = { t -> "Hedef: $t" }
+  override val unlocksLabel = "Kilit"
+  override val sessionLabel = "Oturum"
+  override val streakLabel = "Seri"
+  override val streakDaysFmt: (Int) -> String = { d -> "$d gün" }
+  override val rearmButton = "Tekrar Aktifleştir"
+  override val cancelSnoozeButton = "Ertelemeyi İptal Et"
+  override val snoozeBtnFmt: (Int) -> String = { m -> "$m dk Ertele" }
+  override val snoozeLimitReached = "Erteleme Hakkı Doldu"
+  override val snoozedToastFmt: (Int) -> String = { m -> "$m dk ertelendi" }
+  override val undo = "Geri Al"
+  override val weekdayLimitTitle = "Hafta İçi Süre Limiti"
+  override val dailyLimitTitle = "Günlük Süre Limiti"
+  override val selectedFmt: (String) -> String = { t -> "Seçili: $t" }
+  override val modeOnLimitTitle = "Süre Dolunca Geçilecek Mod"
+  override val ultraModeChip = "Ultra Mod"
+  override val normalSaverChip = "Normal Tasarruf"
+  override val stagedModeChip = "Kademeli"
+  override val quickProfilesTitle = "Hızlı Profiller"
+  override val profileNormal = "Normal"
+  override val profileFocus = "Odak"
+  override val profileTravel = "Seyahat"
+  override val profileAppliedFmt: (String) -> String = { p -> "$p profili uygulandı" }
+  override val appLimitsTitle = "Uygulama Bazlı Limitler"
+  override val appLimitsSubEmpty = "Henüz uygulama limiti eklenmedi"
+  override val appLimitsSubCountFmt: (Int) -> String = { n -> "$n uygulama için günlük limit aktif" }
+  override val appLimitsDialogTitle = "Uygulama Günlük Limitleri"
+  override val appLimitsNone = "Limitsiz"
+  override val focusLockTitle = "Odak Kilidi (Erteleme / Limit Artırma)"
+  override val focusLockOff = "Kapalı"
+  override val focusLockMath = "Matematik"
+  override val focusLockPin = "4 Haneli PIN"
+  override val focusPinHint = "4 haneli PIN"
+  override val focusUnlockTitle = "Odak Kilidini Aç"
+  override val focusMathPromptFmt: (Int, Int) -> String = { a, b -> "Devam etmek için çöz: $a + $b = ?" }
+  override val focusPinPrompt = "4 haneli PIN kodunu girin:"
+  override val focusWrongAnswer = "Hatalı yanıt veya PIN"
+  override val unlockBtn = "Doğrula"
+  override val widgetThemeTitle = "Widget Teması"
+  override val widgetEmerald = "Zümrüt"
+  override val widgetAmoled = "AMOLED"
+  override val widgetGlass = "Cam"
+  override val widgetFreezeBtn = "Dondur"
+  override val widgetUnfreezeBtn = "Devam Et"
+  override val weeklySummaryTitle = "Haftalık Özet Bildirimi"
+  override val weeklySummarySub = "Pazar akşamı haftalık ekran süresi özeti gönder"
+  override val notifWeeklyTitle = "Haftalık Ekran Süresi Özeti"
+  override val notifWeeklyBodyFmt: (String, String) -> String = { total, top -> "Son 7 gün toplam: $total • En çok: $top" }
+  override val hourlyCardTitle = "Bugünkü Saatlik Dağılım"
+  override val restrictedGuideBtn = "Kısıtlanmış Ayarlar?"
+  override val restrictedGuideTitle = "Erişilebilirlik Açılmıyor mu?"
+  override val restrictedGuideBody = "Android 13+ cihazlarda güvenlik nedeniyle Erişilebilirlik kilitli görünebilir:\n\n1. Aşağıdaki butondan Uygulama Bilgileri'ni açın.\n2. Sağ üstteki (⋮) menüden 'Kısıtlanmış ayarlara izin ver' seçeneğine dokunun.\n3. Geri dönüp Erişilebilirlik servisini açın."
+  override val openAppInfoBtn = "Uygulama Bilgilerini Aç"
+  override val countdownReasonAppLimitFmt: (String, Int) -> String = { app, min -> "$app için günlük $min dk limiti doldu. Geçiş yapılıyor:" }
+  override val stagedNormalToast = "Kademeli koruma: Normal Pil Tasarrufu açıldı (+15 dk sonra Ultra)"
+  override val dndOnSaverTitle = "Süre Dolunca Rahatsız Etme (DND)"
+  override val dndOnSaverSub = "Tasarruf moduna geçince cihazı Rahatsız Etme'ye al"
+  override val dndPermToast = "Rahatsız Etme erişim izni verin"
+  override val rolloverTitle = "Artan Süreyi Devret"
+  override val rolloverSub = "Dün hedefin altında kalındıysa artan sürenin yarısını (max 60 dk) ekle"
+  override val rolloverBonusFmt: (Int) -> String = { m -> " (+$m dk devir)" }
+  override val saveCustomProfileBtn = "+ Özel"
+  override val saveCustomProfileTitle = "Özel Profil Kaydet"
+  override val customProfileHint = "Profil adı (örn. Akşam)"
+  override val saveBtn = "Kaydet"
+  override val btSpecificTitle = "Bluetooth Cihaz Filtresi"
+  override val btAllDevices = "Tüm Bluetooth ses cihazları"
+  override val btSelectedFmt: (Int) -> String = { n -> "$n özel cihaz seçili (örn. araç kiti)" }
+  override val btPickerTitle = "Bluetooth Cihaz Seç"
+  override val btNoConnectedDevices = "Şu an bağlı Bluetooth ses cihazı algılanmadı. Cihazı bağlayıp tekrar deneyin."
+  override val monthlySummaryTitle = "Son 30 Gün Özeti"
+  override val monthlyAvgLabel = "Günlük Ort."
+  override val monthlyGoalRateLabel = "Hedef Uyumu"
+  override val monthlyPeakLabel = "En Yoğun"
+  override val appDetailShareFmt: (Int) -> String = { p -> "Bugünkü ekran süresinin %$p kadarı" }
+  override val appDetailLast7Days = "Son 7 Günlük Kullanım"
+  override val logFilterAll = "Tümü"
+  override val logFilterTriggers = "Geçişler"
+  override val logFilterSnoozes = "Erteleme"
+  override val logFilterOther = "Diğer"
+  override val shareBtn = "Paylaş"
+  override val notEnoughDataToday = "Bugün henüz yeterli uygulama kullanım verisi oluşmadı."
+  override val topAppsTitle = "Bugün En Çok Kullanılanlar"
+  override val seeAll = "Tümünü Gör"
+  override val last7DaysTitle = "Son 7 Gün"
+  override val totalFmt: (String) -> String = { t -> "Toplam: $t" }
+  override val vsLastWeekFmt: (String, Int) -> String = { sign, pct -> " • Geçen haftaya göre $sign$pct%" }
+  override val reportBtn = "Rapor"
+  override val triggeredAtFmt: (String) -> String = { t -> "$t'te geçildi" }
+  override val notTriggered = "Geçiş yapılmadı"
+  override val normalSaverBtn = "Normal Tasarruf"
+  override val tryUltraBtn = "Ultra Modu Dene"
+  override val normalSaverOnToast = "Normal Pil Tasarrufu açıldı"
+  override val normalSaverOffToast = "Normal Pil Tasarrufu kapatıldı"
+  override val openingBatteryScreenToast = "Pil tasarrufu ekranı açılıyor..."
+  override val batteryAutoCardTitle = "Pil Seviyesine Göre Otomasyon"
+  override val normalBelowTitle: (Int) -> String = { p -> "Normal Tasarruf (%$p altı)" }
+  override val normalBelowSub = "Pil bu seviyenin altına düşünce otomatik Normal Tasarruf aç"
+  override val ultraBelowTitle: (Int) -> String = { p -> "Ultra Mod (%$p altı)" }
+  override val ultraBelowSub = "Pil kritik seviyeye düşünce otomatik Ultra Moda geç"
+  override val disableNormalOnChargeTitle = "Şarjda Normal Tasarruf'u Kapat"
+  override val disableNormalOnChargeSub = "Telefon şarja takılınca Normal Pil Tasarrufu'ndan çık"
+  override val autoProtectionTitle = "Otomatik Koruma"
+  override val autoProtectionSub = "Limit dolduğunda seçili tasarruf modunu aç"
+  override val vacationModeTitle = "Tatil / Dondurma Modu"
+  override val vacationModeSub = "Tüm otomatik geçişleri geçici olarak durdur"
+  override val pauseChargingTitle = "Şarjdayken Geçme"
+  override val pauseChargingSub = "Telefon şarja takılıysa geçişi beklet"
+  override val pauseCallNavTitle = "Arama, Kamera & Navigasyon"
+  override val pauseCallNavSub = "Bu uygulamalar açıkken geçişi ertele"
+  override val pauseBtTitle = "Bluetooth Ses Koruması"
+  override val pauseBtSub = "Bluetooth kulaklık/araç bağlıyken geçişi ertele"
+  override val batteryThreshTitle: (Int) -> String = { p -> "Pil Eşiği (%$p altı)" }
+  override val batteryThreshSub = "Süre dolsa bile yalnızca pil bu seviyenin altındayken geç"
+  override val tempThreshTitle = "Sıcaklık Koruması (42°C+)"
+  override val tempThreshSub = "Pil 42°C üstüne çıkarsa süreyi beklemeden geç"
+  override val exemptAppsTitle = "İstisna Uygulamalar"
+  override val noExemptApps = "Seçili uygulama yok"
+  override val exemptAppsCountFmt: (Int) -> String = { n -> "$n uygulama seçili" }
+  override val choose = "Seç"
+  override val scheduleResetTitle = "Zamanlama & Sıfırlama"
+  override val autoReturnTitle = "Normal Moda Otomatik Dön"
+  override val autoReturnSubFmt: (Int) -> String = { h -> "Saat %02d:00 olduğunda normal moda geri dön".format(h) }
+  override val weekendLimitTitle = "Hafta Sonu Farklı Limit"
+  override val weekendLimitSubFmt: (String) -> String = { t -> "Cumartesi ve Pazar için $t" }
+  override val weekendLabelFmt: (String) -> String = { t -> "Hafta sonu: $t" }
+  override val activeWindowTitle = "Saat Aralığı Kuralı"
+  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> "Yalnızca %02d:00–%02d:00 arasında aktif ol".format(s, e) }
+  override val startLabel = "Başlangıç"
+  override val endLabel = "Bitiş"
+  override val alertsSnoozeTitle = "Uyarı & Erteleme"
+  override val countdownDurationTitle = "Geri Sayım Süresi"
+  override val snoozeDurationTitle = "Erteleme Süresi"
+  override val maxSnoozesTitle = "Günlük Erteleme Sınırı"
+  override val unlimited = "Sınırsız"
+  override val maxNFmt: (Int) -> String = { n -> "Max $n" }
+  override val milestoneAlertsTitle = "Ara Uyarı Bildirimleri"
+  override val milestoneAlertsSub = "%75 ve son 5 dk kala tek seferlik uyarı"
+  override val vibrateTitle = "Uyarı Titreşimi"
+  override val vibrateSub = "Geri sayım açılırken hafif titreşim"
+  override val soundTitle = "Uyarı Sesi"
+  override val soundSub = "Geri sayım açılırken kısa bip sesi"
+  override val holdToSnoozeTitle = "Basılı Tutarak Ertele"
+  override val holdToSnoozeSub = "Yanlışlıkla ertelemeyi önler"
+  override val appearanceTitle = "Görünüm & Tema"
+  override val languageTitle = "Uygulama Dili"
+  override val langSystem = "Sistem"
+  override val langTurkish = "Türkçe"
+  override val langEnglish = "English"
+  override val themeModeTitle = "Tema Modu"
+  override val themeSystem = "Sistem"
+  override val themeLight = "Açık"
+  override val themeDark = "Koyu"
+  override val amoledTitle = "AMOLED Tam Siyah"
+  override val amoledSub = "Koyu temada saf siyah arka plan kullan"
+  override val circularGaugeTitle = "Dairesel Sayaç"
+  override val circularGaugeSub = "Ana ekrandaki süreyi halka şeklinde göster"
+  override val accentColorTitle = "Vurgu Rengi"
+  override val accentEmerald = "Zümrüt"
+  override val accentBlue = "Mavi"
+  override val accentPurple = "Mor"
+  override val accentOrange = "Turuncu"
+  override val deviceProfileFmt: (String, String) -> String = { oem, feat -> "Cihaz profili: $oem • $feat" }
+  override val autoUpdateTitle = "Otomatik Güncelleme Kontrolü"
+  override val autoUpdateSub = "Açılışta GitHub üzerinden yeni sürümü kontrol et"
+  override val checkingUpdate = "Güncelleme kontrol ediliyor..."
+  override val checkUpdateFmt: (String) -> String = { v -> "Güncellemeyi Kontrol Et (v$v)" }
+  override val appUpToDateFmt: (String) -> String = { v -> "Uygulama güncel (v$v)" }
+  override val updateCheckFailed = "Güncelleme kontrol edilemedi"
+  override val autostartBtn = "Oto Başlatma"
+  override val batterySettingsBtn = "Pil Ayarları"
+  override val backupBtn = "Ayarları Yedekle"
+  override val restoreBtn = "Geri Yükle"
+  override val appHealthBtn = "Uygulama Durumu"
+  override val logsBtn = "İşlem Geçmişi"
+  override val feedbackBtn = "Hata / İstek Bildir"
+  override val feedbackDialogTitle = "Geri Bildirim Gönder"
+  override val feedbackTypeBug = "🐞 Hata Bildir"
+  override val feedbackTypeFeature = "💡 Özellik İste"
+  override val feedbackTitleHint = "Kısa başlık (örn. Otomatik geçmedi)"
+  override val feedbackDescHint = "Detaylı açıklama yazın..."
+  override val feedbackIncludeLogs = "Cihaz bilgisini ve son logları ekle"
+  override val feedbackEmptyToast = "Lütfen başlık ve açıklama girin"
+  override val feedbackSendGitHub = "GitHub Issue Aç"
+  override val feedbackSendEmail = "E-posta Gönder"
+  override val feedbackNoBrowserToast = "Tarayıcı açılamadı"
+  override val feedbackNoEmailToast = "E-posta uygulaması bulunamadı"
+  override val guideNotesBtn = "Hızlı Rehber & Sürüm Notları"
+  override val backupSaved = "Ayarlar yedeklendi"
+  override val backupFailed = "Yedekleme başarısız"
+  override val csvExported = "CSV dışa aktarıldı"
+  override val exportFailed = "Dışa aktarma başarısız"
+  override val backupRestored = "Ayarlar geri yüklendi"
+  override val invalidBackup = "Geçersiz yedek dosyası"
+  override val todayLabel = "Bugün"
+  override val close = "Kapat"
+  override val ok = "Tamam"
+  override val cancel = "İptal"
+  override val clear = "Temizle"
+  override val copy = "Kopyala"
+  override val copied = "Kopyalandı"
+  override val clearAll = "Tümünü Temizle"
+  override val searchAppHint = "Uygulama ara..."
+  override val allAppsUsageTitle = "Bugünkü Uygulama Süreleri"
+  override val logsTitle = "İşlem Geçmişi"
+  override val noLogsYet = "Henüz kayıtlı olay yok."
+  override val appHealthTitle = "Uygulama Durumu"
+  override val resetSettings = "Ayarları Sıfırla"
+  override val resetConfirmTitle = "Ayarlar Sıfırlansın mı?"
+  override val resetConfirmBody = "Tüm süre limitleri, akıllı koşullar ve istisna uygulamalar varsayılan ayarlara dönecektir."
+  override val yesReset = "Evet, Sıfırla"
+  override val settingsResetDone = "Ayarlar sıfırlandı"
+  override val healthUsage = "Ekran Süresi İzni"
+  override val healthAcc = "Otomatik Geçiş İzni"
+  override val healthSecure = "Otomatik İzin Yenileme"
+  override val healthBatteryOpt = "Arka Plan Pil Muafiyeti"
+  override val healthOverlay = "Uyarı Ekranı İzni"
+  override val healthExactAlarm = "Tam Zamanlı Kontrol"
+  override val healthOk = "Tamam"
+  override val healthMissing = "Eksik"
+  override val guideTitleFmt: (String) -> String = { v -> "Hızlı Rehber (v$v)" }
+  override val guide1Title = "1. Alt Gezinme Çubuğu & Kartlar"
+  override val guide1Body = "Ekranın altındaki çubuktan Ana Sayfa, Pil & Koşullar ve Ayarlar arasında tek dokunuşla geçin; kategori kartlarına tıklayarak açıp kapatabilir veya arama çubuğuyla ayar bulabilirsiniz."
+  override val guide2Title = "2. Arka Plan Güvenilirliği"
+  override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Sistem, Tanılama & Yardım altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
+  override val guide3Title = "3. Hızlı Kutucuklar & Widget"
+  override val guide3Body = "Kontrol Merkezi'ne 'Oto Ultra' ve 'Dondur' kutucuklarını, ana ekrana 4x2 veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
+  override val understood = "Anladım"
+  override val newVersionTitleFmt: (String) -> String = { v -> "Yeni Sürüm Mevcut (v$v)" }
+  override val versionCompareFmt: (String, String) -> String = { cur, next -> "Mevcut sürüm: v$cur → Yeni: v$next" }
+  override val downloadingFmt: (Int) -> String = { p -> "İndiriliyor: %$p" }
+  override val later = "Daha Sonra"
+  override val downloadAndInstall = "İndir ve Güncelle"
+  override val downloading = "İndiriliyor..."
+  override val allowInstallToast = "APK kurulumu için izin verin"
+  override val installerFailedToast = "Kurulum ekranı açılamadı"
+  override val downloadFailedToast = "İndirme başarısız"
+  override val countdownReasonLimit = "Günlük ekran süresi limitine ulaşıldı. Otomatik geçiş yapılıyor:"
+  override val countdownReasonBatteryFmt: (Int) -> String = { p -> "Pil seviyesi %$p altına düştü. Otomatik geçiş yapılıyor:" }
+  override val countdownReasonTempFmt: (Int) -> String = { c -> "Pil sıcaklığı ${c}°C üstüne çıktı. Otomatik geçiş yapılıyor:" }
+  override val holdToSnoozeBtnFmt: (Int) -> String = { m -> "Basılı Tut ($m dk)" }
+  override val quotaReachedBtn = "Hak Doldu"
+  override val switchNowBtn = "Şimdi Geç"
+  override val tileClosed = "Kapalı"
+  override val tileFrozen = "Donduruldu"
+  override val tileDone = "Tamamlandı"
+  override val tileRemainingFmt: (Int) -> String = { m -> "$m dk kaldı" }
+  override val widgetOff = "Koruma kapalı"
+  override val widgetFrozen = "Donduruldu"
+  override val widgetDone = "Bugün geçildi"
+  override val widgetRemainingFmt: (Int) -> String = { m -> "$m dk kaldı" }
+  override val notifChannelName = "Ultra Tasarruf Uyarıları"
+  override val notifChannelDesc = "Süre dolmadan önce ve geçiş sırasında tek seferlik uyarı gösterir"
+  override val notifPreTitleFmt: (String) -> String = { mode -> "$mode yaklaşıyor" }
+  override val notifPreBodyFmt: (Int) -> String = { m -> "Günlük süre limitine $m dk kaldı." }
+  override val notifCountdownTitleFmt: (String) -> String = { mode -> "Süre doldu — $mode açılıyor" }
+  override val notifCountdownBodyFmt: (Int, String) -> String = { s, mode -> "$s saniye içinde $mode etkinleştirilecek." }
+  override val blockCharging = "Cihaz şarjda olduğu için beklemede"
+  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> "Aktif saat aralığı dışında (%02d:00–%02d:00)".format(s, e) }
+  override val blockBatteryFmt: (Int, Int) -> String = { pct, lim -> "Pil %$pct (hedef eşik %$lim altı)" }
+  override val blockBluetooth = "Bluetooth kulaklık/araç bağlıyken erteleniyor"
+  override val blockExempt = "İstisna uygulama açıkken erteleniyor"
+  override val blockCall = "Görüşme sırasında geçiş erteleniyor"
+  override val blockProtectedApp = "Kamera, navigasyon veya arama açıkken erteleniyor"
+  override val secUnit = "sn"
+  override val minUnit = "dk"
+  override val hrUnit = "sa"
+  override val hrFullUnit = "saat"
+  override val groupLimitsTitle = "Uygulama Grubu Limitleri"
+  override val groupLimitsSub = "Sosyal medya veya oyunlar için ortak limit"
+  override val groupLimitsCountFmt: (Int) -> String = { c -> "$c grup tanımlı" }
+  override val addGroupBtn = "+ Grup Ekle"
+  override val groupNameHint = "Grup adı (ör. Sosyal Medya)"
+  override val groupLimitMinFmt: (Int) -> String = { m -> "Günlük limit: $m dk" }
+  override val nightIdleTitle = "Gece Boşta Kalma Koruması"
+  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> "%02d:00 sonrası ekran $m dk kapalı kalırsa tasarrufa geç".format(h, m) }
+  override val wifiRulesTitle = "Wi-Fi Ağına Göre Profil"
+  override val wifiRulesSub = "Belirli Wi-Fi ağlarına bağlanınca profili otomatik seç"
+  override val wifiRulesCountFmt: (Int) -> String = { c -> "$c Wi-Fi kuralı" }
+  override val wifiSsidHint = "Wi-Fi adı (SSID)"
+  override val wifiUseCurrentBtn = "Mevcut Wi-Fi"
+  override val wifiLocationPermToast = "Wi-Fi adını okuyabilmek için konum izni gerekli."
+  override val wifiAddRuleBtn = "+ Kural Ekle"
+  override val onboardingStep1Title = "1/3 • Ekran Süresi Takibi"
+  override val onboardingStep1Body = "Günlük ekran süreni otomatik ölçebilmek için Kullanım Erişimi iznini ver."
+  override val onboardingStep2Title = "2/3 • Otomatik Tasarruf Geçişi"
+  override val onboardingStep2Body = "Süre dolduğunda tasarruf modunu açabilmek için Erişilebilirlik iznini aç ve pil kısıtlamasını kaldır."
+  override val onboardingStep3Title = "3/3 • Günlük Hedefini Seç"
+  override val onboardingStep3Body = "Her gün ne kadar ekran süresi sonrası tasarruf moduna geçilsin?"
+  override val onboardingNext = "İleri"
+  override val onboardingSkip = "Atla"
+  override val onboardingFinish = "Başla"
+  override val chartAllAppsChip = "Tümü"
+  override val shareWeeklyCardBtn = "Paylaş"
+  override val weeklyShareTitle = "Haftalık Ekran Süresi Özeti"
+  override val healthCheckBannerTitle = "Sistem İzin Kontrolü"
+  override val healthFixBtn = "Onar"
+  override val autoBackupTitle = "Haftalık Otomatik Yedekleme"
+  override val autoBackupSub = "Seçilen klasöre her hafta otomatik JSON yedeği al"
+  override val autoBackupChooseFolder = "Klasör Seç"
+  override val autoBackupNowBtn = "Şimdi Yedekle"
+  override val autoBackupDoneToast = "Otomatik yedek kaydedildi."
+  override val autoBackupFailToast = "Yedek kaydedilemedi."
+  override val deleteBtn = "Sil"
+  override val eveningSummaryTitle = "Gün Sonu Başarı Bildirimi"
+  override val eveningSummarySubFmt: (Int) -> String = { h -> "Her akşam %02d:30'da günlük özet bildirimi gönder".format(h) }
+  override val eveningNotifTitle = "Gün Sonu Özeti"
+  override val eveningNotifGoalMetFmt: (String, String, Int) -> String = { used, goal, streak -> "Bugün $used / $goal kullandın — hedef tuttu! (Seri: $streak gün)" }
+  override val eveningNotifOverFmt: (String, String) -> String = { used, goal -> "Bugün $used ekran süresi (hedef: $goal)." }
+  override val paceFasterFmt: (Int) -> String = { pct -> "Tempo: Normalden %$pct daha hızlı" }
+  override val paceSlowerFmt: (Int) -> String = { pct -> "Tempo: Normalden %$pct daha tasarruflu" }
+  override val chargingUsageFmt: (String) -> String = { dur -> "Şarjda kullanım: $dur" }
+  override val customCountdownMsgTitle = "Özel Geri Sayım Mesajı"
+  override val customCountdownMsgHint = "Örn. Telefonu bırak, uyku/ders zamanı!"
+  override val searchSettingsHint = "Ayar veya kural ara..."
+  override val breakWindowTitle = "Öğle / Mola İstisna Penceresi"
+  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> "%02d:00–%02d:00 arası otomatik geçişi duraklat".format(s, e) }
+  override val blockBreakFmt: (Int, Int) -> String = { s, e -> "Mola penceresi (%02d:00–%02d:00) aktif".format(s, e) }
+  override val simulatorBtn = "Koşul Testi / Simülatör"
+  override val simulatorTitle = "Koşul Simülatörü"
+  override val simulatorReady = "Tüm koşullar uygun — süre dolduğunda geçiş tetiklenir."
+  override val simulatorBlockedFmt: (String) -> String = { r -> "Şu an engelli: $r" }
+  override val simulatorPreviewBtn = "Geri Sayımı Önizle"
+  override val accentDynamicLabel = "Dinamik"
+  override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
+  override val whatsNewBodyForVersion: (String) -> String = { v ->
+    when (v) {
+      "2.11" -> "• Alt gezinme çubuğu ve açılır/kapanır akordeon kategori kartları\n• Bento kart tasarımı, AMOLED kontrastı ve geri sayım halkası cilası\n• Pil Şarj Koruma Uyarısı (%80 / %85 / %90 dolunca bildirim)\n• Ana ekranda 'Bugünlük +30 dk Uzat' ve aktif kural çipleri"
+      "2.10" -> "• Tatil Modu (Dondur) için ayrı Hızlı Ayar kutucuğu\n• Odak Sayacı bitişinde otomatik Normal Tasarruf açma seçeneği\n• Ayarlar'dan Yenilikler penceresine erişim"
+      "2.9" -> "• Material You dinamik tema desteği\n• Hızlı Odak / Pomodoro sayacı\n• Araç modu koruması ve 30 günlük uygulama trendi"
+      else -> "• Güncel sürüm v$v iyileştirmeleri ve performans düzeltmeleri"
+    }
+  }
+  override val pomodoroTitle = "Hızlı Odak Sayacı"
+  override val pomodoroRunningFmt: (String) -> String = { rem -> "Odaklanılıyor • $rem" }
+  override val pomodoroStart25 = "25 dk Odak"
+  override val pomodoroStart45 = "45 dk Odak"
+  override val pomodoroCancel = "İptal"
+  override val pomodoroDoneTitle = "Odak Seansı Tamamlandı"
+  override val pomodoroDoneBody = "Harika iş! Kısa bir mola verebilirsin."
+  override val blockCarMode = "Araç modu aktifken otomatik geçiş duraklatıldı"
+  override val appDetailLast30Days = "Son 30 gün (dk)"
+  override val miniWidgetEtaTitle = "Mini Widget'ta Bitiş Saati Göster"
+  override val miniWidgetEtaSub = "2x1 widget üzerinde kalan dakika yerine tahmini saat (~17:40) göster"
+  override val exportTxtBtn = "Kaydet"
+  override val logsSavedTxtToast = "Log dosyası kaydedildi."
+  override val pomodoroAutoSaverLabel = "Bitişte Normal Tasarrufu aç"
+  override val whatsNewBtn = "Yenilikler"
+  override val chargeGuardTitleFmt: (Int) -> String = { p -> "Şarj Koruma Uyarısı (%$p)" }
+  override val chargeGuardSub = "Şarjdayken pil bu seviyeye ulaşınca tek seferlik bildirim gönder"
+  override val chargeGuardNotifTitle = "Pil Şarj Seviyesine Ulaştı"
+  override val chargeGuardNotifBodyFmt: (Int) -> String = { p -> "Pil %$p seviyesine ulaştı. Pil sağlığını korumak için şarjdan çıkarabilirsin." }
+  override val extendToday30Btn = "+30 dk Bugün"
+  override val todayBonusFmt: (Int) -> String = { m -> "Bugünlük ek süre: +$m dk" }
+  override val condProtectionCardTitle = "Genel Koruma & DND"
+  override val condPauseCardTitle = "Akıllı Duraklatma Koşulları"
+  override val condAppsContextCardTitle = "Uygulama, Grup & Wi-Fi Kuralları"
+  override val condTimeWindowsCardTitle = "Mola & Gece Koruması"
+  override val settingsBackupCardTitle = "Yedekleme & Güncelleme"
+  override val settingsHelpCardTitle = "Sistem, Tanılama & Yardım"
+}
 
-val EnStrings = AppStringsData(
-  isEnglish = true,
-  appName = "AutoUltraSaver",
-  settings = "Settings",
-  homeTitle = "Home",
-  homeSubtitle = "Daily summary and quick controls",
-  conditionsTitle = "Battery & Rules",
-  conditionsSubtitle = "Automatic trigger conditions",
-  settingsTitle = "Settings",
-  settingsSubtitle = "Appearance, alerts, backup & status",
-  usageGuide = "❓ User Guide",
-  setupComplete = "Complete Setup",
-  usagePermDesc = "Usage access permission is required to track your daily screen-on time automatically.",
-  grantUsagePerm = "Grant Usage Access",
-  accPermDesc = "Enable Accessibility permission so the app can toggle Ultra Battery Saver automatically.",
-  openAccPerm = "Enable Auto-Switch",
-  todayScreenTime = "Today's Screen Time",
-  statusFrozen = "Paused",
-  statusDone = "Completed",
-  statusSnoozed = "Snoozed",
-  statusActive = "Active",
-  statusWaiting = "Waiting",
-  waitingForPerm = "Permission needed",
-  vacationActive = "Vacation / freeze mode active",
-  autoProtectionOff = "Auto protection is off",
-  normalOpenedToday = "Battery Saver enabled today",
-  ultraTriggeredToday = "Ultra mode triggered today",
-  snoozedForMin = { m -> "Snoozed for $m min" },
-  limitReachedReady = "Limit reached, ready to switch",
-  remainingFmt = { rem, est -> "Remaining: $rem (~$est)" },
-  targetFmt = { t -> "Goal: $t" },
-  unlocksLabel = "Unlocks",
-  sessionLabel = "Session",
-  streakLabel = "Streak",
-  streakDaysFmt = { d -> "$d d" },
-  rearmButton = "Re-arm Today",
-  cancelSnoozeButton = "Cancel Snooze",
-  snoozeBtnFmt = { m -> "Snooze $m min" },
-  snoozeLimitReached = "Snooze Limit Reached",
-  snoozedToastFmt = { m -> "Snoozed for $m min" },
-  undo = "Undo",
-  weekdayLimitTitle = "Weekday Screen Limit",
-  dailyLimitTitle = "Daily Screen Limit",
-  selectedFmt = { t -> "Selected: $t" },
-  modeOnLimitTitle = "Mode When Limit Reached",
-  ultraModeChip = "Ultra Mode",
-  normalSaverChip = "Standard Saver",
-  notEnoughDataToday = "Not enough app usage data recorded yet today.",
-  topAppsTitle = "Most Used Today",
-  seeAll = "See All",
-  last7DaysTitle = "Last 7 Days",
-  totalFmt = { t -> "Total: $t" },
-  vsLastWeekFmt = { sign, pct -> " • $sign$pct% vs last week" },
-  reportBtn = "Report",
-  triggeredAtFmt = { t -> "Triggered at $t" },
-  notTriggered = "Not triggered",
-  normalSaverBtn = "Standard Saver",
-  tryUltraBtn = "Test Ultra Mode",
-  normalSaverOnToast = "Standard Battery Saver enabled",
-  normalSaverOffToast = "Standard Battery Saver disabled",
-  openingBatteryScreenToast = "Opening battery saver settings...",
-  batteryAutoCardTitle = "Battery Level Automation",
-  normalBelowTitle = { p -> "Standard Saver (below $p%)" },
-  normalBelowSub = "Automatically turn on Standard Battery Saver below this level",
-  ultraBelowTitle = { p -> "Ultra Mode (below $p%)" },
-  ultraBelowSub = "Switch to Ultra Mode automatically at critical battery",
-  disableNormalOnChargeTitle = "Turn Off Saver on Charge",
-  disableNormalOnChargeSub = "Exit Standard Battery Saver when plugged into a charger",
-  smartConditionsTitle = "Smart Conditions",
-  autoProtectionTitle = "Auto Protection",
-  autoProtectionSub = "Enable the chosen saver mode when your limit is reached",
-  vacationModeTitle = "Vacation / Freeze Mode",
-  vacationModeSub = "Temporarily pause all automatic transitions",
-  pauseChargingTitle = "Pause While Charging",
-  pauseChargingSub = "Hold transition while the device is plugged in",
-  pauseCallNavTitle = "Calls, Camera & Navigation",
-  pauseCallNavSub = "Delay switching while these apps or calls are active",
-  pauseBtTitle = "Bluetooth Audio Guard",
-  pauseBtSub = "Delay switching while Bluetooth headphones or car audio are connected",
-  batteryThreshTitle = { p -> "Battery Threshold (below $p%)" },
-  batteryThreshSub = "Only switch after time limit if battery is below this level",
-  tempThreshTitle = "Temperature Guard (42°C+)",
-  tempThreshSub = "Switch immediately if battery temperature exceeds 42°C",
-  exemptAppsTitle = "Exempt Apps",
-  noExemptApps = "No apps selected",
-  exemptAppsCountFmt = { n -> "$n app(s) selected" },
-  choose = "Choose",
-  scheduleResetTitle = "Schedule & Reset",
-  autoReturnTitle = "Auto Return to Normal Mode",
-  autoReturnSubFmt = { h -> "Return to normal mode at %02d:00".format(h) },
-  weekendLimitTitle = "Weekend Custom Limit",
-  weekendLimitSubFmt = { t -> "$t for Saturday and Sunday" },
-  weekendLabelFmt = { t -> "Weekend: $t" },
-  activeWindowTitle = "Active Hours Window",
-  activeWindowSubFmt = { s, e -> "Active only between %02d:00–%02d:00".format(s, e) },
-  startLabel = "Start",
-  endLabel = "End",
-  alertsSnoozeTitle = "Alerts & Snooze",
-  countdownDurationTitle = "Countdown Duration",
-  snoozeDurationTitle = "Snooze Duration",
-  maxSnoozesTitle = "Daily Snooze Limit",
-  unlimited = "Unlimited",
-  maxNFmt = { n -> "Max $n" },
-  milestoneAlertsTitle = "Milestone Alerts",
-  milestoneAlertsSub = "One-time notification at 75% and 5 min remaining",
-  vibrateTitle = "Alert Vibration",
-  vibrateSub = "Subtle vibration when countdown opens",
-  soundTitle = "Alert Sound",
-  soundSub = "Short beep when countdown opens",
-  holdToSnoozeTitle = "Hold to Snooze",
-  holdToSnoozeSub = "Prevents accidental snoozing",
-  appearanceTitle = "Appearance & Theme",
-  languageTitle = "App Language",
-  langSystem = "System",
-  langTurkish = "Türkçe",
-  langEnglish = "English",
-  themeModeTitle = "Theme Mode",
-  themeSystem = "System",
-  themeLight = "Light",
-  themeDark = "Dark",
-  amoledTitle = "AMOLED Pure Black",
-  amoledSub = "Use pure black background in dark theme",
-  circularGaugeTitle = "Circular Gauge",
-  circularGaugeSub = "Show today's screen time as a progress ring",
-  accentColorTitle = "Accent Color",
-  accentEmerald = "Emerald",
-  accentBlue = "Blue",
-  accentPurple = "Purple",
-  accentOrange = "Orange",
-  systemBackupTitle = "System, Backup & Status",
-  deviceProfileFmt = { oem, feat -> "Device profile: $oem • $feat" },
-  autoUpdateTitle = "Auto Update Check",
-  autoUpdateSub = "Check GitHub Releases for new versions on launch",
-  checkingUpdate = "Checking for updates...",
-  checkUpdateFmt = { v -> "Check for Updates (v$v)" },
-  appUpToDateFmt = { v -> "App is up to date (v$v)" },
-  updateCheckFailed = "Could not check for updates",
-  autostartBtn = "Autostart",
-  batterySettingsBtn = "Battery Settings",
-  backupBtn = "Backup Settings",
-  restoreBtn = "Restore",
-  appHealthBtn = "App Status",
-  logsBtn = "Activity Log",
-  feedbackBtn = "Report Bug / Request Feature",
-  feedbackDialogTitle = "Send Feedback",
-  feedbackTypeBug = "🐞 Report Bug",
-  feedbackTypeFeature = "💡 Feature Request",
-  feedbackTitleHint = "Short title (e.g. Auto-switch issue)",
-  feedbackDescHint = "Describe what happened or what you'd like...",
-  feedbackIncludeLogs = "Include device info & recent logs",
-  feedbackEmptyToast = "Please enter a title and description",
-  feedbackSendGitHub = "GitHub Issue",
-  feedbackSendEmail = "Send Email",
-  feedbackNoBrowserToast = "Could not open browser",
-  feedbackNoEmailToast = "No email app found",
-  guideNotesBtn = "Quick Guide & Notes",
-  backupSaved = "Settings backed up",
-  backupFailed = "Backup failed",
-  csvExported = "CSV exported",
-  exportFailed = "Export failed",
-  backupRestored = "Settings restored",
-  invalidBackup = "Invalid backup file",
-  todayLabel = "Today",
-  close = "Close",
-  ok = "OK",
-  cancel = "Cancel",
-  clear = "Clear",
-  copy = "Copy",
-  copied = "Copied",
-  clearAll = "Clear All",
-  searchAppHint = "Search apps...",
-  allAppsUsageTitle = "Today's App Usage",
-  logsTitle = "Activity Log",
-  noLogsYet = "No logged events yet.",
-  appHealthTitle = "App Status",
-  resetSettings = "Reset Settings",
-  resetConfirmTitle = "Reset Settings?",
-  resetConfirmBody = "All time limits, smart conditions, and exempt apps will return to defaults.",
-  yesReset = "Yes, Reset",
-  settingsResetDone = "Settings reset",
-  welcomeTitle = "Welcome!",
-  welcomeBody = "AutoUltraSaver protects your battery based on daily screen time. 2 quick permissions are needed:",
-  startBtn = "Get Started",
-  healthUsage = "Usage Access",
-  healthAcc = "Auto-Switch (Accessibility)",
-  healthSecure = "Auto Permission Restore",
-  healthBatteryOpt = "Battery Unrestricted",
-  healthOverlay = "Overlay Permission",
-  healthExactAlarm = "Exact Alarms",
-  healthOk = "OK",
-  healthMissing = "Missing",
-  guideTitleFmt = { v -> "Quick Guide (v$v)" },
-  guide1Title = "1. Navigation Drawer",
-  guide1Body = "Swipe from the left or tap ☰ to switch between Home, Battery & Rules, and Settings.",
-  guide2Title = "2. Background Reliability",
-  guide2BodyFmt = { oem -> "Disable background battery restrictions under Settings → Autostart / Battery Settings ($oem)." },
-  guide3Title = "3. Quick Tile & Widget",
-  guide3Body = "Add the 'Oto Ultra' Quick Settings tile or the Home Screen Widget for instant access.",
-  understood = "Got it",
-  newVersionTitleFmt = { v -> "New Update Available (v$v)" },
-  versionCompareFmt = { cur, next -> "Current: v$cur → New: v$next" },
-  downloadingFmt = { p -> "Downloading: $p%" },
-  later = "Later",
-  downloadAndInstall = "Download & Install",
-  downloading = "Downloading...",
-  allowInstallToast = "Allow installing unknown apps to continue",
-  installerFailedToast = "Could not open installer",
-  downloadFailedToast = "Download failed",
-  countdownReasonLimit = "Daily screen-time limit reached. Switching automatically:",
-  countdownReasonBatteryFmt = { p -> "Battery dropped below $p%. Switching automatically:" },
-  countdownReasonTempFmt = { c -> "Battery temperature exceeded ${c}°C. Switching automatically:" },
-  holdToSnoozeBtnFmt = { m -> "Hold ($m min)" },
-  quotaReachedBtn = "Limit Reached",
-  switchNowBtn = "Switch Now",
-  tileClosed = "Off",
-  tileFrozen = "Paused",
-  tileDone = "Done",
-  tileRemainingFmt = { m -> "$m min left" },
-  widgetOff = "Protection off",
-  widgetFrozen = "Paused",
-  widgetDone = "Done today",
-  widgetSnoozed = "Snoozed",
-  widgetRemainingFmt = { m -> "$m min left" },
-  notifChannelName = "Ultra Saver Alerts",
-  notifChannelDesc = "Shows one-time alerts before your limit and during transitions",
-  notifPreTitleFmt = { mode -> "$mode approaching" },
-  notifPreBodyFmt = { m -> "$m min remaining until your daily limit." },
-  notifCountdownTitleFmt = { mode -> "Time's up — enabling $mode" },
-  notifCountdownBodyFmt = { s, mode -> "$mode will start in $s seconds." },
-  blockCharging = "Paused while device is charging",
-  blockScheduleFmt = { s, e -> "Outside active hours (%02d:00–%02d:00)".format(s, e) },
-  blockBatteryFmt = { pct, lim -> "Battery at $pct% (threshold: below $lim%)" },
-  blockBluetooth = "Paused while Bluetooth audio is connected",
-  blockExempt = "Paused while an exempt app is open",
-  blockCall = "Paused during an active call",
-  blockProtectedApp = "Paused while camera, navigation, or dialer is open",
-  secUnit = "s",
-  minUnit = "m",
-  hrUnit = "h",
-  hrFullUnit = "hr"
-)
+object EnStrings : AppStringsData {
+  override val isEnglish = true
+  override val appName = "AutoUltraSaver"
+  override val settings = "Settings"
+  override val homeTitle = "Home"
+  override val homeSubtitle = "Daily summary and quick controls"
+  override val conditionsTitle = "Battery & Rules"
+  override val conditionsSubtitle = "Automatic trigger conditions"
+  override val settingsTitle = "Settings"
+  override val settingsSubtitle = "Appearance, alerts, backup & status"
+  override val usageGuide = "❓ User Guide"
+  override val setupComplete = "Complete Setup"
+  override val usagePermDesc = "Usage access permission is required to track your daily screen-on time automatically."
+  override val grantUsagePerm = "Grant Usage Access"
+  override val accPermDesc = "Enable Accessibility permission so the app can toggle Ultra Battery Saver automatically."
+  override val openAccPerm = "Enable Auto-Switch"
+  override val todayScreenTime = "Today's Screen Time"
+  override val statusFrozen = "Paused"
+  override val statusDone = "Completed"
+  override val statusSnoozed = "Snoozed"
+  override val statusActive = "Active"
+  override val statusWaiting = "Waiting"
+  override val waitingForPerm = "Permission needed"
+  override val vacationActive = "Vacation / freeze mode active"
+  override val autoProtectionOff = "Auto protection is off"
+  override val normalOpenedToday = "Battery Saver enabled today"
+  override val ultraTriggeredToday = "Ultra mode triggered today"
+  override val snoozedForMin: (Long) -> String = { m -> "Snoozed for $m min" }
+  override val limitReachedReady = "Limit reached, ready to switch"
+  override val remainingFmt: (String, String) -> String = { rem, est -> "Remaining: $rem (~$est)" }
+  override val targetFmt: (String) -> String = { t -> "Goal: $t" }
+  override val unlocksLabel = "Unlocks"
+  override val sessionLabel = "Session"
+  override val streakLabel = "Streak"
+  override val streakDaysFmt: (Int) -> String = { d -> "$d d" }
+  override val rearmButton = "Re-arm Today"
+  override val cancelSnoozeButton = "Cancel Snooze"
+  override val snoozeBtnFmt: (Int) -> String = { m -> "Snooze $m min" }
+  override val snoozeLimitReached = "Snooze Limit Reached"
+  override val snoozedToastFmt: (Int) -> String = { m -> "Snoozed for $m min" }
+  override val undo = "Undo"
+  override val weekdayLimitTitle = "Weekday Screen Limit"
+  override val dailyLimitTitle = "Daily Screen Limit"
+  override val selectedFmt: (String) -> String = { t -> "Selected: $t" }
+  override val modeOnLimitTitle = "Mode When Limit Reached"
+  override val ultraModeChip = "Ultra Mode"
+  override val normalSaverChip = "Standard Saver"
+  override val stagedModeChip = "Staged"
+  override val quickProfilesTitle = "Quick Profiles"
+  override val profileNormal = "Normal"
+  override val profileFocus = "Focus"
+  override val profileTravel = "Travel"
+  override val profileAppliedFmt: (String) -> String = { p -> "$p profile applied" }
+  override val appLimitsTitle = "Per-App Daily Limits"
+  override val appLimitsSubEmpty = "No per-app limits set"
+  override val appLimitsSubCountFmt: (Int) -> String = { n -> "Daily quota active for $n app(s)" }
+  override val appLimitsDialogTitle = "Per-App Daily Quotas"
+  override val appLimitsNone = "No limit"
+  override val focusLockTitle = "Focus Lock (Snooze / Limit Raise)"
+  override val focusLockOff = "Off"
+  override val focusLockMath = "Math"
+  override val focusLockPin = "4-Digit PIN"
+  override val focusPinHint = "4-digit PIN"
+  override val focusUnlockTitle = "Unlock Focus Lock"
+  override val focusMathPromptFmt: (Int, Int) -> String = { a, b -> "Solve to continue: $a + $b = ?" }
+  override val focusPinPrompt = "Enter 4-digit PIN:"
+  override val focusWrongAnswer = "Incorrect answer or PIN"
+  override val unlockBtn = "Unlock"
+  override val widgetThemeTitle = "Widget Theme"
+  override val widgetEmerald = "Emerald"
+  override val widgetAmoled = "AMOLED"
+  override val widgetGlass = "Glass"
+  override val widgetFreezeBtn = "Pause"
+  override val widgetUnfreezeBtn = "Resume"
+  override val weeklySummaryTitle = "Weekly Summary Alert"
+  override val weeklySummarySub = "Send a weekly screen-time digest on Sunday"
+  override val notifWeeklyTitle = "Weekly Screen-Time Summary"
+  override val notifWeeklyBodyFmt: (String, String) -> String = { total, top -> "Last 7 days: $total • Top app: $top" }
+  override val hourlyCardTitle = "Today's Hourly Distribution"
+  override val restrictedGuideBtn = "Restricted Settings?"
+  override val restrictedGuideTitle = "Accessibility Locked?"
+  override val restrictedGuideBody = "On Android 13+, Accessibility may be restricted for sideloaded apps:\n\n1. Tap Open App Info below.\n2. Tap the top-right (⋮) menu and choose 'Allow restricted settings'.\n3. Return and enable Accessibility."
+  override val openAppInfoBtn = "Open App Info"
+  override val countdownReasonAppLimitFmt: (String, Int) -> String = { app, min -> "$app reached its daily $min min limit. Switching:" }
+  override val stagedNormalToast = "Staged protection: Standard Saver enabled (+15m to Ultra)"
+  override val dndOnSaverTitle = "Enable Do Not Disturb"
+  override val dndOnSaverSub = "Turn on DND automatically when switching to saver mode"
+  override val dndPermToast = "Grant Do Not Disturb access permission"
+  override val rolloverTitle = "Unused Time Rollover"
+  override val rolloverSub = "Carry over half of yesterday's unused limit (up to 60m)"
+  override val rolloverBonusFmt: (Int) -> String = { m -> " (+${m}m rollover)" }
+  override val saveCustomProfileBtn = "+ Custom"
+  override val saveCustomProfileTitle = "Save Custom Profile"
+  override val customProfileHint = "Profile name (e.g. Evening)"
+  override val saveBtn = "Save"
+  override val btSpecificTitle = "Bluetooth Device Filter"
+  override val btAllDevices = "Any Bluetooth audio device"
+  override val btSelectedFmt: (Int) -> String = { n -> "$n specific device(s) pinned" }
+  override val btPickerTitle = "Select Bluetooth Device"
+  override val btNoConnectedDevices = "No connected Bluetooth audio device detected right now."
+  override val monthlySummaryTitle = "30-Day Summary"
+  override val monthlyAvgLabel = "Daily Avg"
+  override val monthlyGoalRateLabel = "Goal Rate"
+  override val monthlyPeakLabel = "Peak Day"
+  override val appDetailShareFmt: (Int) -> String = { p -> "$p% of today's screen time" }
+  override val appDetailLast7Days = "Last 7 Days Usage"
+  override val logFilterAll = "All"
+  override val logFilterTriggers = "Triggers"
+  override val logFilterSnoozes = "Snoozes"
+  override val logFilterOther = "Other"
+  override val shareBtn = "Share"
+  override val notEnoughDataToday = "Not enough app usage data recorded yet today."
+  override val topAppsTitle = "Most Used Today"
+  override val seeAll = "See All"
+  override val last7DaysTitle = "Last 7 Days"
+  override val totalFmt: (String) -> String = { t -> "Total: $t" }
+  override val vsLastWeekFmt: (String, Int) -> String = { sign, pct -> " • $sign$pct% vs last week" }
+  override val reportBtn = "Report"
+  override val triggeredAtFmt: (String) -> String = { t -> "Triggered at $t" }
+  override val notTriggered = "Not triggered"
+  override val normalSaverBtn = "Standard Saver"
+  override val tryUltraBtn = "Test Ultra Mode"
+  override val normalSaverOnToast = "Standard Battery Saver enabled"
+  override val normalSaverOffToast = "Standard Battery Saver disabled"
+  override val openingBatteryScreenToast = "Opening battery saver settings..."
+  override val batteryAutoCardTitle = "Battery Level Automation"
+  override val normalBelowTitle: (Int) -> String = { p -> "Standard Saver (below $p%)" }
+  override val normalBelowSub = "Automatically turn on Standard Battery Saver below this level"
+  override val ultraBelowTitle: (Int) -> String = { p -> "Ultra Mode (below $p%)" }
+  override val ultraBelowSub = "Switch to Ultra Mode automatically at critical battery"
+  override val disableNormalOnChargeTitle = "Turn Off Saver on Charge"
+  override val disableNormalOnChargeSub = "Exit Standard Battery Saver when plugged into a charger"
+  override val autoProtectionTitle = "Auto Protection"
+  override val autoProtectionSub = "Enable the chosen saver mode when your limit is reached"
+  override val vacationModeTitle = "Vacation / Freeze Mode"
+  override val vacationModeSub = "Temporarily pause all automatic transitions"
+  override val pauseChargingTitle = "Pause While Charging"
+  override val pauseChargingSub = "Hold transition while the device is plugged in"
+  override val pauseCallNavTitle = "Calls, Camera & Navigation"
+  override val pauseCallNavSub = "Delay switching while these apps or calls are active"
+  override val pauseBtTitle = "Bluetooth Audio Guard"
+  override val pauseBtSub = "Delay switching while Bluetooth headphones or car audio are connected"
+  override val batteryThreshTitle: (Int) -> String = { p -> "Battery Threshold (below $p%)" }
+  override val batteryThreshSub = "Only switch after time limit if battery is below this level"
+  override val tempThreshTitle = "Temperature Guard (42°C+)"
+  override val tempThreshSub = "Switch immediately if battery temperature exceeds 42°C"
+  override val exemptAppsTitle = "Exempt Apps"
+  override val noExemptApps = "No apps selected"
+  override val exemptAppsCountFmt: (Int) -> String = { n -> "$n app(s) selected" }
+  override val choose = "Choose"
+  override val scheduleResetTitle = "Schedule & Reset"
+  override val autoReturnTitle = "Auto Return to Normal Mode"
+  override val autoReturnSubFmt: (Int) -> String = { h -> "Return to normal mode at %02d:00".format(h) }
+  override val weekendLimitTitle = "Weekend Custom Limit"
+  override val weekendLimitSubFmt: (String) -> String = { t -> "$t for Saturday and Sunday" }
+  override val weekendLabelFmt: (String) -> String = { t -> "Weekend: $t" }
+  override val activeWindowTitle = "Active Hours Window"
+  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> "Active only between %02d:00–%02d:00".format(s, e) }
+  override val startLabel = "Start"
+  override val endLabel = "End"
+  override val alertsSnoozeTitle = "Alerts & Snooze"
+  override val countdownDurationTitle = "Countdown Duration"
+  override val snoozeDurationTitle = "Snooze Duration"
+  override val maxSnoozesTitle = "Daily Snooze Limit"
+  override val unlimited = "Unlimited"
+  override val maxNFmt: (Int) -> String = { n -> "Max $n" }
+  override val milestoneAlertsTitle = "Milestone Alerts"
+  override val milestoneAlertsSub = "One-time notification at 75% and 5 min remaining"
+  override val vibrateTitle = "Alert Vibration"
+  override val vibrateSub = "Subtle vibration when countdown opens"
+  override val soundTitle = "Alert Sound"
+  override val soundSub = "Short beep when countdown opens"
+  override val holdToSnoozeTitle = "Hold to Snooze"
+  override val holdToSnoozeSub = "Prevents accidental snoozing"
+  override val appearanceTitle = "Appearance & Theme"
+  override val languageTitle = "App Language"
+  override val langSystem = "System"
+  override val langTurkish = "Türkçe"
+  override val langEnglish = "English"
+  override val themeModeTitle = "Theme Mode"
+  override val themeSystem = "System"
+  override val themeLight = "Light"
+  override val themeDark = "Dark"
+  override val amoledTitle = "AMOLED Pure Black"
+  override val amoledSub = "Use pure black background in dark theme"
+  override val circularGaugeTitle = "Circular Gauge"
+  override val circularGaugeSub = "Show today's screen time as a progress ring"
+  override val accentColorTitle = "Accent Color"
+  override val accentEmerald = "Emerald"
+  override val accentBlue = "Blue"
+  override val accentPurple = "Purple"
+  override val accentOrange = "Orange"
+  override val deviceProfileFmt: (String, String) -> String = { oem, feat -> "Device profile: $oem • $feat" }
+  override val autoUpdateTitle = "Auto Update Check"
+  override val autoUpdateSub = "Check GitHub Releases for new versions on launch"
+  override val checkingUpdate = "Checking for updates..."
+  override val checkUpdateFmt: (String) -> String = { v -> "Check for Updates (v$v)" }
+  override val appUpToDateFmt: (String) -> String = { v -> "App is up to date (v$v)" }
+  override val updateCheckFailed = "Could not check for updates"
+  override val autostartBtn = "Autostart"
+  override val batterySettingsBtn = "Battery Settings"
+  override val backupBtn = "Backup Settings"
+  override val restoreBtn = "Restore"
+  override val appHealthBtn = "App Status"
+  override val logsBtn = "Activity Log"
+  override val feedbackBtn = "Report Bug / Request Feature"
+  override val feedbackDialogTitle = "Send Feedback"
+  override val feedbackTypeBug = "🐞 Report Bug"
+  override val feedbackTypeFeature = "💡 Feature Request"
+  override val feedbackTitleHint = "Short title (e.g. Auto-switch issue)"
+  override val feedbackDescHint = "Describe what happened or what you'd like..."
+  override val feedbackIncludeLogs = "Include device info & recent logs"
+  override val feedbackEmptyToast = "Please enter a title and description"
+  override val feedbackSendGitHub = "GitHub Issue"
+  override val feedbackSendEmail = "Send Email"
+  override val feedbackNoBrowserToast = "Could not open browser"
+  override val feedbackNoEmailToast = "No email app found"
+  override val guideNotesBtn = "Quick Guide & Notes"
+  override val backupSaved = "Settings backed up"
+  override val backupFailed = "Backup failed"
+  override val csvExported = "CSV exported"
+  override val exportFailed = "Export failed"
+  override val backupRestored = "Settings restored"
+  override val invalidBackup = "Invalid backup file"
+  override val todayLabel = "Today"
+  override val close = "Close"
+  override val ok = "OK"
+  override val cancel = "Cancel"
+  override val clear = "Clear"
+  override val copy = "Copy"
+  override val copied = "Copied"
+  override val clearAll = "Clear All"
+  override val searchAppHint = "Search apps..."
+  override val allAppsUsageTitle = "Today's App Usage"
+  override val logsTitle = "Activity Log"
+  override val noLogsYet = "No logged events yet."
+  override val appHealthTitle = "App Status"
+  override val resetSettings = "Reset Settings"
+  override val resetConfirmTitle = "Reset Settings?"
+  override val resetConfirmBody = "All time limits, smart conditions, and exempt apps will return to defaults."
+  override val yesReset = "Yes, Reset"
+  override val settingsResetDone = "Settings reset"
+  override val healthUsage = "Usage Access"
+  override val healthAcc = "Auto-Switch (Accessibility)"
+  override val healthSecure = "Auto Permission Restore"
+  override val healthBatteryOpt = "Battery Unrestricted"
+  override val healthOverlay = "Overlay Permission"
+  override val healthExactAlarm = "Exact Alarms"
+  override val healthOk = "OK"
+  override val healthMissing = "Missing"
+  override val guideTitleFmt: (String) -> String = { v -> "Quick Guide (v$v)" }
+  override val guide1Title = "1. Bottom Bar & Category Cards"
+  override val guide1Body = "Use the bottom bar to switch between Home, Battery & Rules, and Settings in one tap; tap any category card to expand/collapse it or use the search bar."
+  override val guide2Title = "2. Background Reliability"
+  override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → System, Diagnostics & Help ($oem)." }
+  override val guide3Title = "3. Quick Tiles & Widgets"
+  override val guide3Body = "Add the 'Oto Ultra' and 'Freeze Mode' Quick Settings tiles or the 4x2 / 2x1 Mini Widget to your home screen, and try Focus Timer & Charge Guard."
+  override val understood = "Got it"
+  override val newVersionTitleFmt: (String) -> String = { v -> "New Update Available (v$v)" }
+  override val versionCompareFmt: (String, String) -> String = { cur, next -> "Current: v$cur → New: v$next" }
+  override val downloadingFmt: (Int) -> String = { p -> "Downloading: $p%" }
+  override val later = "Later"
+  override val downloadAndInstall = "Download & Install"
+  override val downloading = "Downloading..."
+  override val allowInstallToast = "Allow installing unknown apps to continue"
+  override val installerFailedToast = "Could not open installer"
+  override val downloadFailedToast = "Download failed"
+  override val countdownReasonLimit = "Daily screen-time limit reached. Switching automatically:"
+  override val countdownReasonBatteryFmt: (Int) -> String = { p -> "Battery dropped below $p%. Switching automatically:" }
+  override val countdownReasonTempFmt: (Int) -> String = { c -> "Battery temperature exceeded ${c}°C. Switching automatically:" }
+  override val holdToSnoozeBtnFmt: (Int) -> String = { m -> "Hold ($m min)" }
+  override val quotaReachedBtn = "Limit Reached"
+  override val switchNowBtn = "Switch Now"
+  override val tileClosed = "Off"
+  override val tileFrozen = "Paused"
+  override val tileDone = "Done"
+  override val tileRemainingFmt: (Int) -> String = { m -> "$m min left" }
+  override val widgetOff = "Protection off"
+  override val widgetFrozen = "Paused"
+  override val widgetDone = "Done today"
+  override val widgetRemainingFmt: (Int) -> String = { m -> "$m min left" }
+  override val notifChannelName = "Ultra Saver Alerts"
+  override val notifChannelDesc = "Shows one-time alerts before your limit and during transitions"
+  override val notifPreTitleFmt: (String) -> String = { mode -> "$mode approaching" }
+  override val notifPreBodyFmt: (Int) -> String = { m -> "$m min remaining until your daily limit." }
+  override val notifCountdownTitleFmt: (String) -> String = { mode -> "Time's up — enabling $mode" }
+  override val notifCountdownBodyFmt: (Int, String) -> String = { s, mode -> "$mode will start in $s seconds." }
+  override val blockCharging = "Paused while device is charging"
+  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> "Outside active hours (%02d:00–%02d:00)".format(s, e) }
+  override val blockBatteryFmt: (Int, Int) -> String = { pct, lim -> "Battery at $pct% (threshold: below $lim%)" }
+  override val blockBluetooth = "Paused while Bluetooth audio is connected"
+  override val blockExempt = "Paused while an exempt app is open"
+  override val blockCall = "Paused during an active call"
+  override val blockProtectedApp = "Paused while camera, navigation, or dialer is open"
+  override val secUnit = "s"
+  override val minUnit = "m"
+  override val hrUnit = "h"
+  override val hrFullUnit = "hr"
+  override val groupLimitsTitle = "App Group Limits"
+  override val groupLimitsSub = "Shared daily limit for Social Media or Games"
+  override val groupLimitsCountFmt: (Int) -> String = { c -> "$c groups configured" }
+  override val addGroupBtn = "+ Add Group"
+  override val groupNameHint = "Group name (e.g. Social Media)"
+  override val groupLimitMinFmt: (Int) -> String = { m -> "Daily limit: $m min" }
+  override val nightIdleTitle = "Night Idle Protection"
+  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> "Switch to saver if screen stays off ${m}m after %02d:00".format(h) }
+  override val wifiRulesTitle = "Wi-Fi Profile Automation"
+  override val wifiRulesSub = "Automatically switch profile when joining a Wi-Fi network"
+  override val wifiRulesCountFmt: (Int) -> String = { c -> "$c Wi-Fi rules" }
+  override val wifiSsidHint = "Wi-Fi name (SSID)"
+  override val wifiUseCurrentBtn = "Current Wi-Fi"
+  override val wifiLocationPermToast = "Location permission is needed to read the Wi-Fi SSID."
+  override val wifiAddRuleBtn = "+ Add Rule"
+  override val onboardingStep1Title = "1/3 • Screen Time Tracking"
+  override val onboardingStep1Body = "Grant Usage Access so the app can measure your daily screen time."
+  override val onboardingStep2Title = "2/3 • Automatic Saver Switch"
+  override val onboardingStep2Body = "Enable Accessibility Service and disable battery restrictions for reliable switching."
+  override val onboardingStep3Title = "3/3 • Pick Your Daily Goal"
+  override val onboardingStep3Body = "How much daily screen time before battery saver activates?"
+  override val onboardingNext = "Next"
+  override val onboardingSkip = "Skip"
+  override val onboardingFinish = "Get Started"
+  override val chartAllAppsChip = "All"
+  override val shareWeeklyCardBtn = "Share"
+  override val weeklyShareTitle = "Weekly Screen Time Summary"
+  override val healthCheckBannerTitle = "Permission Health Check"
+  override val healthFixBtn = "Fix"
+  override val autoBackupTitle = "Weekly Auto-Backup"
+  override val autoBackupSub = "Automatically save a JSON backup to a chosen folder weekly"
+  override val autoBackupChooseFolder = "Choose Folder"
+  override val autoBackupNowBtn = "Backup Now"
+  override val autoBackupDoneToast = "Auto-backup saved."
+  override val autoBackupFailToast = "Could not save auto-backup."
+  override val deleteBtn = "Delete"
+  override val eveningSummaryTitle = "Evening Summary Notification"
+  override val eveningSummarySubFmt: (Int) -> String = { h -> "Send a daily summary at %02d:30 each evening".format(h) }
+  override val eveningNotifTitle = "Evening Summary"
+  override val eveningNotifGoalMetFmt: (String, String, Int) -> String = { used, goal, streak -> "Used $used / $goal today — goal met! (Streak: ${streak}d)" }
+  override val eveningNotifOverFmt: (String, String) -> String = { used, goal -> "Screen time today: $used (goal: $goal)." }
+  override val paceFasterFmt: (Int) -> String = { pct -> "Pace: $pct% faster than usual" }
+  override val paceSlowerFmt: (Int) -> String = { pct -> "Pace: $pct% more frugal than usual" }
+  override val chargingUsageFmt: (String) -> String = { dur -> "While charging: $dur" }
+  override val customCountdownMsgTitle = "Custom Countdown Message"
+  override val customCountdownMsgHint = "e.g. Put the phone down, rest time!"
+  override val searchSettingsHint = "Search settings or rules..."
+  override val breakWindowTitle = "Break / Lunch Exception Window"
+  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> "Pause auto-switch between %02d:00–%02d:00".format(s, e) }
+  override val blockBreakFmt: (Int, Int) -> String = { s, e -> "Break window (%02d:00–%02d:00) active".format(s, e) }
+  override val simulatorBtn = "Rule Simulator / Dry-Run"
+  override val simulatorTitle = "Condition Simulator"
+  override val simulatorReady = "All conditions clear — saver would trigger at limit."
+  override val simulatorBlockedFmt: (String) -> String = { r -> "Currently blocked: $r" }
+  override val simulatorPreviewBtn = "Preview Countdown"
+  override val accentDynamicLabel = "Dynamic"
+  override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
+  override val whatsNewBodyForVersion: (String) -> String = { v ->
+    when (v) {
+      "2.11" -> "• Bottom navigation bar & expandable accordion category cards\n• Bento card design, AMOLED contrast & countdown ring polish\n• Battery Charge Guard alert (notify at 80% / 85% / 90%)\n• Quick '+30m Today' extension & active rule chips on Home"
+      "2.10" -> "• Dedicated Quick Settings tile for Freeze / Vacation mode\n• Optional Battery Saver activation when Focus Timer ends\n• What's New dialog accessible from Settings"
+      "2.9" -> "• Material You dynamic color support\n• Quick Focus / Pomodoro timer\n• Car Mode protection & 30-day app usage trend"
+      else -> "• Latest v$v improvements and performance fixes"
+    }
+  }
+  override val pomodoroTitle = "Quick Focus Timer"
+  override val pomodoroRunningFmt: (String) -> String = { rem -> "Focusing • $rem" }
+  override val pomodoroStart25 = "25m Focus"
+  override val pomodoroStart45 = "45m Focus"
+  override val pomodoroCancel = "Cancel"
+  override val pomodoroDoneTitle = "Focus Session Complete"
+  override val pomodoroDoneBody = "Great job! Time for a short break."
+  override val blockCarMode = "Paused while Car Mode is active"
+  override val appDetailLast30Days = "Last 30 days (min)"
+  override val miniWidgetEtaTitle = "Show Estimated Time on Mini Widget"
+  override val miniWidgetEtaSub = "Show estimated limit time (~17:40) instead of remaining minutes on 2x1 widget"
+  override val exportTxtBtn = "Save"
+  override val logsSavedTxtToast = "Log file saved."
+  override val pomodoroAutoSaverLabel = "Enable Battery Saver when done"
+  override val whatsNewBtn = "What's New"
+  override val chargeGuardTitleFmt: (Int) -> String = { p -> "Charge Guard Alert ($p%)" }
+  override val chargeGuardSub = "Send a one-time notification when charging reaches this level"
+  override val chargeGuardNotifTitle = "Battery Charge Target Reached"
+  override val chargeGuardNotifBodyFmt: (Int) -> String = { p -> "Battery reached $p%. Unplug to help preserve battery health." }
+  override val extendToday30Btn = "+30m Today"
+  override val todayBonusFmt: (Int) -> String = { m -> "Today's extension: +$m min" }
+  override val condProtectionCardTitle = "Protection & DND"
+  override val condPauseCardTitle = "Smart Pause Conditions"
+  override val condAppsContextCardTitle = "App, Group & Wi-Fi Rules"
+  override val condTimeWindowsCardTitle = "Break & Night Idle Windows"
+  override val settingsBackupCardTitle = "Backup & Updates"
+  override val settingsHelpCardTitle = "System, Diagnostics & Help"
+}
 
-val LocalAppStrings = compositionLocalOf { TrStrings }
+val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }
 
 object AppStrings {
   fun isEnglish(languageMode: Int, locale: Locale = Locale.getDefault()): Boolean {

@@ -3,6 +3,7 @@ package com.hann.autoultrasaver
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -98,10 +99,43 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       }
     }
 
+    fun hasDndAccess(context: Context): Boolean {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      return nm.isNotificationPolicyAccessGranted
+    }
+
+    fun openDndSettings(context: Context) {
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+      } catch (_: Exception) {
+      }
+    }
+
+    fun setDndEnabled(context: Context, enable: Boolean): Boolean {
+      return try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!nm.isNotificationPolicyAccessGranted) return false
+        nm.setInterruptionFilter(
+          if (enable) NotificationManager.INTERRUPTION_FILTER_PRIORITY
+          else NotificationManager.INTERRUPTION_FILTER_ALL
+        )
+        true
+      } catch (e: Exception) {
+        Log.e("OtoUltra", "setDndEnabled failed", e)
+        false
+      }
+    }
+
     fun setNormalBatterySaver(context: Context, enable: Boolean): Boolean {
       if (hasSecureSettingsPermission(context)) {
         return try {
           Settings.Global.putInt(context.contentResolver, "low_power", if (enable) 1 else 0)
+          if (enable && SaverPrefs.isDndOnSaverEnabled(context)) {
+            setDndEnabled(context, true)
+          }
           TrackerStateHolder.update {
             it.copy(
               statusMessage = if (enable) "Normal Pil Tasarrufu açıldı!" else "Normal Pil Tasarrufu kapatıldı."
@@ -168,6 +202,9 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {
           context.startActivity(candidate)
+          if (action == SaverPrefs.ACTION_ENABLE && SaverPrefs.isDndOnSaverEnabled(context)) {
+            setDndEnabled(context, true)
+          }
           launched = true
           break
         } catch (_: Exception) {
@@ -205,9 +242,19 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       val action = intent?.action ?: return
       val appCtx = context.applicationContext
       when (action) {
-        Intent.ACTION_SCREEN_OFF -> MonitorScheduler.cancelChecks(appCtx)
+        Intent.ACTION_SCREEN_OFF -> {
+          MonitorScheduler.cancelChecks(appCtx)
+          MonitorScheduler.scheduleNightIdleCheck(appCtx)
+          BackgroundWork.run {
+            SaverPrefs.recordChargingScreenTick(appCtx, false)
+          }
+        }
         Intent.ACTION_SCREEN_ON,
         Intent.ACTION_POWER_DISCONNECTED -> {
+          MonitorScheduler.cancelNightIdleCheck(appCtx)
+          if (action == Intent.ACTION_POWER_DISCONNECTED) {
+            SaverPrefs.clearChargeGuardSent(appCtx)
+          }
           BackgroundWork.run {
             if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
               MonitorScheduler.evaluateAndScheduleNext(appCtx)

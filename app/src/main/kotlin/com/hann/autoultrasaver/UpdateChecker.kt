@@ -39,6 +39,21 @@ object UpdateChecker {
     }
   }
 
+  fun currentVersionCode(context: Context): Int {
+    return try {
+      val pm = context.packageManager
+      val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+      } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(context.packageName, 0)
+      }
+      info.longVersionCode.toInt()
+    } catch (_: Exception) {
+      1
+    }
+  }
+
   fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
     val remoteParts = parseVersionParts(remoteTag)
     val currentParts = parseVersionParts(currentVersion)
@@ -106,15 +121,17 @@ object UpdateChecker {
         setRequestProperty("Accept", "application/vnd.github+json")
         setRequestProperty("User-Agent", "AutoUltraSaver-Android")
       }
-      val code = conn.responseCode
-      if (code !in 200..299) {
+      try {
+        val code = conn.responseCode
+        if (code !in 200..299) {
+          return Result.failure(IllegalStateException("HTTP $code"))
+        }
+        val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val current = currentVersionName(context)
+        Result.success(parseLatestRelease(body, current))
+      } finally {
         conn.disconnect()
-        return Result.failure(IllegalStateException("HTTP $code"))
       }
-      val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-      conn.disconnect()
-      val current = currentVersionName(context)
-      Result.success(parseLatestRelease(body, current))
     } catch (e: Exception) {
       Result.failure(e)
     }
@@ -176,23 +193,31 @@ object UpdateChecker {
         break
       }
 
-      val totalBytes = conn.contentLengthLong
-      conn.inputStream.use { input ->
-        targetFile.outputStream().use { output ->
-          val buffer = ByteArray(16 * 1024)
-          var downloaded = 0L
-          while (true) {
-            val read = input.read(buffer)
-            if (read == -1) break
-            output.write(buffer, 0, read)
-            downloaded += read
-            if (totalBytes > 0L) {
-              onProgress(((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100))
+      try {
+        val totalBytes = conn.contentLengthLong
+        var lastPct = -1
+        conn.inputStream.use { input ->
+          targetFile.outputStream().use { output ->
+            val buffer = ByteArray(16 * 1024)
+            var downloaded = 0L
+            while (true) {
+              val read = input.read(buffer)
+              if (read == -1) break
+              output.write(buffer, 0, read)
+              downloaded += read
+              if (totalBytes > 0L) {
+                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                if (pct != lastPct) {
+                  lastPct = pct
+                  onProgress(pct)
+                }
+              }
             }
           }
         }
+      } finally {
+        conn.disconnect()
       }
-      conn.disconnect()
       onProgress(100)
       Result.success(targetFile)
     } catch (e: Exception) {

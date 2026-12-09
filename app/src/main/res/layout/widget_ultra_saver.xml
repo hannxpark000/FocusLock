@@ -35,9 +35,9 @@
             android:paddingTop="2dp"
             android:paddingRight="8dp"
             android:paddingBottom="2dp"
-            android:text="Aktif"
+            android:text="@string/widget_preview_status"
             android:textColor="#FFD1FAE5"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -48,7 +48,7 @@
         android:layout_marginTop="6dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="0 dk / 1 saat"
+        android:text="@string/widget_preview_usage"
         android:textColor="#FFFFFFFF"
         android:textSize="18sp"
         android:textStyle="bold" />
@@ -78,9 +78,26 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Aktif"
+            android:text="@string/widget_preview_status"
             android:textColor="#FFD1FAE5"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/widget_freeze_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="#26FFFFFF"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingLeft="10dp"
+            android:paddingTop="6dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="6dp"
+            android:text="@string/widget_preview_freeze"
+            android:textColor="#FFD1FAE5"
+            android:textSize="11sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_snooze_btn"
@@ -93,7 +110,7 @@
             android:paddingTop="6dp"
             android:paddingRight="12dp"
             android:paddingBottom="6dp"
-            android:text="15 dk Ertele"
+            android:text="@string/widget_preview_snooze"
             android:textColor="#FFFFFFFF"
             android:textSize="11sp"
             android:textStyle="bold" />

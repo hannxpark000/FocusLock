@@ -11,6 +11,12 @@ import java.util.Calendar
 
 object MidnightScheduler {
   private const val REQUEST_CODE = 2026
+  private const val EVENING_REQ_CODE = 2027
+
+  internal fun computeRolloverBonusMinutes(baseTargetMinutes: Int, yesterdayMinutes: Int): Int {
+    val unused = (baseTargetMinutes - yesterdayMinutes).coerceAtLeast(0)
+    return (unused / 2).coerceIn(0, 60)
+  }
 
   fun scheduleNextMidnight(context: Context) {
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -44,6 +50,29 @@ object MidnightScheduler {
       am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
     }
   }
+
+  fun scheduleEveningSummary(context: Context) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      EVENING_REQ_CODE,
+      Intent(context, EveningSummaryReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (!SaverPrefs.isEveningSummaryEnabled(context)) {
+      am.cancel(pi)
+      return
+    }
+    val now = Calendar.getInstance()
+    val cal = Calendar.getInstance().apply {
+      set(Calendar.HOUR_OF_DAY, SaverPrefs.getEveningSummaryHour(context))
+      set(Calendar.MINUTE, 30)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+      if (!after(now)) add(Calendar.DAY_OF_YEAR, 1)
+    }
+    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+  }
 }
 
 class MidnightResetReceiver : BroadcastReceiver() {
@@ -53,10 +82,27 @@ class MidnightResetReceiver : BroadcastReceiver() {
       UsageStatsHelper.invalidateCaches()
       MonitorScheduler.cancelDelayedTrigger(appCtx)
       NotificationHelper.cancelCountdown(appCtx)
-      if (SaverPrefs.getSaverMode(appCtx) == 0 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
+      val saverMode = SaverPrefs.getSaverMode(appCtx)
+      if (saverMode == 0 || saverMode == 2 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
         UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx)
       }
-      SaverPrefs.clearTriggeredToday(appCtx)
+      if (SaverPrefs.isRolloverEnabled(appCtx) && UsageStatsHelper.hasUsageAccess(appCtx)) {
+        val todayStart = Calendar.getInstance().apply {
+          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val yesterdayStart = (todayStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val yesterdaySec = UsageStatsHelper.getScreenTimeSecondsInRange(
+          appCtx, yesterdayStart.timeInMillis, todayStart.timeInMillis
+        )
+        val yesterdayMin = (yesterdaySec / 60L).toInt()
+        val bonus = MidnightScheduler.computeRolloverBonusMinutes(
+          SaverPrefs.getTargetMinutes(appCtx), yesterdayMin
+        )
+        SaverPrefs.setRolloverBonusForToday(appCtx, bonus)
+      } else {
+        SaverPrefs.setRolloverBonusForToday(appCtx, 0)
+      }
+      SaverPrefs.clearTriggeredToday(appCtx, clearBonus = true)
       AppLogger.log(appCtx, "Günlük sıfırlama çalıştı")
 
       if (SaverPrefs.isAutoDisableAtMidnight(appCtx)) {
@@ -66,14 +112,75 @@ class MidnightResetReceiver : BroadcastReceiver() {
         if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {
           UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
         }
+        if (SaverPrefs.isDndOnSaverEnabled(appCtx)) {
+          UltraSaverAccessibilityService.setDndEnabled(appCtx, false)
+        }
+      }
+
+      if (SaverPrefs.isWeeklySummaryEnabled(appCtx) &&
+        !SaverPrefs.wasWeeklySummarySentThisWeek(appCtx) &&
+        Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY &&
+        UsageStatsHelper.hasUsageAccess(appCtx)
+      ) {
+        val s = AppStrings.fromContext(appCtx)
+        val history = UsageStatsHelper.getLast7DaysScreenTime(appCtx)
+        val totalSec = history.sumOf { it.seconds }
+        val topApp = UsageStatsHelper.getTopUsedAppsToday(appCtx, 1).firstOrNull()?.appName ?: "-"
+        val totalStr = "${totalSec / 3600} ${s.hrUnit} ${(totalSec % 3600) / 60} ${s.minUnit}"
+        NotificationHelper.showWeeklySummary(appCtx, totalStr, topApp)
+        SaverPrefs.markWeeklySummarySentThisWeek(appCtx)
       }
 
       if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
         MonitorScheduler.scheduleNextCheck(appCtx, 60_000L)
       }
 
+      if (SaverPrefs.isAutoBackupEnabled(appCtx)) {
+        val treeUri = SaverPrefs.getAutoBackupTreeUri(appCtx)
+        val elapsed = System.currentTimeMillis() - SaverPrefs.getLastAutoBackupMs(appCtx)
+        if (!treeUri.isNullOrBlank() && elapsed >= 7L * 86_400_000L) {
+          if (BackupHelper.runAutoBackupToTree(appCtx, treeUri)) {
+            AppLogger.log(appCtx, "Haftalık otomatik yedekleme tamamlandı")
+          }
+        }
+      }
+
       MidnightScheduler.scheduleNextMidnight(appCtx)
+      MidnightScheduler.scheduleEveningSummary(appCtx)
       UltraSaverWidgetProvider.updateAll(appCtx, knownTodaySeconds = 0L)
+    }
+  }
+}
+
+class EveningSummaryReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent?) {
+    val appCtx = context.applicationContext
+    runAsync {
+      if (!SaverPrefs.isEveningSummaryEnabled(appCtx)) return@runAsync
+      try {
+        if (SaverPrefs.wasEveningSummarySentToday(appCtx)) return@runAsync
+        if (!UsageStatsHelper.hasUsageAccess(appCtx)) return@runAsync
+        val s = AppStrings.fromContext(appCtx)
+        val todaySec = UsageStatsHelper.getTodayScreenTimeSeconds(appCtx)
+        val targetMin = SaverPrefs.getEffectiveTargetMinutes(appCtx)
+        val targetSec = targetMin * 60L
+        val usedStr = "${todaySec / 3600}${s.hrUnit} ${(todaySec % 3600) / 60}${s.minUnit}"
+        val goalStr = if (targetMin >= 60 && targetMin % 60 == 0) "${targetMin / 60} ${s.hrFullUnit}" else "$targetMin ${s.minUnit}"
+        val body = if (todaySec <= targetSec) {
+          val history = UsageStatsHelper.getLast7DaysScreenTime(appCtx, todaySec)
+          var streak = 0
+          for (e in history.reversed()) {
+            if (e.seconds in 1..targetSec) streak++ else if (e.seconds > targetSec) break
+          }
+          s.eveningNotifGoalMetFmt(usedStr, goalStr, streak)
+        } else {
+          s.eveningNotifOverFmt(usedStr, goalStr)
+        }
+        NotificationHelper.showEveningSummary(appCtx, s.eveningNotifTitle, body)
+        SaverPrefs.markEveningSummarySentToday(appCtx)
+      } finally {
+        MidnightScheduler.scheduleEveningSummary(appCtx)
+      }
     }
   }
 }

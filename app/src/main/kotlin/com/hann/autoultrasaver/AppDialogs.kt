@@ -1,0 +1,992 @@
+﻿package com.hann.autoultrasaver
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import android.app.AlarmManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.graphics.drawable.toBitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun FeedbackDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var type by remember { mutableStateOf(FeedbackType.BUG) }
+  var title by remember { mutableStateOf("") }
+  var description by remember { mutableStateOf("") }
+  var includeLogs by remember { mutableStateOf(true) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.feedbackDialogTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilterChip(
+            selected = type == FeedbackType.BUG,
+            onClick = { type = FeedbackType.BUG },
+            label = { Text(s.feedbackTypeBug, maxLines = 1) },
+            modifier = Modifier.weight(1f)
+          )
+          FilterChip(
+            selected = type == FeedbackType.FEATURE,
+            onClick = { type = FeedbackType.FEATURE },
+            label = { Text(s.feedbackTypeFeature, maxLines = 1) },
+            modifier = Modifier.weight(1f)
+          )
+        }
+        OutlinedTextField(
+          value = title,
+          onValueChange = { title = it },
+          placeholder = { Text(s.feedbackTitleHint) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = description,
+          onValueChange = { description = it },
+          placeholder = { Text(s.feedbackDescHint) },
+          minLines = 3,
+          maxLines = 5,
+          modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().clickable { includeLogs = !includeLogs },
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Checkbox(checked = includeLogs, onCheckedChange = { includeLogs = it })
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(s.feedbackIncludeLogs, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(
+            onClick = {
+              if (title.isBlank() || description.isBlank()) {
+                Toast.makeText(context, s.feedbackEmptyToast, Toast.LENGTH_SHORT).show()
+                return@Button
+              }
+              val diag = FeedbackHelper.buildDeviceDiagnostics(context, includeLogs)
+              val fullBody = FeedbackHelper.composeFullBody(description, diag)
+              val ok = FeedbackHelper.openGitHubIssue(context, type, title, fullBody)
+              if (ok) onDismiss() else Toast.makeText(context, s.feedbackNoBrowserToast, Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(s.feedbackSendGitHub, maxLines = 1)
+          }
+          OutlinedButton(
+            onClick = {
+              if (title.isBlank() || description.isBlank()) {
+                Toast.makeText(context, s.feedbackEmptyToast, Toast.LENGTH_SHORT).show()
+                return@OutlinedButton
+              }
+              val diag = FeedbackHelper.buildDeviceDiagnostics(context, includeLogs)
+              val fullBody = FeedbackHelper.composeFullBody(description, diag)
+              val ok = FeedbackHelper.openEmailClient(context, type, title, fullBody)
+              if (ok) onDismiss() else Toast.makeText(context, s.feedbackNoEmailToast, Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(s.feedbackSendEmail, maxLines = 1)
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun LogsDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var refreshTrigger by remember { mutableIntStateOf(0) }
+  var selectedFilter by remember { mutableIntStateOf(0) }
+  val logs by produceState(initialValue = emptyList<String>(), refreshTrigger) {
+    value = withContext(Dispatchers.IO) { AppLogger.getLogs(context.applicationContext) }
+  }
+  val filteredLogs = remember(logs, selectedFilter) {
+    when (selectedFilter) {
+      1 -> logs.filter {
+        it.contains("tetik", ignoreCase = true) ||
+          it.contains("Ultra", ignoreCase = true) ||
+          it.contains("Tasarruf", ignoreCase = true) ||
+          it.contains("trigger", ignoreCase = true)
+      }
+      2 -> logs.filter {
+        it.contains("ertel", ignoreCase = true) ||
+          it.contains("snooze", ignoreCase = true) ||
+          it.contains("kilit", ignoreCase = true)
+      }
+      3 -> logs.filter { line ->
+        val isTrigger = line.contains("tetik", ignoreCase = true) ||
+          line.contains("Ultra", ignoreCase = true) ||
+          line.contains("Tasarruf", ignoreCase = true) ||
+          line.contains("trigger", ignoreCase = true)
+        val isSnooze = line.contains("ertel", ignoreCase = true) ||
+          line.contains("snooze", ignoreCase = true) ||
+          line.contains("kilit", ignoreCase = true)
+        !isTrigger && !isSnooze
+      }
+      else -> logs
+    }
+  }
+  val logScope = rememberCoroutineScope()
+  val txtExportLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.CreateDocument("text/plain")
+  ) { uri ->
+    if (uri != null) {
+      logScope.launch(Dispatchers.IO) {
+        val ok = try {
+          context.contentResolver.openOutputStream(uri)?.use { out ->
+            out.write(filteredLogs.joinToString("\n").toByteArray(Charsets.UTF_8))
+          }
+          true
+        } catch (_: Exception) {
+          false
+        }
+        withContext(Dispatchers.Main) {
+          if (ok) Toast.makeText(context, s.logsSavedTxtToast, Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.logsTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(
+            0 to s.logFilterAll,
+            1 to s.logFilterTriggers,
+            2 to s.logFilterSnoozes,
+            3 to s.logFilterOther
+          ).forEach { (fid, flabel) ->
+            CompactChoiceChip(
+              label = flabel,
+              selected = selectedFilter == fid,
+              onClick = { selectedFilter = fid },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+        if (filteredLogs.isEmpty()) {
+          Text(s.noLogsYet, style = MaterialTheme.typography.bodySmall)
+        } else {
+          LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+            items(filteredLogs) { line ->
+              Text(line, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp))
+            }
+          }
+        }
+      }
+    },
+    dismissButton = {
+      Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton(enabled = logs.isNotEmpty(), onClick = { AppLogger.clear(context); refreshTrigger += 1 }) { Text(s.clear) }
+        TextButton(
+          enabled = filteredLogs.isNotEmpty(),
+          onClick = {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("OtoUltraLog", filteredLogs.joinToString("\n")))
+            Toast.makeText(context, s.copied, Toast.LENGTH_SHORT).show()
+          }
+        ) { Text(s.copy) }
+        TextButton(enabled = filteredLogs.isNotEmpty(), onClick = { txtExportLauncher.launch("autoultrasaver-logs.txt") }) { Text(s.exportTxtBtn) }
+        TextButton(
+          enabled = filteredLogs.isNotEmpty(),
+          onClick = {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+              type = "text/plain"
+              putExtra(Intent.EXTRA_SUBJECT, s.logsTitle)
+              putExtra(Intent.EXTRA_TEXT, filteredLogs.joinToString("\n"))
+            }
+            context.startActivity(Intent.createChooser(shareIntent, s.shareBtn))
+          }
+        ) { Text(s.shareBtn) }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val liveBlock by produceState<String?>(initialValue = state.blockReason, state) {
+    value = withContext(Dispatchers.IO) {
+      SmartConditions.getBlockingReason(context.applicationContext)
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.simulatorTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HealthRow(s.healthUsage, state.hasUsageAccess)
+        HealthRow(s.healthAcc, state.saverMode == 1 || state.isAccessibilityEnabled)
+        HorizontalDivider()
+        val block = liveBlock
+        Text(
+          text = if (block == null) s.simulatorReady else s.simulatorBlockedFmt(block),
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = if (block == null) EmeraldPrimary else Color(0xFFD97706)
+        )
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = {
+        val intent = Intent(context, CountdownActivity::class.java).apply {
+          putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, state.saverMode != 1)
+          putExtra(CountdownActivity.EXTRA_TRIGGER_REASON, s.countdownReasonLimit)
+          putExtra(CountdownActivity.EXTRA_PREVIEW_MODE, true)
+        }
+        context.startActivity(intent)
+      }) { Text(s.simulatorPreviewBtn) }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun SaveCustomProfileDialog(
+  initialName: String,
+  onSave: (String) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val s = LocalAppStrings.current
+  var name by remember { mutableStateOf(initialName) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.saveCustomProfileTitle) },
+    text = {
+      OutlinedTextField(
+        value = name,
+        onValueChange = { if (it.length <= 24) name = it },
+        singleLine = true,
+        placeholder = { Text(s.customProfileHint) },
+        modifier = Modifier.fillMaxWidth()
+      )
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.close) } },
+    confirmButton = {
+      TextButton(onClick = { onSave(name) }) { Text(s.saveBtn) }
+    }
+  )
+}
+
+@Composable
+internal fun AppUsageDetailDialog(
+  app: AppUsageItem,
+  totalTodaySeconds: Long,
+  accentColor: Color,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val sharePct = if (totalTodaySeconds > 0L) ((app.seconds * 100L) / totalTodaySeconds).toInt().coerceIn(0, 100) else 0
+  var days by remember { mutableIntStateOf(7) }
+  val trendData by produceState(initialValue = emptyList<Pair<String, Int>>(), app.packageName, days) {
+    value = withContext(Dispatchers.IO) {
+      UsageStatsHelper.getAppLast7DaysMinutes(context.applicationContext, app.packageName, days)
+    }
+  }
+  val maxMin = (trendData.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+          text = "${formatFriendlyDuration(app.seconds, s)} • ${s.appDetailShareFmt(sharePct)}",
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = accentColor
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+          Text(if (days == 7) s.appDetailLast7Days else s.appDetailLast30Days, style = MaterialTheme.typography.labelLarge)
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactChoiceChip(label = if (s.isEnglish) "7d" else "7g", selected = days == 7, onClick = { days = 7 })
+            CompactChoiceChip(label = if (s.isEnglish) "30d" else "30g", selected = days == 30, onClick = { days = 30 })
+          }
+        }
+        if (trendData.isNotEmpty()) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .then(if (days > 7) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+              .height(96.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
+          ) {
+            trendData.forEach { (label, mins) ->
+              val frac = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
+              Column(
+                modifier = if (days > 7) Modifier.width(24.dp) else Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom
+              ) {
+                Text("${mins}${s.minUnit.first()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height((56f * frac).dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .background(accentColor)
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+              }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun BtDevicePickerDialog(
+  selectedDevices: Set<String>,
+  onSave: (Set<String>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val connected = remember { SmartConditions.getConnectedBluetoothAudioNames(context) }
+  val allKnown = remember(connected, selectedDevices) {
+    (connected + selectedDevices).distinct().sorted()
+  }
+  var current by remember { mutableStateOf(selectedDevices) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.btPickerTitle) },
+    text = {
+      if (allKnown.isEmpty()) {
+        Text(s.btNoConnectedDevices, style = MaterialTheme.typography.bodySmall)
+      } else {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          allKnown.forEach { name ->
+            val checked = current.contains(name)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { current = if (checked) current - name else current + name }
+                .padding(vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Checkbox(
+                checked = checked,
+                onCheckedChange = { isChecked -> current = if (isChecked) current + name else current - name }
+              )
+              Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 6.dp))
+            }
+          }
+        }
+      }
+    },
+    dismissButton = {
+      Row {
+        if (current.isNotEmpty()) {
+          TextButton(onClick = { onSave(emptySet()) }) { Text(s.clear) }
+        }
+        TextButton(onClick = onDismiss) { Text(s.close) }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = { onSave(current) }) { Text(s.saveBtn) }
+    }
+  )
+}
+
+@Composable
+internal fun AppGroupLimitsDialog(
+  groups: List<AppGroupLimit>,
+  onSaveGroups: (List<AppGroupLimit>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val apps by produceState(initialValue = emptyList<InstalledAppInfo>()) {
+    value = withContext(Dispatchers.IO) { UsageStatsHelper.getInstalledLaunchableApps(context) }
+  }
+  var showCreate by remember { mutableStateOf(false) }
+  var groupName by remember { mutableStateOf("") }
+  var limitMin by remember { mutableIntStateOf(60) }
+  var selectedPkgs by remember { mutableStateOf(emptySet<String>()) }
+  var query by remember { mutableStateOf("") }
+  val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.groupLimitsTitle) },
+    text = {
+      if (!showCreate) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (groups.isEmpty()) {
+            Text(s.groupLimitsSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          } else {
+            LazyColumn(modifier = Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              items(groups, key = { it.name }) { g ->
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(g.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                      Text("${g.packages.size} • ${g.limitMinutes} ${s.minUnit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { onSaveGroups(groups.filterNot { it.name == g.name }) }) {
+                      Text(s.deleteBtn)
+                    }
+                  }
+                }
+              }
+            }
+          }
+          OutlinedButton(
+            onClick = {
+              groupName = ""
+              limitMin = 60
+              selectedPkgs = emptySet()
+              query = ""
+              showCreate = true
+            },
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+          ) { Text(s.addGroupBtn) }
+        }
+      } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = groupName,
+            onValueChange = { if (it.length <= 24) groupName = it },
+            placeholder = { Text(s.groupNameHint) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+          )
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(s.groupLimitMinFmt(limitMin), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              FilledTonalButton(onClick = { limitMin = (limitMin - 15).coerceAtLeast(15) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("-15") }
+              FilledTonalButton(onClick = { limitMin = (limitMin + 15).coerceAtMost(360) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("+15") }
+            }
+          }
+          OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text(s.searchAppHint) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+          )
+          LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+            items(filtered, key = { it.packageName }) { app ->
+              val checked = selectedPkgs.contains(app.packageName)
+              Row(
+                modifier = Modifier.fillMaxWidth().clickable {
+                  selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
+                }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Checkbox(checked = checked, onCheckedChange = { isChecked ->
+                  selectedPkgs = if (isChecked) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                })
+                AppIconImage(packageName = app.packageName, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(app.appName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
+          }
+        }
+      }
+    },
+    dismissButton = {
+      if (showCreate) {
+        TextButton(onClick = { showCreate = false }) { Text(s.close) }
+      }
+    },
+    confirmButton = {
+      if (showCreate) {
+        TextButton(
+          enabled = groupName.isNotBlank() && selectedPkgs.isNotEmpty(),
+          onClick = {
+            val newGroup = AppGroupLimit(groupName.trim(), selectedPkgs, limitMin)
+            onSaveGroups(groups.filterNot { it.name.equals(newGroup.name, ignoreCase = true) } + newGroup)
+            showCreate = false
+          }
+        ) { Text(s.saveBtn) }
+      } else {
+        TextButton(onClick = onDismiss) { Text(s.ok) }
+      }
+    }
+  )
+}
+
+@Composable
+internal fun WifiRulesDialog(
+  rules: List<WifiProfileRule>,
+  customProfiles: List<CustomProfile>,
+  onSaveRules: (List<WifiProfileRule>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var ssidInput by remember { mutableStateOf("") }
+  var profileIdx by remember { mutableIntStateOf(1) }
+  var customName by remember { mutableStateOf(customProfiles.firstOrNull()?.name ?: "") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.wifiRulesTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (rules.isNotEmpty()) {
+          LazyColumn(modifier = Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(rules, key = { it.ssid }) { rule ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                val pLabel = when (rule.profileIndex) {
+                  0 -> s.profileNormal
+                  1 -> s.profileFocus
+                  2 -> s.profileTravel
+                  else -> rule.customProfileName.ifBlank { s.profileNormal }
+                }
+                Text("${rule.ssid} → $pLabel", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onSaveRules(rules.filterNot { it.ssid == rule.ssid }) }) { Text(s.deleteBtn) }
+              }
+            }
+          }
+          HorizontalDivider()
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          OutlinedTextField(
+            value = ssidInput,
+            onValueChange = { ssidInput = it },
+            placeholder = { Text(s.wifiSsidHint) },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+          )
+          FilledTonalButton(
+            onClick = {
+              val cur = SmartConditions.getCurrentWifiSsid(context)
+              if (cur != null) ssidInput = cur else Toast.makeText(context, s.wifiLocationPermToast, Toast.LENGTH_SHORT).show()
+            },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+          ) { Text(s.wifiUseCurrentBtn, maxLines = 1) }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(0 to s.profileNormal, 1 to s.profileFocus, 2 to s.profileTravel).forEach { (idx, label) ->
+            CompactChoiceChip(label = label, selected = profileIdx == idx, onClick = { profileIdx = idx }, modifier = Modifier.weight(1f))
+          }
+        }
+        if (customProfiles.isNotEmpty()) {
+          Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            customProfiles.forEach { cp ->
+              CompactChoiceChip(
+                label = cp.name,
+                selected = profileIdx == 3 && customName == cp.name,
+                onClick = { profileIdx = 3; customName = cp.name }
+              )
+            }
+          }
+        }
+        OutlinedButton(
+          enabled = ssidInput.isNotBlank(),
+          onClick = {
+            val clean = ssidInput.trim()
+            val newRule = WifiProfileRule(clean, profileIdx, if (profileIdx == 3) customName else "")
+            onSaveRules(rules.filterNot { it.ssid.equals(clean, ignoreCase = true) } + newRule)
+            ssidInput = ""
+          },
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) { Text(s.wifiAddRuleBtn) }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun AppLimitsPickerDialog(
+  currentLimits: Map<String, Int>,
+  onSetLimit: (String, Int?) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val apps by produceState(initialValue = emptyList<InstalledAppInfo>()) {
+    value = withContext(Dispatchers.IO) { UsageStatsHelper.getInstalledLaunchableApps(context) }
+  }
+  var query by remember { mutableStateOf("") }
+  val filtered = remember(apps, query, currentLimits) {
+    apps.filter { it.appName.contains(query, ignoreCase = true) }
+      .sortedByDescending { currentLimits.containsKey(it.packageName) }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.appLimitsDialogTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+          value = query,
+          onValueChange = { query = it },
+          placeholder = { Text(s.searchAppHint) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+          items(filtered, key = { it.packageName }) { app ->
+            val currentMin = currentLimits[app.packageName]
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
+                Text(
+                  app.appName,
+                  style = MaterialTheme.typography.bodyMedium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+              FilledTonalButton(
+                onClick = {
+                  val next = when (currentMin) {
+                    null -> 15
+                    15 -> 30
+                    30 -> 45
+                    45 -> 60
+                    else -> null
+                  }
+                  onSetLimit(app.packageName, next)
+                },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+              ) {
+                Text(if (currentMin != null) "$currentMin ${s.minUnit}" else s.appLimitsNone)
+              }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.ok) } }
+  )
+}
+
+@Composable
+internal fun AllAppsUsageDialog(onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val apps by produceState(initialValue = emptyList<AppUsageItem>()) {
+    value = withContext(Dispatchers.IO) { UsageStatsHelper.getTopUsedAppsToday(context, 40) }
+  }
+  var query by remember { mutableStateOf("") }
+  val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.allAppsUsageTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text(s.searchAppHint) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+          items(filtered, key = { it.packageName }) { app ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+              Row(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
+                Text(app.appName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+              Text(formatFriendlyDuration(app.seconds, s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Unit, onDismiss: () -> Unit) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val (batteryExempt, canOverlay, exactAlarm) = remember(context) {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    Triple(
+      pm.isIgnoringBatteryOptimizations(context.packageName),
+      Settings.canDrawOverlays(context),
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
+    )
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.appHealthTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HealthRow(s.healthUsage, state.hasUsageAccess)
+        HealthRow(s.healthAcc, state.isAccessibilityEnabled)
+        HealthRow(s.healthSecure, state.hasSecureSettings)
+        HealthRow(s.healthBatteryOpt, batteryExempt)
+        HealthRow(s.healthOverlay, canOverlay)
+        HealthRow(s.healthExactAlarm, exactAlarm)
+      }
+    },
+    dismissButton = { TextButton(onClick = onRequestReset) { Text(s.resetSettings) } },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun OnboardingDialog(
+  hasUsageAccess: Boolean,
+  isAccessibilityEnabled: Boolean,
+  currentTargetMinutes: Int,
+  onSelectTarget: (Int) -> Unit,
+  onDone: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var step by remember { mutableIntStateOf(0) }
+  val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+  val batteryOptOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+
+  AlertDialog(
+    onDismissRequest = onDone,
+    title = {
+      Text(
+        when (step) {
+          0 -> s.onboardingStep1Title
+          1 -> s.onboardingStep2Title
+          else -> s.onboardingStep3Title
+        }
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LinearProgressIndicator(
+          progress = { (step + 1) / 3f },
+          modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+        )
+        when (step) {
+          0 -> {
+            Text(s.onboardingStep1Body, style = MaterialTheme.typography.bodySmall)
+            HealthRow(s.healthUsage, hasUsageAccess)
+            if (!hasUsageAccess) {
+              Button(
+                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+              ) { Text(s.grantUsagePerm) }
+            }
+          }
+          1 -> {
+            Text(s.onboardingStep2Body, style = MaterialTheme.typography.bodySmall)
+            HealthRow(s.healthAcc, isAccessibilityEnabled)
+            if (!isAccessibilityEnabled) {
+              Button(
+                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+              ) { Text(s.openAccPerm) }
+            }
+            HealthRow(s.healthBatteryOpt, batteryOptOk)
+            if (!batteryOptOk) {
+              OutlinedButton(
+                onClick = {
+                  try {
+                    context.startActivity(
+                      Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    )
+                  } catch (_: Exception) {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                  }
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+              ) { Text(s.healthFixBtn) }
+            }
+          }
+          else -> {
+            Text(s.onboardingStep3Body, style = MaterialTheme.typography.bodySmall)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              listOf(30, 60, 90, 120).forEach { mins ->
+                CompactChoiceChip(
+                  label = formatTargetLabel(mins, s),
+                  selected = currentTargetMinutes == mins,
+                  onClick = { onSelectTarget(mins) },
+                  modifier = Modifier.weight(1f)
+                )
+              }
+            }
+          }
+        }
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDone) { Text(s.onboardingSkip) }
+    },
+    confirmButton = {
+      if (step < 2) {
+        TextButton(onClick = { step += 1 }) { Text(s.onboardingNext) }
+      } else {
+        TextButton(onClick = onDone) { Text(s.onboardingFinish) }
+      }
+    }
+  )
+}
+
+internal object AppIconMemoryCache {
+  private val cache = android.util.LruCache<String, ImageBitmap>(64)
+
+  fun get(pkg: String): ImageBitmap? = cache.get(pkg)
+  fun put(pkg: String, bmp: ImageBitmap) {
+    cache.put(pkg, bmp)
+  }
+}
+
+@Composable
+internal fun AppIconImage(packageName: String, modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  val iconBitmap by produceState<ImageBitmap?>(
+    initialValue = AppIconMemoryCache.get(packageName),
+    key1 = packageName
+  ) {
+    if (value != null) return@produceState
+    val loaded = withContext(Dispatchers.IO) {
+      try {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        drawable.toBitmap(width = 72, height = 72).asImageBitmap()
+      } catch (_: Exception) {
+        null
+      }
+    }
+    if (loaded != null) {
+      AppIconMemoryCache.put(packageName, loaded)
+      value = loaded
+    }
+  }
+  val bmp = iconBitmap
+  if (bmp != null) {
+    Image(
+      bitmap = bmp,
+      contentDescription = null,
+      modifier = modifier.clip(RoundedCornerShape(6.dp))
+    )
+  } else {
+    Box(
+      modifier = modifier
+        .clip(RoundedCornerShape(6.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    )
+  }
+}
+
+@Composable
+internal fun HealthRow(label: String, ok: Boolean) {
+  val s = LocalAppStrings.current
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Text(label, style = MaterialTheme.typography.bodySmall)
+    Text(if (ok) s.healthOk else s.healthMissing, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (ok) EmeraldPrimary else MaterialTheme.colorScheme.error)
+  }
+}
+
+@Composable
+internal fun ExemptAppsPickerDialog(
+  selectedPackages: Set<String>,
+  onToggle: (String) -> Unit,
+  onClearAll: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val apps by produceState(initialValue = emptyList<InstalledAppInfo>()) {
+    value = withContext(Dispatchers.IO) { UsageStatsHelper.getInstalledLaunchableApps(context) }
+  }
+  var query by remember { mutableStateOf("") }
+  val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.exemptAppsTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text(s.searchAppHint) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+          items(filtered, key = { it.packageName }) { app ->
+            val checked = selectedPackages.contains(app.packageName)
+            Row(modifier = Modifier.fillMaxWidth().clickable { onToggle(app.packageName) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+              Checkbox(checked = checked, onCheckedChange = { onToggle(app.packageName) })
+              Spacer(modifier = Modifier.width(6.dp))
+              AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(app.appName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+      }
+    },
+    dismissButton = { if (selectedPackages.isNotEmpty()) TextButton(onClick = onClearAll) { Text(s.clearAll) } },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.ok) } }
+  )
+}
+
+

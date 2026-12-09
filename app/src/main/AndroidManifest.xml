@@ -3,13 +3,17 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -74,7 +78,18 @@
             android:name=".AutoSaverTileService"
             android:exported="true"
             android:icon="@drawable/ic_launcher_foreground"
-            android:label="Oto Ultra"
+            android:label="@string/tile_main_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".VacationTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_foreground"
+            android:label="@string/tile_vacation_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -98,11 +113,23 @@
             android:exported="false" />
 
         <receiver
+            android:name=".EveningSummaryReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".PomodoroReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".MonitorReceiver"
             android:exported="false" />
 
         <receiver
             android:name=".DelayedTriggerReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".NightIdleReceiver"
             android:exported="false" />
 
         <receiver
@@ -118,6 +145,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/ultra_saver_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MiniSaverWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mini_saver_widget_info" />
         </receiver>
 
         <provider
