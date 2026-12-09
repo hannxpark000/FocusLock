@@ -37,10 +37,10 @@ Download the latest signed APK directly from **[GitHub Releases](https://github.
       <td align="center"><b>Schedule, Alerts &amp; Theme</b></td>
     </tr>
     <tr>
-      <td><img src="docs/screenshots/home_v211.png" width="210" alt="Home"/></td>
-      <td><img src="docs/screenshots/stats_v211.png" width="210" alt="Stats"/></td>
-      <td><img src="docs/screenshots/conditions_v211.png" width="210" alt="Battery & Rules"/></td>
-      <td><img src="docs/screenshots/settings_v211.png" width="210" alt="Settings"/></td>
+      <td><img src="docs/screenshots/home_v213.png" width="210" alt="Home"/></td>
+      <td><img src="docs/screenshots/stats_v213.png" width="210" alt="Stats"/></td>
+      <td><img src="docs/screenshots/conditions_v213.png" width="210" alt="Battery & Rules"/></td>
+      <td><img src="docs/screenshots/settings_v213.png" width="210" alt="Settings"/></td>
     </tr>
   </table>
 </p>
