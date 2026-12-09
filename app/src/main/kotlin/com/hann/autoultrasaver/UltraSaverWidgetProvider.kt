@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.view.View
 import android.widget.RemoteViews
 import com.hann.autoultrasaver.BackgroundWork.runAsync
 
@@ -43,17 +45,32 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       val s = AppStrings.fromContext(context)
       val todaySec = knownTodaySeconds ?: UsageStatsHelper.getTodayScreenTimeSeconds(context)
       val targetMin = SaverPrefs.getEffectiveTargetMinutes(context)
-      val targetSec = targetMin * 60L
+      val targetSec = (targetMin * 60L).coerceAtLeast(1L)
+      val progressPct = ((todaySec * 100L) / targetSec).toInt().coerceIn(0, 100)
+      val isOverLimit = todaySec >= targetSec
       val remainingMin = ((targetSec - todaySec).coerceAtLeast(0L) / 60L).toInt()
-      val isSnoozed = SaverPrefs.getSnoozedUntilMs(context) > System.currentTimeMillis()
+      val snoozeRemainingMs = SaverPrefs.getSnoozedUntilMs(context) - System.currentTimeMillis()
+      val isSnoozed = snoozeRemainingMs > 0L
+      val autoEnabled = SaverPrefs.isAutoMonitorEnabled(context)
+      val isVacation = SaverPrefs.isVacationMode(context)
+      val triggeredToday = SaverPrefs.wasTriggeredToday(context)
       val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
+      val canSnooze = SaverPrefs.canSnoozeToday(context)
 
       val usageStr = "${formatShort(todaySec, s)} / ${formatTarget(targetMin, s)}"
+      val badgeStr = when {
+        isVacation -> s.statusFrozen
+        triggeredToday -> s.statusDone
+        isSnoozed -> s.statusSnoozed
+        autoEnabled -> s.statusActive
+        else -> s.statusWaiting
+      }
       val statusStr = when {
-        !SaverPrefs.isAutoMonitorEnabled(context) -> s.widgetOff
-        SaverPrefs.isVacationMode(context) -> s.widgetFrozen
-        SaverPrefs.wasTriggeredToday(context) -> s.widgetDone
-        isSnoozed -> s.widgetSnoozed
+        !autoEnabled -> s.widgetOff
+        isVacation -> s.widgetFrozen
+        triggeredToday -> s.widgetDone
+        isSnoozed -> s.snoozedForMin((snoozeRemainingMs / 60_000L + 1L).coerceAtLeast(1L))
+        isOverLimit -> s.limitReachedReady
         else -> s.widgetRemainingFmt(remainingMin)
       }
 
@@ -73,8 +90,18 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       for (widgetId in widgetIds) {
         val views = RemoteViews(context.packageName, R.layout.widget_ultra_saver)
         views.setTextViewText(R.id.widget_title, s.appName)
+        views.setTextViewText(R.id.widget_badge, badgeStr)
         views.setTextViewText(R.id.widget_usage, usageStr)
+        views.setTextColor(
+          R.id.widget_usage,
+          if (isOverLimit) Color.parseColor("#FFFCA5A5") else Color.WHITE
+        )
+        views.setProgressBar(R.id.widget_progress, 100, progressPct, false)
         views.setTextViewText(R.id.widget_status, statusStr)
+        views.setViewVisibility(
+          R.id.widget_snooze_btn,
+          if (canSnooze && !triggeredToday && !isSnoozed) View.VISIBLE else View.GONE
+        )
         views.setTextViewText(R.id.widget_snooze_btn, s.snoozeBtnFmt(snoozeStep))
         views.setOnClickPendingIntent(R.id.widget_root, openIntent)
         views.setOnClickPendingIntent(R.id.widget_snooze_btn, snoozeIntent)

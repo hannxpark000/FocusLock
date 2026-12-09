@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Oto Ultra Tasarruf</string>
-    <string name="accessibility_service_description">Belirlenen ekran açık kullanım süresi dolduğunda cihazın Ultra veya Maksimum Pil Tasarrufu ekranını açar ve anahtarı otomatik olarak etkinleştirir.</string>
-    <string name="shortcut_snooze_short">Geçişi Ertele</string>
-    <string name="shortcut_snooze_long">Tasarruf moduna geçişi ertele</string>
-    <string name="shortcut_now_short">Şimdi Geç</string>
-    <string name="shortcut_now_long">Pil tasarrufuna şimdi geç</string>
+    <string name="app_name">AutoUltraSaver</string>
+    <string name="accessibility_service_description">Automatically opens the device Ultra or Maximum Battery Saver screen and enables the switch when your daily screen-time limit is reached.</string>
+    <string name="shortcut_snooze_short">Snooze</string>
+    <string name="shortcut_snooze_long">Snooze battery saver transition</string>
+    <string name="shortcut_now_short">Switch Now</string>
+    <string name="shortcut_now_long">Switch to battery saver now</string>
 </resources>
