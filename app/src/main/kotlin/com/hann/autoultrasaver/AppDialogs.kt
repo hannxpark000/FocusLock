@@ -1,4 +1,4 @@
-﻿package com.hann.autoultrasaver
+package com.hann.autoultrasaver
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -782,12 +782,66 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
     title = { Text(s.appHealthTitle) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HealthRow(s.healthUsage, state.hasUsageAccess)
-        HealthRow(s.healthAcc, state.isAccessibilityEnabled)
-        HealthRow(s.healthSecure, state.hasSecureSettings)
-        HealthRow(s.healthBatteryOpt, batteryExempt)
-        HealthRow(s.healthOverlay, canOverlay)
-        HealthRow(s.healthExactAlarm, exactAlarm)
+        HealthRow(
+          label = s.healthUsage,
+          ok = state.hasUsageAccess,
+          onClick = if (!state.hasUsageAccess) {
+            {
+              try {
+                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+              } catch (_: Exception) {}
+            }
+          } else null
+        )
+        HealthRow(
+          label = s.healthAcc,
+          ok = state.isAccessibilityEnabled,
+          onClick = if (!state.isAccessibilityEnabled) {
+            {
+              try {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+              } catch (_: Exception) {}
+            }
+          } else null
+        )
+        HealthRow(s.healthSecure, state.hasSecureSettings, isOptional = true)
+        HealthRow(
+          label = s.healthBatteryOpt,
+          ok = batteryExempt,
+          onClick = if (!batteryExempt) {
+            {
+              try {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+              } catch (_: Exception) {}
+            }
+          } else null
+        )
+        HealthRow(
+          label = s.healthOverlay,
+          ok = canOverlay,
+          onClick = if (!canOverlay) {
+            {
+              try {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+              } catch (_: Exception) {
+                try {
+                  context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                } catch (_: Exception) {}
+              }
+            }
+          } else null
+        )
+        HealthRow(
+          label = s.healthExactAlarm,
+          ok = exactAlarm,
+          onClick = if (!exactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            {
+              try {
+                context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
+              } catch (_: Exception) {}
+            }
+          } else null
+        )
       }
     },
     dismissButton = { TextButton(onClick = onRequestReset) { Text(s.resetSettings) } },
@@ -941,11 +995,35 @@ internal fun AppIconImage(packageName: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun HealthRow(label: String, ok: Boolean) {
+internal fun HealthRow(
+  label: String,
+  ok: Boolean,
+  isOptional: Boolean = false,
+  onClick: (() -> Unit)? = null
+) {
   val s = LocalAppStrings.current
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(label, style = MaterialTheme.typography.bodySmall)
-    Text(if (ok) s.healthOk else s.healthMissing, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (ok) EmeraldPrimary else MaterialTheme.colorScheme.error)
+  val statusText = when {
+    ok -> s.healthOk
+    isOptional -> s.healthOptionalAdb
+    onClick != null -> "${s.healthMissing} →"
+    else -> s.healthMissing
+  }
+  val statusColor = when {
+    ok -> EmeraldPrimary
+    isOptional -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.error
+  }
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(8.dp))
+      .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+      .padding(vertical = 4.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(end = 8.dp))
+    Text(statusText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = statusColor)
   }
 }
 

@@ -254,6 +254,7 @@ interface AppStringsData {
   val healthExactAlarm: String
   val healthOk: String
   val healthMissing: String
+  val healthOptionalAdb: String
   val guideTitleFmt: (String) -> String
   val guide1Title: String
   val guide1Body: String
@@ -644,6 +645,7 @@ object TrStrings : AppStringsData {
   override val healthExactAlarm = "Tam Zamanlı Kontrol"
   override val healthOk = "Tamam"
   override val healthMissing = "Eksik"
+  override val healthOptionalAdb = "Opsiyonel (ADB)"
   override val guideTitleFmt: (String) -> String = { v -> "Hızlı Rehber (v$v)" }
   override val guide1Title = "1. Alt Gezinme Çubuğu & Kartlar"
   override val guide1Body = "Ekranın altındaki çubuktan Ana Sayfa, Pil & Koşullar ve Ayarlar arasında tek dokunuşla geçin; kategori kartlarına tıklayarak açıp kapatabilir veya arama çubuğuyla ayar bulabilirsiniz."
@@ -1036,6 +1038,7 @@ object EnStrings : AppStringsData {
   override val healthExactAlarm = "Exact Alarms"
   override val healthOk = "OK"
   override val healthMissing = "Missing"
+  override val healthOptionalAdb = "Optional (ADB)"
   override val guideTitleFmt: (String) -> String = { v -> "Quick Guide (v$v)" }
   override val guide1Title = "1. Bottom Bar & Category Cards"
   override val guide1Body = "Use the bottom bar to switch between Home, Battery & Rules, and Settings in one tap; tap any category card to expand/collapse it or use the search bar."
