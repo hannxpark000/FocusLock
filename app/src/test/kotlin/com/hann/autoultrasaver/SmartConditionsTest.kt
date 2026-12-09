@@ -133,4 +133,12 @@ class SmartConditionsTest {
     assertEquals("Hello", FeedbackHelper.composeFullBody("  Hello  ", null))
     assertEquals("Hello\n\nDiag", FeedbackHelper.composeFullBody("Hello", "Diag"))
   }
+
+  @Test
+  fun transientSystemOverlaysDoNotMaskForegroundApp() {
+    assertTrue(UsageStatsHelper.isTransientOverlayPackage("com.android.systemui"))
+    assertTrue(UsageStatsHelper.isTransientOverlayPackage("com.google.android.permissioncontroller"))
+    assertFalse(UsageStatsHelper.isTransientOverlayPackage("com.google.android.youtube"))
+    assertFalse(UsageStatsHelper.isTransientOverlayPackage("com.mi.android.globallauncher"))
+  }
 }

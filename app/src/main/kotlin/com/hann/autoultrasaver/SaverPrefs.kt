@@ -786,6 +786,7 @@ object SaverPrefs {
   fun setExemptApps(context: Context, apps: Set<String>) {
     val copy = apps.toSet()
     prefs(context).edit().putStringSet(KEY_EXEMPT_APPS, copy).apply()
+    UsageStatsHelper.invalidateCaches()
     TrackerStateHolder.update { it.copy(exemptApps = copy) }
   }
 

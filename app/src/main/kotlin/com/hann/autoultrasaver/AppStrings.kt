@@ -753,6 +753,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.14" -> "• İstisna uygulamalar artık günlük ekran süresinden düşülüyor\n• FocusLock'un kendi açık kalma süresi ekran süresine sayılmıyor\n• Sistem arayüzü/izin pencerelerinin istisna uygulamayı maskeleme hatası giderildi"
       "2.13" -> "• Odak Halkası + Kilit yeni uygulama logosu\n• En popüler 10 küresel dil desteği (toplam 12 dil + Sistem)\n• Yeni kaydırılabilir Dil Seçici penceresi"
       "2.12" -> "• Yeni marka adı: FocusLock: Screen Time Limit\n• Uygulama Durumu ekranında eksik izinler için tek dokunuşla ayar yönlendirmesi\n• ADB izni için 'Opsiyonel (ADB)' bilgilendirmesi"
       "2.11" -> "• Alt gezinme çubuğu ve açılır/kapanır akordeon kategori kartları\n• Bento kart tasarımı, AMOLED kontrastı ve geri sayım halkası cilası\n• Pil Şarj Koruma Uyarısı (%80 / %85 / %90 dolunca bildirim)\n• Ana ekranda 'Bugünlük +30 dk Uzat' ve aktif kural çipleri"
@@ -1148,6 +1149,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.14" -> "• Exempt apps are now excluded from today's screen-time counter\n• FocusLock itself is excluded from screen-time tracking\n• Fixed transient system overlays & midnight boundary masking exempt apps"
       "2.13" -> "• New Focus Ring + Padlock app icon\n• Added 10 top global languages (12 languages + System)\n• New scrollable Language Picker dialog"
       "2.12" -> "• Rebranded to FocusLock: Screen Time Limit\n• 1-tap permission quick-fix links in App Status dialog\n• Clarified ADB permission as Optional (ADB)"
       "2.11" -> "• Bottom navigation bar & expandable accordion category cards\n• Bento card design, AMOLED contrast & countdown ring polish\n• Battery Charge Guard alert (notify at 80% / 85% / 90%)\n• Quick '+30m Today' extension & active rule chips on Home"

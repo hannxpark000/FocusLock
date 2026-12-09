@@ -78,6 +78,23 @@ object UsageStatsHelper {
     "com.google.android.flipendo"
   )
 
+  private val transientOverlayPackages = setOf(
+    "com.android.systemui",
+    "com.miui.notification",
+    "com.miui.keyguard",
+    "com.miui.aod",
+    "com.samsung.android.app.aodservice",
+    "com.google.android.permissioncontroller",
+    "com.android.permissioncontroller",
+    "com.samsung.android.permissioncontroller",
+    "com.google.android.gms",
+    "com.android.intentresolver",
+    "com.miui.securityadd"
+  )
+
+  internal fun isTransientOverlayPackage(pkg: String?): Boolean =
+    pkg != null && transientOverlayPackages.contains(pkg)
+
   private val labelCache = ConcurrentHashMap<String, String>()
   private val pastCacheLock = Any()
   @Volatile private var cachedExcluded: Set<String>? = null
@@ -142,7 +159,9 @@ object UsageStatsHelper {
       val pkg = event.packageName
       when (event.eventType) {
         UsageEvents.Event.ACTIVITY_RESUMED -> {
-          lastForegroundPkg = pkg
+          if (!isTransientOverlayPackage(pkg)) {
+            lastForegroundPkg = pkg
+          }
           val prevStart = activeStart
           val prevPkg = activePkg
           if (prevStart != null && prevPkg != null && prevPkg != pkg) {
@@ -191,6 +210,10 @@ object UsageStatsHelper {
       if (diff in 1..14_400_000L) totals[remainingPkg] = (totals[remainingPkg] ?: 0L) + diff
     }
 
+    if (lastForegroundPkg == null && (endMs - startMs) < 2 * 3_600_000L) {
+      lastForegroundPkg = getCurrentForegroundPackage(context)
+    }
+
     val totalSec = (totals.values.sum() / 1000L).coerceAtLeast(0L)
     val fgSec = if (lastForegroundPkg != null) ((totals[lastForegroundPkg] ?: 0L) / 1000L) else 0L
     val secMap = totals.mapValues { (_, ms) -> (ms / 1000L).coerceAtLeast(0L) }
@@ -230,7 +253,9 @@ object UsageStatsHelper {
           unlocks += 1
         }
         UsageEvents.Event.ACTIVITY_RESUMED -> {
-          lastForegroundPkg = pkg
+          if (!isTransientOverlayPackage(pkg)) {
+            lastForegroundPkg = pkg
+          }
           val prevStart = activeStart
           val prevPkg = activePkg
           if (prevStart != null && prevPkg != null && prevPkg != pkg) {
@@ -631,7 +656,7 @@ object UsageStatsHelper {
     if (!hasUsageAccess(context)) return null
     val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val now = System.currentTimeMillis()
-    val startMs = startOfToday().timeInMillis
+    val startMs = minOf(startOfToday().timeInMillis, now - 2 * 3_600_000L)
     if (now <= startMs) return null
     val events = usm.queryEvents(startMs, now)
     val event = UsageEvents.Event()
@@ -639,7 +664,9 @@ object UsageStatsHelper {
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-        lastResumed = event.packageName
+        if (!isTransientOverlayPackage(event.packageName)) {
+          lastResumed = event.packageName
+        }
       } else if (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
         event.eventType == UsageEvents.Event.DEVICE_SHUTDOWN
       ) {
@@ -731,7 +758,7 @@ object UsageStatsHelper {
       pm.queryIntentActivities(homeIntent, PackageManager.MATCH_ALL)
     }.mapNotNull { it.activityInfo?.packageName }.toSet()
 
-    val result = excludedSystemPackages + homes
+    val result = excludedSystemPackages + homes + context.packageName + SaverPrefs.getExemptApps(context)
     cachedExcluded = result
     return result
   }
