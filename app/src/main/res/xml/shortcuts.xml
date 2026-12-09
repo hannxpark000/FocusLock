@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="snooze_15"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_snooze_short"
+        android:shortcutLongLabel="@string/shortcut_snooze_long">
+        <intent
+            android:action="com.hann.autoultrasaver.SHORTCUT_SNOOZE"
+            android:targetClass="com.hann.autoultrasaver.MainActivity"
+            android:targetPackage="com.hann.autoultrasaver" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="trigger_now"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher_foreground"
+        android:shortcutShortLabel="@string/shortcut_now_short"
+        android:shortcutLongLabel="@string/shortcut_now_long">
+        <intent
+            android:action="com.hann.autoultrasaver.SHORTCUT_NOW"
+            android:targetClass="com.hann.autoultrasaver.MainActivity"
+            android:targetPackage="com.hann.autoultrasaver" />
+    </shortcut>
+</shortcuts>

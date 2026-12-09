@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer timer arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,28 A26,26 0 1,1 32.5,68.6"
+        android:strokeColor="#A7F3D0"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.5" />
+    <!-- Battery terminal -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48,35 L60,35 C61.1,35 62,35.9 62,37 L62,38 L46,38 L46,37 C46,35.9 46.9,35 48,35 Z" />
+    <!-- Battery body outline -->
+    <path
+        android:fillColor="#26FFFFFF"
+        android:pathData="M43,38 L65,38 C67.2,38 69,39.8 69,42 L69,69 C69,71.2 67.2,73 65,73 L43,73 C40.8,73 39,71.2 39,69 L39,42 C39,39.8 40.8,38 43,38 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.2" />
+    <!-- Lightning bolt inside battery -->
+    <path
+        android:fillColor="#FFFDE047"
+        android:pathData="M56,44 L47,56 L54,56 L52,67 L61,54 L54,54 Z" />
+</vector>
