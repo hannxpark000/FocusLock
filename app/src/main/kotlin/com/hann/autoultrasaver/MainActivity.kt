@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
       val themeMode = SaverPrefs.getThemeMode(ctx)
       val amoledDark = SaverPrefs.isAmoledDarkMode(ctx)
       val accentIdx = SaverPrefs.getAccentColorIndex(ctx)
+      val autoUpdateCheck = SaverPrefs.isAutoUpdateCheckEnabled(ctx)
       val exemptApps = SaverPrefs.getExemptApps(ctx)
       val hasAccess = UsageStatsHelper.hasUsageAccess(ctx)
       val hasSecure = UltraSaverAccessibilityService.hasSecureSettingsPermission(ctx)
@@ -294,6 +295,7 @@ class MainActivity : ComponentActivity() {
           blockReason = blockReason,
           weeklyHistory = history,
           topAppsToday = insights.topApps,
+          autoUpdateCheckEnabled = autoUpdateCheck,
           hasInitialSync = true
         )
       }
@@ -339,6 +341,39 @@ fun AutoUltraSaverApp(onRefresh: () -> Unit, onSettingsChanged: () -> Unit) {
   var showHealthDialog by remember { mutableStateOf(false) }
   var showLogsDialog by remember { mutableStateOf(false) }
   var showResetConfirmDialog by remember { mutableStateOf(false) }
+  var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
+  var isCheckingUpdate by remember { mutableStateOf(false) }
+  var updateDownloadProgress by remember { mutableStateOf<Int?>(null) }
+
+  fun checkUpdates(manual: Boolean) {
+    if (isCheckingUpdate) return
+    isCheckingUpdate = true
+    scope.launch(Dispatchers.IO) {
+      val appCtx = context.applicationContext
+      SaverPrefs.markUpdateCheckedNow(appCtx)
+      val result = UpdateChecker.checkForUpdate(appCtx)
+      withContext(Dispatchers.Main) {
+        isCheckingUpdate = false
+        result.onSuccess { info ->
+          if (info != null) {
+            availableUpdate = info
+          } else if (manual) {
+            Toast.makeText(context, "Uygulama güncel (v${UpdateChecker.currentVersionName(context)})", Toast.LENGTH_SHORT).show()
+          }
+        }.onFailure {
+          if (manual) {
+            Toast.makeText(context, "Güncelleme kontrol edilemedi", Toast.LENGTH_SHORT).show()
+          }
+        }
+      }
+    }
+  }
+
+  LaunchedEffect(state.hasInitialSync) {
+    if (state.hasInitialSync && SaverPrefs.shouldRunAutoUpdateCheck(context.applicationContext)) {
+      checkUpdates(manual = false)
+    }
+  }
 
   val exportLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.CreateDocument("application/json")
@@ -418,7 +453,7 @@ fun AutoUltraSaverApp(onRefresh: () -> Unit, onSettingsChanged: () -> Unit) {
             }
             Column {
               Text("Oto Ultra Tasarruf", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-              Text("v2.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text("v${UpdateChecker.currentVersionName(context)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
@@ -557,6 +592,8 @@ fun AutoUltraSaverApp(onRefresh: () -> Unit, onSettingsChanged: () -> Unit) {
             AppSection.SETTINGS -> SettingsSection(
               state = state,
               onSettingsChanged = onSettingsChanged,
+              isCheckingUpdate = isCheckingUpdate,
+              onCheckUpdate = { checkUpdates(manual = true) },
               onExportJson = { exportLauncher.launch("oto-ultra-tasarruf-yedek.json") },
               onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) },
               onOpenHealth = { showHealthDialog = true },
@@ -625,7 +662,7 @@ fun AutoUltraSaverApp(onRefresh: () -> Unit, onSettingsChanged: () -> Unit) {
   if (showGuideDialog) {
     AlertDialog(
       onDismissRequest = { showGuideDialog = false },
-      title = { Text("Hızlı Rehber (v2.0)") },
+      title = { Text("Hızlı Rehber (v${UpdateChecker.currentVersionName(context)})") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("1. Soldan Çekmeli Menü", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
@@ -637,6 +674,75 @@ fun AutoUltraSaverApp(onRefresh: () -> Unit, onSettingsChanged: () -> Unit) {
         }
       },
       confirmButton = { TextButton(onClick = { showGuideDialog = false }) { Text("Anladım") } }
+    )
+  }
+
+  availableUpdate?.let { update ->
+    AlertDialog(
+      onDismissRequest = {
+        if (updateDownloadProgress == null) availableUpdate = null
+      },
+      title = { Text("Yeni Sürüm Mevcut (v${update.versionName})") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(
+            "Mevcut sürüm: v${UpdateChecker.currentVersionName(context)} → Yeni: v${update.versionName}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
+          if (update.releaseNotes.isNotBlank()) {
+            Text(
+              text = update.releaseNotes.take(400),
+              style = MaterialTheme.typography.bodySmall
+            )
+          }
+          updateDownloadProgress?.let { pct ->
+            LinearProgressIndicator(
+              progress = { (pct / 100f).coerceIn(0f, 1f) },
+              modifier = Modifier.fillMaxWidth()
+            )
+            Text("İndiriliyor: %$pct", style = MaterialTheme.typography.labelSmall)
+          }
+        }
+      },
+      dismissButton = {
+        if (updateDownloadProgress == null) {
+          TextButton(onClick = { availableUpdate = null }) { Text("Daha Sonra") }
+        }
+      },
+      confirmButton = {
+        Button(
+          enabled = updateDownloadProgress == null,
+          onClick = {
+            if (!UpdateChecker.canRequestPackageInstalls(context)) {
+              Toast.makeText(context, "APK kurulumu için izin verin", Toast.LENGTH_LONG).show()
+              UpdateChecker.openInstallPermissionSettings(context)
+              return@Button
+            }
+            updateDownloadProgress = 0
+            scope.launch(Dispatchers.IO) {
+              val res = UpdateChecker.downloadApk(context.applicationContext, update.apkDownloadUrl) { pct ->
+                updateDownloadProgress = pct
+              }
+              withContext(Dispatchers.Main) {
+                updateDownloadProgress = null
+                res.onSuccess { file ->
+                  val launched = UpdateChecker.launchApkInstaller(context, file)
+                  if (launched) {
+                    availableUpdate = null
+                  } else {
+                    Toast.makeText(context, "Kurulum ekranı açılamadı", Toast.LENGTH_SHORT).show()
+                  }
+                }.onFailure { err ->
+                  Toast.makeText(context, err.message ?: "İndirme başarısız", Toast.LENGTH_SHORT).show()
+                }
+              }
+            }
+          }
+        ) {
+          Text(if (updateDownloadProgress != null) "İndiriliyor..." else "İndir ve Güncelle")
+        }
+      }
     )
   }
 }
@@ -1007,6 +1113,8 @@ private fun ConditionsSection(
 private fun SettingsSection(
   state: TrackerUiState,
   onSettingsChanged: () -> Unit,
+  isCheckingUpdate: Boolean,
+  onCheckUpdate: () -> Unit,
   onExportJson: () -> Unit,
   onImportJson: () -> Unit,
   onOpenHealth: () -> Unit,
@@ -1127,6 +1235,24 @@ private fun SettingsSection(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
+      SettingToggleRow(
+        "Otomatik Güncelleme Kontrolü",
+        "Açılışta GitHub üzerinden yeni sürümü kontrol et",
+        state.autoUpdateCheckEnabled
+      ) {
+        SaverPrefs.setAutoUpdateCheckEnabled(context, it)
+      }
+      OutlinedButton(
+        onClick = onCheckUpdate,
+        enabled = !isCheckingUpdate,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(
+          if (isCheckingUpdate) "Güncelleme kontrol ediliyor..."
+          else "Güncellemeyi Kontrol Et (v${UpdateChecker.currentVersionName(context)})"
+        )
+      }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { OemBatterySaver.openBackgroundSettings(context) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Oto Başlatma") }
         FilledTonalButton(onClick = { openAppBatterySettings(context) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Pil Ayarları") }

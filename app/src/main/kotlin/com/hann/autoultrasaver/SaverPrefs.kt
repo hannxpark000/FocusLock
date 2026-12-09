@@ -81,6 +81,7 @@ data class TrackerUiState(
   val weeklyHistory: List<DailyUsageEntry> = emptyList(),
   val topAppsToday: List<AppUsageItem> = emptyList(),
   val statusMessage: String = "Hazır",
+  val autoUpdateCheckEnabled: Boolean = true,
   val hasInitialSync: Boolean = false
 )
 
@@ -140,6 +141,8 @@ object SaverPrefs {
   private const val KEY_TRIGGER_AT = "trigger_at"
   private const val KEY_TRIGGERED_DATE = "triggered_date"
   private const val KEY_TRIGGER_LOG_PREFIX = "trigger_log_"
+  private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
+  private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -599,5 +602,23 @@ object SaverPrefs {
       .putString(KEY_PENDING_ACTION, action)
       .putLong(KEY_TRIGGER_AT, if (action != ACTION_NONE) System.currentTimeMillis() else 0L)
       .apply()
+  }
+
+  fun isAutoUpdateCheckEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_AUTO_UPDATE_CHECK, true)
+
+  fun setAutoUpdateCheckEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_AUTO_UPDATE_CHECK, enabled).apply()
+    TrackerStateHolder.update { it.copy(autoUpdateCheckEnabled = enabled) }
+  }
+
+  fun shouldRunAutoUpdateCheck(context: Context, minIntervalMs: Long = 12 * 3600_000L): Boolean {
+    if (!isAutoUpdateCheckEnabled(context)) return false
+    val last = prefs(context).getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+    return System.currentTimeMillis() - last >= minIntervalMs
+  }
+
+  fun markUpdateCheckedNow(context: Context) {
+    prefs(context).edit().putLong(KEY_LAST_UPDATE_CHECK_MS, System.currentTimeMillis()).apply()
   }
 }
