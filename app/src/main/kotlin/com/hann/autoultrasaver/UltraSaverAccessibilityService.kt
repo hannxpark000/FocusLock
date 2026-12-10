@@ -253,6 +253,23 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             SaverPrefs.clearChargeGuardSent(appCtx)
           }
           BackgroundWork.run {
+            if (action == Intent.ACTION_SCREEN_ON &&
+              SaverPrefs.isMorningSummaryEnabled(appCtx) &&
+              !SaverPrefs.wasMorningSummarySentToday(appCtx)
+            ) {
+              val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+              if (hour in 5..11) {
+                SaverPrefs.markMorningSummarySentToday(appCtx)
+                val s = AppStrings.fromContext(appCtx)
+                val streak = SaverPrefs.getStoredStreakDays(appCtx)
+                val target = SaverPrefs.getEffectiveTargetMinutes(appCtx)
+                NotificationHelper.showMorningSummary(
+                  appCtx,
+                  s.morningNotifTitle,
+                  s.morningNotifBodyFmt(streak, target)
+                )
+              }
+            }
             if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
               MonitorScheduler.evaluateAndScheduleNext(appCtx)
             }

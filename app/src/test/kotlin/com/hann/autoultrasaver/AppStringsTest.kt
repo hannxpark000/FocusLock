@@ -75,6 +75,22 @@ class AppStringsTest {
         assertTrue("rankDialogTitle blank for mode $mode", s.rankDialogTitle.isNotBlank())
         assertTrue("statsCardTitle blank for mode $mode", s.statsCardTitle.isNotBlank())
         assertTrue("catTapQuotes empty for mode $mode", s.catTapQuotes.isNotEmpty())
+        assertTrue("focusLockStrict blank for mode $mode", s.focusLockStrict.isNotBlank())
+        assertTrue("tempThreshTitleFmt missing degree for mode $mode", s.tempThreshTitleFmt(40).contains("40"))
+        assertTrue("rankUpNotifTitle blank for mode $mode", s.rankUpNotifTitle.isNotBlank())
+        assertTrue("monthlyTrendLabel blank for mode $mode", s.monthlyTrendLabel.isNotBlank())
+        assertTrue("onboardingLangBtn blank for mode $mode", s.onboardingLangBtn.isNotBlank())
+        assertTrue("shareCardBtn blank for mode $mode", s.shareCardBtn.isNotBlank())
+        assertTrue("widgetPomodoroStartBtn blank for mode $mode", s.widgetPomodoroStartBtn.isNotBlank())
+        assertTrue("quickTargetLabel blank for mode $mode", s.quickTargetLabel.isNotBlank())
+        assertTrue("catPaceLessFmt missing pct for mode $mode", s.catPaceLessFmt(20).contains("20"))
+        assertTrue("oemDiagTitle blank for mode $mode", s.oemDiagTitle.isNotBlank())
+        assertTrue("focusLockBiometric blank for mode $mode", s.focusLockBiometric.isNotBlank())
+        assertTrue("morningSummaryTitle blank for mode $mode", s.morningSummaryTitle.isNotBlank())
+        assertTrue("whatsNew 2.16 missing for mode $mode", s.whatsNewBodyForVersion("2.16").isNotBlank())
+        if (mode != 2) {
+          assertTrue("monthlyTrendLabel not translated for mode $mode", s.monthlyTrendLabel != EnStrings.monthlyTrendLabel)
+        }
       }
     } finally {
       Locale.setDefault(prev)

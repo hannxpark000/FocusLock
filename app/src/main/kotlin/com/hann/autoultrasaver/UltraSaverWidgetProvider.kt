@@ -101,6 +101,13 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         Intent(context, AlertActionReceiver::class.java).setAction(NotificationHelper.ACTION_TOGGLE_VACATION),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
+      val pomodoroRunning = SaverPrefs.getPomodoroEndMs(context) > System.currentTimeMillis()
+      val pomodoroIntent = PendingIntent.getBroadcast(
+        context,
+        103,
+        Intent(context, AlertActionReceiver::class.java).setAction(NotificationHelper.ACTION_TOGGLE_POMODORO),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+      )
 
       val bgRes = when (SaverPrefs.getWidgetTheme(context)) {
         1 -> R.drawable.widget_bg_amoled
@@ -121,6 +128,10 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         views.setProgressBar(R.id.widget_progress, 100, progressPct, false)
         views.setTextViewText(R.id.widget_status, statusStr)
         views.setTextViewText(
+          R.id.widget_pomodoro_btn,
+          if (pomodoroRunning) s.widgetPomodoroStopBtn else s.widgetPomodoroStartBtn
+        )
+        views.setTextViewText(
           R.id.widget_freeze_btn,
           if (isVacation) s.widgetUnfreezeBtn else s.widgetFreezeBtn
         )
@@ -130,6 +141,7 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         )
         views.setTextViewText(R.id.widget_snooze_btn, s.snoozeBtnFmt(snoozeStep))
         views.setOnClickPendingIntent(R.id.widget_root, openIntent)
+        views.setOnClickPendingIntent(R.id.widget_pomodoro_btn, pomodoroIntent)
         views.setOnClickPendingIntent(R.id.widget_freeze_btn, freezeIntent)
         views.setOnClickPendingIntent(R.id.widget_snooze_btn, snoozeIntent)
         manager.updateAppWidget(widgetId, views)

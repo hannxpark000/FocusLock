@@ -431,6 +431,39 @@ interface AppStringsData {
   val quickTestTitle: String
   val catTapQuotes: List<String>
   val catSleepyQuote: String
+  val tempThreshTitleFmt: (Int) -> String
+  val tempThreshSubFmt: (Int) -> String
+  val focusLockStrict: String
+  val strictLockActiveToast: String
+  val strictLockBlockedNotice: String
+  val rankUpNotifTitle: String
+  val rankUpNotifBodyFmt: (String, Int) -> String
+  val rankUpBannerFmt: (String) -> String
+  val monthlyTrendLabel: String
+  val onboardingLangBtn: String
+  val shareCardBtn: String
+  val widgetPomodoroStartBtn: String
+  val widgetPomodoroStopBtn: String
+  val quickTargetLabel: String
+  val catPaceLessFmt: (Int) -> String
+  val catPaceMoreFmt: (Int) -> String
+  val catNearLimitFmt: (Int) -> String
+  val oemDiagTitle: String
+  val oemDiagMethodSecure: String
+  val oemDiagMethodAcc: String
+  val oemDiagMethodFallback: String
+  val focusLockBiometric: String
+  val biometricPromptSub: String
+  val biometricUnavailableToast: String
+  val morningSummaryTitle: String
+  val morningSummarySub: String
+  val morningNotifTitle: String
+  val morningNotifBodyFmt: (Int, Int) -> String
+  val freeze1hChip: String
+  val freeze3hChip: String
+  val freezeUntilMorningChip: String
+  val freezeUntilFmt: (String) -> String
+  val catNameHint: String
 }
 
 object TrStrings : AppStringsData {
@@ -689,7 +722,7 @@ object TrStrings : AppStringsData {
   override val guide2Title = "2. Arka Plan Güvenilirliği"
   override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Sistem, Tanılama & Yardım altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
   override val guide3Title = "3. Hızlı Kutucuklar & Widget"
-  override val guide3Body = "Kontrol Merkezi'ne 'FocusLock' ve 'Dondur' kutucuklarını, ana ekrana 4x2 veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
+  override val guide3Body = "Kontrol Merkezi'ne 'FocusLock' ve 'Dondur' kutucuklarını, ana ekrana 4x2 (Pomodoro tuşlu) veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı (15/25/45/60 dk), Katı/Biyometrik Kilit, PNG Odak Kartı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
   override val understood = "Anladım"
   override val newVersionTitleFmt: (String) -> String = { v -> "Yeni Sürüm Mevcut (v$v)" }
   override val versionCompareFmt: (String, String) -> String = { cur, next -> "Mevcut sürüm: v$cur → Yeni: v$next" }
@@ -790,6 +823,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.16" -> "• Katı Odak Kilidi, Biyometrik Kilit (Parmak İzi/Yüz) ve seçilebilir sıcaklık eşiği (38–45°C)\n• 30 günlük etkileşimli eğilim grafiği, PNG Odak Kartı paylaşımı ve tempo duyarlı tahmin\n• Widget'ta tek dokunuşla 25 dk Pomodoro, 15/25/45/60 dk odak ve Sabah Günaydın özeti\n• Rütbe atlama kutlaması, akıllı kedi baloncuğu, hızlı hedef çipleri ve arama vurgulama"
       "2.15" -> "• 120 Hz animasyonlu Seri Rank Sistemi & canlı tepkili kedi maskotu\n• Aylık 2 haklı Seri Koruma Kalkanı ve Medya/Video oynatılırken duraklatma\n• Tek sekmeli İstatistikler kartı, tablet 2 sütunlu Bento düzeni & %80 uygulama limit uyarısı\n• Samsung One UI Maksimum Güç Tasarrufu, R8 ve pil/UI kararlılık düzeltmeleri"
       "2.14" -> "• İstisna uygulamalar artık günlük ekran süresinden düşülüyor\n• FocusLock'un kendi açık kalma süresi ekran süresine sayılmıyor\n• Sistem arayüzü/izin pencerelerinin istisna uygulamayı maskeleme hatası giderildi"
       "2.13" -> "• Odak Halkası + Kilit yeni uygulama logosu\n• En popüler 10 küresel dil desteği (toplam 12 dil + Sistem)\n• Yeni kaydırılabilir Dil Seçici penceresi"
@@ -868,6 +902,39 @@ object TrStrings : AppStringsData {
     "Her gün yeni bir rütbeye bir adım daha 🏆"
   )
   override val catSleepyQuote = "Uykum geldi… Telefonu bırakıp dinlenme zamanı! 😴🐾"
+  override val tempThreshTitleFmt: (Int) -> String = { c -> "Sıcaklık Koruması (${c}°C+)" }
+  override val tempThreshSubFmt: (Int) -> String = { c -> "Pil ${c}°C üstüne çıkarsa süreyi beklemeden geç" }
+  override val focusLockStrict = "Katı Kilit"
+  override val strictLockActiveToast = "Katı Odak Kilidi aktif — günlük sıfırlamaya kadar ertelenemez veya artırılamaz"
+  override val strictLockBlockedNotice = "Katı Kilit aktif (Erteleme kapalı)"
+  override val rankUpNotifTitle = "Yeni Rütbe Açıldı!"
+  override val rankUpNotifBodyFmt: (String, Int) -> String = { rank, days -> "Tebrikler! $days günlük seri ile $rank rütbesine ulaştın." }
+  override val rankUpBannerFmt: (String) -> String = { rank -> "Yeni Rütbe: $rank! Harika gidiyorsun." }
+  override val monthlyTrendLabel = "30 Günlük Eğilim"
+  override val onboardingLangBtn = "Dil"
+  override val shareCardBtn = "Kartı Paylaş"
+  override val widgetPomodoroStartBtn = "▶ 25 dk"
+  override val widgetPomodoroStopBtn = "⏹ Durdur"
+  override val quickTargetLabel = "Hızlı Hedef"
+  override val catPaceLessFmt: (Int) -> String = { p -> "Normalden %$p daha az ekran süresi, harika! 🐾" }
+  override val catPaceMoreFmt: (Int) -> String = { p -> "Bugün tempo +%$p yüksek, dikkat! 👀" }
+  override val catNearLimitFmt: (Int) -> String = { m -> "Hedefe yalnızca $m dk kaldı! ⏳" }
+  override val oemDiagTitle = "OEM Geçiş Yöntemi"
+  override val oemDiagMethodSecure = "Secure Settings (Doğrudan)"
+  override val oemDiagMethodAcc = "Erişilebilirlik Otomasyonu"
+  override val oemDiagMethodFallback = "Sistem Pil Ekranı (Yedek)"
+  override val focusLockBiometric = "Biyometrik"
+  override val biometricPromptSub = "Devam etmek için parmak izi veya yüz doğrulaması yapın"
+  override val biometricUnavailableToast = "Biyometrik doğrulama kullanılamıyor"
+  override val morningSummaryTitle = "Sabah Günaydın Özeti"
+  override val morningSummarySub = "Sabah ilk açılışta seri ve bugünkü hedefi bildir"
+  override val morningNotifTitle = "Günaydın! Yeni Odak Günü ☀️"
+  override val morningNotifBodyFmt: (Int, Int) -> String = { streak, target -> "Seri: $streak gün • Bugünkü hedef: $target dk" }
+  override val freeze1hChip = "1 sa"
+  override val freeze3hChip = "3 sa"
+  override val freezeUntilMorningChip = "Yarın 08:00"
+  override val freezeUntilFmt: (String) -> String = { t -> "$t'e kadar donduruldu" }
+  override val catNameHint = "Maskot adı (örn. Mırnav)"
 }
 
 object EnStrings : AppStringsData {
@@ -1126,7 +1193,7 @@ object EnStrings : AppStringsData {
   override val guide2Title = "2. Background Reliability"
   override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → System, Diagnostics & Help ($oem)." }
   override val guide3Title = "3. Quick Tiles & Widgets"
-  override val guide3Body = "Add the 'FocusLock' and 'Freeze Mode' Quick Settings tiles or the 4x2 / 2x1 Mini Widget to your home screen, and try Focus Timer & Charge Guard."
+  override val guide3Body = "Add the 'FocusLock' and 'Freeze Mode' Quick Settings tiles or the 4x2 (with Pomodoro toggle) / 2x1 Mini Widget, and try Focus Timer (15/25/45/60m), Strict/Biometric Lock, Shareable PNG Card & Charge Guard."
   override val understood = "Got it"
   override val newVersionTitleFmt: (String) -> String = { v -> "New Update Available (v$v)" }
   override val versionCompareFmt: (String, String) -> String = { cur, next -> "Current: v$cur → New: v$next" }
@@ -1227,6 +1294,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.16" -> "• Strict & Biometric Focus Lock plus selectable temperature guard (38–45°C)\n• Interactive 30-day trend bars, shareable PNG Focus Card & pace-aware ETA\n• Widget 1-tap 25m Pomodoro, 15/25/45/60m focus timer & Morning Focus Briefing\n• Rank-up celebration, smart mascot bubble, quick target chips & search highlighting"
       "2.15" -> "• 120 Hz animated Streak Rank System & reactive interactive cat mascot\n• Monthly Streak Freeze Shield (2x/mo) & Pause During Media Playback\n• Unified tabbed Statistics card, tablet 2-column Bento layout & 80% app quota alert\n• Samsung One UI Maximum Power Saving, R8 & stability fixes"
       "2.14" -> "• Exempt apps are now excluded from today's screen-time counter\n• FocusLock itself is excluded from screen-time tracking\n• Fixed transient system overlays & midnight boundary masking exempt apps"
       "2.13" -> "• New Focus Ring + Padlock app icon\n• Added 10 top global languages (12 languages + System)\n• New scrollable Language Picker dialog"
@@ -1305,6 +1373,39 @@ object EnStrings : AppStringsData {
     "One more day closer to the next rank! 🏆"
   )
   override val catSleepyQuote = "Getting sleepy… Time to put the phone down! 😴🐾"
+  override val tempThreshTitleFmt: (Int) -> String = { c -> "Temperature Guard (${c}°C+)" }
+  override val tempThreshSubFmt: (Int) -> String = { c -> "Switch immediately if battery temperature exceeds ${c}°C" }
+  override val focusLockStrict = "Strict"
+  override val strictLockActiveToast = "Strict Focus Lock is active — cannot snooze or raise limit until daily reset"
+  override val strictLockBlockedNotice = "Strict Lock active (Snooze disabled)"
+  override val rankUpNotifTitle = "New Rank Unlocked!"
+  override val rankUpNotifBodyFmt: (String, Int) -> String = { rank, days -> "Congrats! You reached $rank with a $days-day streak." }
+  override val rankUpBannerFmt: (String) -> String = { rank -> "Rank Up: $rank! Keep the streak alive." }
+  override val monthlyTrendLabel = "30-Day Trend"
+  override val onboardingLangBtn = "Language"
+  override val shareCardBtn = "Share Card"
+  override val widgetPomodoroStartBtn = "▶ 25m"
+  override val widgetPomodoroStopBtn = "⏹ Stop"
+  override val quickTargetLabel = "Quick Target"
+  override val catPaceLessFmt: (Int) -> String = { p -> "$p% less screen time than usual, purr! 🐾" }
+  override val catPaceMoreFmt: (Int) -> String = { p -> "Pace is +$p% higher today, stay sharp! 👀" }
+  override val catNearLimitFmt: (Int) -> String = { m -> "Only $m min left to daily limit! ⏳" }
+  override val oemDiagTitle = "OEM Switch Method"
+  override val oemDiagMethodSecure = "Secure Settings (Direct)"
+  override val oemDiagMethodAcc = "Accessibility Automation"
+  override val oemDiagMethodFallback = "System Battery Screen (Fallback)"
+  override val focusLockBiometric = "Biometric"
+  override val biometricPromptSub = "Authenticate with fingerprint or face to continue"
+  override val biometricUnavailableToast = "Biometric authentication unavailable"
+  override val morningSummaryTitle = "Morning Focus Briefing"
+  override val morningSummarySub = "Notify your streak and today's goal on first morning unlock"
+  override val morningNotifTitle = "Good Morning! Fresh Focus Day ☀️"
+  override val morningNotifBodyFmt: (Int, Int) -> String = { streak, target -> "Streak: $streak d • Today's goal: $target min" }
+  override val freeze1hChip = "1h"
+  override val freeze3hChip = "3h"
+  override val freezeUntilMorningChip = "08:00 AM"
+  override val freezeUntilFmt: (String) -> String = { t -> "Paused until $t" }
+  override val catNameHint = "Mascot name (e.g. Whiskers)"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }

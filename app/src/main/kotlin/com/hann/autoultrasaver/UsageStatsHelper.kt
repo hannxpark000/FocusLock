@@ -33,7 +33,8 @@ data class MonthlyStats(
   val avgDailyMinutes: Int,
   val goalMetPct: Int,
   val peakDayLabel: String,
-  val peakMinutes: Int
+  val peakMinutes: Int,
+  val dailyMinutes: List<Int> = emptyList()
 )
 
 object UsageStatsHelper {
@@ -379,6 +380,14 @@ object UsageStatsHelper {
     return (((todaySeconds.toDouble() - expectedNow) / expectedNow) * 100.0).toInt()
   }
 
+  fun computePaceAdjustedSeconds(remainingSeconds: Long, paceDeltaPct: Int?): Long {
+    if (remainingSeconds <= 0L) return 0L
+    if (paceDeltaPct == null || paceDeltaPct == 0) return remainingSeconds
+    // Higher positive paceDeltaPct means faster usage -> shorter time remaining.
+    val factor = (1.0 + (paceDeltaPct.coerceIn(-40, 80) / 100.0)).coerceIn(0.6, 1.8)
+    return (remainingSeconds.toDouble() / factor).toLong().coerceAtLeast(60L)
+  }
+
   private fun ensurePastCache(context: Context, todayKey: String, localeTag: String): List<DailyUsageEntry> {
     if (cachedPastDayKey == todayKey && cachedPast6Days.isNotEmpty()) {
       return cachedPast6Days
@@ -622,11 +631,13 @@ object UsageStatsHelper {
     val goalMetCount = allEntries.count { it.second <= targetMinutes }
     val goalPct = if (allEntries.isEmpty()) 100 else (goalMetCount * 100) / allEntries.size
     val peak = allEntries.maxByOrNull { it.second } ?: (todayLabel to 0)
+    val dailySeries = pastMinutes.toList() + todayMin
     return MonthlyStats(
       avgDailyMinutes = avg,
       goalMetPct = goalPct,
       peakDayLabel = peak.first,
-      peakMinutes = peak.second
+      peakMinutes = peak.second,
+      dailyMinutes = dailySeries
     )
   }
 

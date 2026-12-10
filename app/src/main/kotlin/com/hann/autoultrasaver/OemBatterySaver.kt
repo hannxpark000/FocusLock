@@ -85,6 +85,29 @@ object OemBatterySaver {
     }
   }
 
+  fun accessibilityPathHint(
+    family: OemFamily = currentOemFamily(),
+    english: Boolean = false
+  ): String {
+    return if (english) {
+      when (family) {
+        OemFamily.XIAOMI -> "Settings -> Additional settings -> Accessibility -> Downloaded apps -> FocusLock"
+        OemFamily.SAMSUNG -> "Settings -> Accessibility -> Installed apps -> FocusLock"
+        OemFamily.OPLUS -> "Settings -> Additional settings -> Accessibility -> Downloaded services -> FocusLock"
+        OemFamily.HUAWEI_HONOR -> "Settings -> Accessibility features -> Accessibility -> Installed services -> FocusLock"
+        OemFamily.PIXEL_AOSP -> "Settings -> Accessibility -> Downloaded apps -> FocusLock"
+      }
+    } else {
+      when (family) {
+        OemFamily.XIAOMI -> "Ayarlar -> Ek ayarlar -> Erişilebilirlik -> İndirilen uygulamalar -> FocusLock"
+        OemFamily.SAMSUNG -> "Ayarlar -> Erişilebilirlik -> Yüklü uygulamalar -> FocusLock"
+        OemFamily.OPLUS -> "Ayarlar -> Ek ayarlar -> Erişilebilirlik -> İndirilen hizmetler -> FocusLock"
+        OemFamily.HUAWEI_HONOR -> "Ayarlar -> Erişilebilirlik özellikleri -> Erişilebilirlik -> Yüklü hizmetler -> FocusLock"
+        OemFamily.PIXEL_AOSP -> "Ayarlar -> Erişilebilirlik -> İndirilen uygulamalar -> FocusLock"
+      }
+    }
+  }
+
   fun isUltraSaverActive(
     context: Context,
     family: OemFamily = currentOemFamily()

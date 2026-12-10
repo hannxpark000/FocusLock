@@ -67,19 +67,37 @@ fun AutoUltraSaverTheme(
       onSecondaryContainer = if (darkTheme) Color.White else accent
     )
   }
-  val finalScheme = if (darkTheme && amoledDark) {
-    themedScheme.copy(
+  val finalScheme = when {
+    darkTheme && amoledDark -> themedScheme.copy(
       background = Color.Black,
-      surface = Color(0xFF111111),
-      surfaceVariant = Color(0xFF1E1E1E),
-      surfaceContainer = Color(0xFF0B0B0B),
+      surface = Color(0xFF0A0D10),
+      surfaceVariant = Color(0xFF14181E),
+      surfaceContainer = Color(0xFF080A0C),
       surfaceContainerLowest = Color.Black,
       surfaceTint = Color.Transparent,
-      outlineVariant = effectiveAccent.copy(alpha = 0.28f),
+      outlineVariant = Color.White.copy(alpha = 0.08f),
       primary = effectiveAccent
     )
-  } else {
-    themedScheme
+    darkTheme -> themedScheme.copy(
+      background = Color(0xFF07090B),
+      surface = Color(0xFF0E1217),
+      surfaceVariant = Color(0xFF171C24),
+      surfaceContainer = Color(0xFF0B0E12),
+      surfaceContainerLowest = Color(0xFF07090B),
+      surfaceTint = Color.Transparent,
+      outlineVariant = Color.White.copy(alpha = 0.08f),
+      primary = effectiveAccent
+    )
+    else -> themedScheme.copy(
+      background = Color(0xFFF6F8FA),
+      surface = Color.White,
+      surfaceVariant = Color(0xFFEEF2F6),
+      surfaceContainer = Color(0xFFF1F5F9),
+      surfaceContainerLowest = Color(0xFFF6F8FA),
+      surfaceTint = Color.Transparent,
+      outlineVariant = Color.Black.copy(alpha = 0.09f),
+      primary = effectiveAccent
+    )
   }
 
   MaterialTheme(

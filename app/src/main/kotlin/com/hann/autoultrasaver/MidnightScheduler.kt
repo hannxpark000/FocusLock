@@ -135,8 +135,11 @@ class MidnightResetReceiver : BroadcastReceiver() {
           set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val topApp = UsageStatsHelper.getTopAppNameInRange(appCtx, weekStartMs, nowMs) ?: "-"
+        val streak = SaverPrefs.getStoredStreakDays(appCtx)
+        val rankName = StreakRankHelper.tierName(StreakRankHelper.currentTier(streak)?.level ?: 0, s)
         val totalStr = "${totalSec / 3600} ${s.hrUnit} ${(totalSec % 3600) / 60} ${s.minUnit}"
-        NotificationHelper.showWeeklySummary(appCtx, totalStr, topApp)
+        val enrichedTotal = "$totalStr • 🔥 $streak ${s.streakLabel} ($rankName)"
+        NotificationHelper.showWeeklySummary(appCtx, enrichedTotal, topApp)
         SaverPrefs.markWeeklySummarySentThisWeek(appCtx)
       }
 

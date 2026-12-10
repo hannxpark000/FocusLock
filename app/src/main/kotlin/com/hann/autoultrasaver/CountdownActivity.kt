@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -222,6 +223,7 @@ private fun CountdownWarningScreen(
   var secondsLeft by remember { mutableIntStateOf(totalSeconds) }
   var showFocusChallenge by remember { mutableStateOf(false) }
   val s = LocalAppStrings.current
+  val context = androidx.compose.ui.platform.LocalContext.current
 
   LaunchedEffect(showFocusChallenge) {
     while (secondsLeft > 0 && !showFocusChallenge) {
@@ -236,6 +238,15 @@ private fun CountdownWarningScreen(
   Column(
     modifier = Modifier
       .fillMaxSize()
+      .background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+          listOf(
+            Color(0xFF064E3B).copy(alpha = 0.24f),
+            MaterialTheme.colorScheme.background,
+            MaterialTheme.colorScheme.background
+          )
+        )
+      )
       .systemBarsPadding()
       .verticalScroll(rememberScrollState())
       .padding(28.dp),
@@ -244,7 +255,7 @@ private fun CountdownWarningScreen(
   ) {
     OutlinedCard(
       shape = RoundedCornerShape(28.dp),
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
       colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
       modifier = Modifier.fillMaxWidth()
     ) {
@@ -297,7 +308,7 @@ private fun CountdownWarningScreen(
           )
           Text(
             text = "$secondsLeft",
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = Color(0xFF059669)
           )
@@ -327,7 +338,20 @@ private fun CountdownWarningScreen(
                 .combinedClickable(
                   onClick = {},
                   onLongClick = {
-                    if (focusLockMode == 0) onSnooze() else showFocusChallenge = true
+                    when (focusLockMode) {
+                      0 -> onSnooze()
+                      4 -> showSystemBiometricPrompt(
+                        context = context,
+                        title = s.focusUnlockTitle,
+                        subtitle = s.biometricPromptSub,
+                        cancelLabel = s.close,
+                        onSuccess = onSnooze,
+                        onUnavailable = {
+                          Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
+                        }
+                      )
+                      else -> showFocusChallenge = true
+                    }
                   }
                 )
             ) {
@@ -341,13 +365,33 @@ private fun CountdownWarningScreen(
           } else {
             OutlinedButton(
               onClick = {
-                if (focusLockMode == 0) onSnooze() else showFocusChallenge = true
+                when (focusLockMode) {
+                  0 -> onSnooze()
+                  4 -> showSystemBiometricPrompt(
+                    context = context,
+                    title = s.focusUnlockTitle,
+                    subtitle = s.biometricPromptSub,
+                    cancelLabel = s.close,
+                    onSuccess = onSnooze,
+                    onUnavailable = {
+                      Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
+                    }
+                  )
+                  else -> showFocusChallenge = true
+                }
               },
               enabled = canSnooze,
               shape = RoundedCornerShape(14.dp),
               modifier = Modifier.weight(1f)
             ) {
-              Text(if (canSnooze) s.snoozeBtnFmt(snoozeMinutes) else s.quotaReachedBtn)
+              Text(
+                text = when {
+                  focusLockMode == 3 -> s.strictLockBlockedNotice
+                  canSnooze -> s.snoozeBtnFmt(snoozeMinutes)
+                  else -> s.quotaReachedBtn
+                },
+                maxLines = 1
+              )
             }
           }
           Button(

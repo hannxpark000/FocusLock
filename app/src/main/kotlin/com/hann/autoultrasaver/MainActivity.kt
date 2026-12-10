@@ -25,6 +25,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -236,6 +238,8 @@ class MainActivity : ComponentActivity() {
       val lowBattUltraPct = SaverPrefs.getLowBatteryUltraPercent(ctx)
       val disableNormalOnCharge = SaverPrefs.isAutoDisableNormalOnCharge(ctx)
       val vacationMode = SaverPrefs.isVacationMode(ctx)
+      val vacationUntilMs = SaverPrefs.getVacationUntilMs(ctx)
+      val catName = SaverPrefs.getCatName(ctx)
       val autoMidnight = SaverPrefs.isAutoDisableAtMidnight(ctx)
       val resetHour = SaverPrefs.getResetHour(ctx)
       val maxSnoozes = SaverPrefs.getMaxDailySnoozes(ctx)
@@ -251,6 +255,7 @@ class MainActivity : ComponentActivity() {
       val battThreshEnabled = SaverPrefs.isBatteryThresholdEnabled(ctx)
       val battThreshPct = SaverPrefs.getBatteryThresholdPercent(ctx)
       val tempThreshEnabled = SaverPrefs.isTempThresholdEnabled(ctx)
+      val tempThreshCelsius = SaverPrefs.getTempThresholdCelsius(ctx)
       val scheduleEnabled = SaverPrefs.isScheduleEnabled(ctx)
       val startHour = SaverPrefs.getScheduleStartHour(ctx)
       val endHour = SaverPrefs.getScheduleEndHour(ctx)
@@ -287,6 +292,7 @@ class MainActivity : ComponentActivity() {
       val autoBackupTreeUri = SaverPrefs.getAutoBackupTreeUri(ctx)
       val eveningSummaryEnabled = SaverPrefs.isEveningSummaryEnabled(ctx)
       val eveningSummaryHour = SaverPrefs.getEveningSummaryHour(ctx)
+      val morningSummaryEnabled = SaverPrefs.isMorningSummaryEnabled(ctx)
       val chargingScreenSec = SaverPrefs.getChargingScreenSecondsToday(ctx)
       val customCountdownMsg = SaverPrefs.getCustomCountdownMessage(ctx)
       val breakWindowEnabled = SaverPrefs.isBreakWindowEnabled(ctx)
@@ -318,6 +324,12 @@ class MainActivity : ComponentActivity() {
       val monthlyStats = if (hasAccess) UsageStatsHelper.getMonthlyStats(ctx, effectiveTarget, insights.totalSeconds) else null
       val recentStreak = StreakRankHelper.computeRecentHistoryStreak(history, effectiveTarget * 60L)
       val streak = if (hasAccess) SaverPrefs.reconcileStreakDays(ctx, recentStreak) else 0
+      val newRankLevel = if (hasAccess) SaverPrefs.consumeNewRankCelebrationLevel(ctx, streak) else null
+      if (newRankLevel != null) {
+        val sLoc = AppStrings.fromContext(ctx)
+        val rankName = StreakRankHelper.tierName(newRankLevel, sLoc)
+        NotificationHelper.showRankUpCelebration(ctx, sLoc.rankUpNotifTitle, sLoc.rankUpNotifBodyFmt(rankName, streak))
+      }
 
       if (rescheduleAlarms) {
         MidnightScheduler.scheduleNextMidnight(ctx)
@@ -366,6 +378,8 @@ class MainActivity : ComponentActivity() {
           lowBatteryUltraPercent = lowBattUltraPct,
           autoDisableNormalOnCharge = disableNormalOnCharge,
           isVacationMode = vacationMode,
+          vacationUntilMs = vacationUntilMs,
+          catName = catName,
           isAutoDisableAtMidnight = autoMidnight,
           resetHour = resetHour,
           maxDailySnoozes = maxSnoozes,
@@ -417,6 +431,8 @@ class MainActivity : ComponentActivity() {
           autoUpdateCheckEnabled = autoUpdateCheck,
           focusLockMode = focusLockMode,
           focusLockPin = focusLockPin,
+          pendingRankCelebrationLevel = newRankLevel ?: it.pendingRankCelebrationLevel,
+          tempThresholdCelsius = tempThreshCelsius,
           widgetTheme = widgetTheme,
           weeklySummaryEnabled = weeklySummary,
           dndOnSaverEnabled = dndOnSaver,
@@ -435,6 +451,7 @@ class MainActivity : ComponentActivity() {
           autoBackupTreeUri = autoBackupTreeUri,
           eveningSummaryEnabled = eveningSummaryEnabled,
           eveningSummaryHour = eveningSummaryHour,
+          morningSummaryEnabled = morningSummaryEnabled,
           chargingScreenSecondsToday = chargingScreenSec,
           paceDeltaPct = paceDelta,
           customCountdownMessage = customCountdownMsg,
@@ -519,12 +536,21 @@ private fun AutoUltraSaverAppContent(
   var showPrivacyDialog by remember { mutableStateOf(false) }
   var pendingProtectedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
   var showResetConfirmDialog by remember { mutableStateOf(false) }
+  var showOnboardingLanguageDialog by remember { mutableStateOf(false) }
 
   fun runProtected(action: () -> Unit) {
-    if (state.focusLockMode == 0) {
-      action()
-    } else {
-      pendingProtectedAction = action
+    when (state.focusLockMode) {
+      0 -> action()
+      3 -> Toast.makeText(context, s.strictLockActiveToast, Toast.LENGTH_SHORT).show()
+      4 -> showSystemBiometricPrompt(
+        context = context,
+        title = s.focusUnlockTitle,
+        subtitle = s.biometricPromptSub,
+        cancelLabel = s.close,
+        onSuccess = action,
+        onUnavailable = { Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show() }
+      )
+      else -> pendingProtectedAction = action
     }
   }
   var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
@@ -621,25 +647,68 @@ private fun AutoUltraSaverAppContent(
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     bottomBar = {
-      NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
       ) {
-        AppSection.entries.forEach { section ->
-          val navIcon = when (section) {
-            AppSection.HOME -> Icons.Rounded.Home
-            AppSection.CONDITIONS -> Icons.Rounded.Build
-            AppSection.SETTINGS -> Icons.Rounded.Settings
+        Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+          tonalElevation = 4.dp,
+          shadowElevation = 6.dp,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            AppSection.entries.forEach { section ->
+              val selected = currentSection == section
+              val navIcon = when (section) {
+                AppSection.HOME -> Icons.Rounded.Home
+                AppSection.CONDITIONS -> Icons.Rounded.Build
+                AppSection.SETTINGS -> Icons.Rounded.Settings
+              }
+              val pillBg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
+                animationSpec = tween(200),
+                label = "nav_pill"
+              )
+              val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+              Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = pillBg,
+                modifier = Modifier
+                  .weight(1f)
+                  .clip(RoundedCornerShape(22.dp))
+                  .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    currentSectionOrdinal = section.ordinal
+                  }
+              ) {
+                Column(
+                  modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                  Icon(navIcon, contentDescription = sectionTitle(section, s), tint = contentColor, modifier = Modifier.size(20.dp))
+                  Text(
+                    text = sectionTitle(section, s),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+            }
           }
-          NavigationBarItem(
-            selected = currentSection == section,
-            onClick = {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              currentSectionOrdinal = section.ordinal
-            },
-            icon = { Icon(navIcon, contentDescription = sectionTitle(section, s)) },
-            label = { Text(sectionTitle(section, s), maxLines = 1) }
-          )
         }
       }
     }
@@ -676,18 +745,19 @@ private fun AutoUltraSaverAppContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f)
           ) {
-            Box(
-              modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(EmeraldDark),
-              contentAlignment = Alignment.Center
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+              modifier = Modifier.size(40.dp)
             ) {
-              Image(
-                painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                modifier = Modifier.size(40.dp)
-              )
+              Box(contentAlignment = Alignment.Center) {
+                Image(
+                  painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                  contentDescription = null,
+                  modifier = Modifier.size(38.dp)
+                )
+              }
             }
             Column {
               Text(
@@ -702,14 +772,36 @@ private fun AutoUltraSaverAppContent(
               )
             }
           }
-          IconButton(onClick = { showGuideDialog = true }) {
-            Icon(Icons.Rounded.Info, contentDescription = s.usageGuide, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val headerTier = StreakRankHelper.currentTier(state.streakDays)
+            Surface(
+              shape = RoundedCornerShape(999.dp),
+              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+              modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { currentSectionOrdinal = AppSection.HOME.ordinal }
+            ) {
+              Text(
+                text = "${headerTier?.emoji ?: "🔥"} ${state.streakDays}",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+              )
+            }
+            IconButton(onClick = { showGuideDialog = true }) {
+              Icon(Icons.Rounded.Info, contentDescription = s.usageGuide, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
           }
         }
 
         AnimatedContent(
           targetState = currentSection,
-          transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+          transitionSpec = {
+            (fadeIn(tween(200)) + androidx.compose.animation.slideInHorizontally(tween(220)) {
+              if (targetState.ordinal >= initialState.ordinal) it / 8 else -it / 8
+            }) togetherWith fadeOut(tween(140))
+          },
           label = "section_switch"
         ) { targetSection ->
           Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -810,11 +902,24 @@ private fun AutoUltraSaverAppContent(
         SaverPrefs.setTargetMinutes(context, min, state.elapsedSeconds)
         onSettingsChanged()
       },
+      onOpenLanguagePicker = { showOnboardingLanguageDialog = true },
       onDone = {
         SaverPrefs.setOnboardingDone(context, true)
         SaverPrefs.setLastSeenVersionCode(context, UpdateChecker.currentVersionCode(context))
         showOnboarding = false
       }
+    )
+  }
+
+  if (showOnboardingLanguageDialog) {
+    LanguagePickerDialog(
+      selectedLanguage = state.appLanguage,
+      onSelect = { lang ->
+        SaverPrefs.setAppLanguage(context, lang)
+        UsageStatsHelper.invalidateCaches()
+        onSettingsChanged()
+      },
+      onDismiss = { showOnboardingLanguageDialog = false }
     )
   }
 
@@ -1035,6 +1140,11 @@ private fun HomeSection(
         }
         if ((state.saverMode == 0 || state.saverMode == 2) && !state.isAccessibilityEnabled) {
           Text(s.accPermDesc, style = MaterialTheme.typography.bodySmall)
+          Text(
+            text = OemBatterySaver.accessibilityPathHint(english = s.isEnglish),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+          )
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { try { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {} }, shape = RoundedCornerShape(12.dp)) {
               Text(s.openAccPerm)
@@ -1108,27 +1218,84 @@ private fun HomeSection(
     }
   }
 
+  // Rank-Up Celebration Banner
+  val celebratedLevel = state.pendingRankCelebrationLevel
+  if (celebratedLevel != null) {
+    val rankName = StreakRankHelper.tierName(celebratedLevel, s)
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(
+          text = "🏆 ${s.rankUpBannerFmt(rankName)}",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+          modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
+        TextButton(onClick = { SaverPrefs.dismissRankCelebration() }) {
+          Text(s.close)
+        }
+      }
+    }
+  }
+
   // Hero Screen-Time Card
   val catMood = CatMood.fromUsageRatio(state.elapsedSeconds.toFloat() / targetSeconds.toFloat())
   var catTapCount by remember { mutableIntStateOf(0) }
   var showRankDialog by remember { mutableStateOf(false) }
 
   val heroCard: @Composable () -> Unit = {
+  val syncAlpha by animateFloatAsState(
+    targetValue = if (state.hasInitialSync) 1f else 0.65f,
+    animationSpec = tween(260),
+    label = "sync_alpha"
+  )
   OutlinedCard(
     shape = RoundedCornerShape(24.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-    modifier = Modifier.fillMaxWidth()
+    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = syncAlpha }
   ) {
-    Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(
+      modifier = Modifier
+        .background(
+          androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(primaryColor.copy(alpha = 0.05f), MaterialTheme.colorScheme.surface)
+          )
+        )
+        .padding(22.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(s.todayScreenTime, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        StatusPill(
-          isReady = allPermissionsReady && state.isAutoMonitorEnabled && !state.isVacationMode,
-          triggeredToday = state.triggeredToday,
-          isSnoozed = isSnoozed,
-          isVacation = state.isVacationMode
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          val pctDone = ((state.elapsedSeconds * 100L) / targetSeconds).toInt().coerceIn(0, 999)
+          Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = gaugeColor.copy(alpha = 0.14f)
+          ) {
+            Text(
+              text = "%$pctDone",
+              style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+              fontWeight = FontWeight.Bold,
+              color = gaugeColor,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+          }
+          StatusPill(
+            isReady = allPermissionsReady && state.isAutoMonitorEnabled && !state.isVacationMode,
+            triggeredToday = state.triggeredToday,
+            isSnoozed = isSnoozed,
+            isVacation = state.isVacationMode
+          )
+        }
       }
 
       val animatedProgress by animateFloatAsState(
@@ -1143,20 +1310,50 @@ private fun HomeSection(
       )
 
       if (state.useCircularGauge) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-          Box(contentAlignment = Alignment.Center, modifier = Modifier.size(184.dp)) {
-            CircularProgressIndicator(
-              progress = { animatedProgress },
-              strokeWidth = 12.dp,
-              strokeCap = StrokeCap.Round,
-              color = animatedGaugeColor,
-              trackColor = MaterialTheme.colorScheme.surfaceVariant,
-              modifier = Modifier.fillMaxSize()
-            )
+        val gaugeTrackColor = MaterialTheme.colorScheme.surfaceVariant
+        val gaugeEndColor = MaterialTheme.colorScheme.tertiary
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+          Box(contentAlignment = Alignment.Center, modifier = Modifier.size(192.dp)) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+              val strokePx = 12.dp.toPx()
+              val inset = strokePx / 2f
+              val arcSize = androidx.compose.ui.geometry.Size(size.width - strokePx, size.height - strokePx)
+              val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+              drawArc(
+                color = gaugeTrackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = StrokeCap.Round)
+              )
+              val innerInset = strokePx + 8.dp.toPx()
+              drawArc(
+                color = gaugeTrackColor.copy(alpha = 0.55f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset),
+                size = androidx.compose.ui.geometry.Size(size.width - innerInset * 2f, size.height - innerInset * 2f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+              )
+              drawArc(
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                  listOf(animatedGaugeColor, gaugeEndColor)
+                ),
+                startAngle = -90f,
+                sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = StrokeCap.Round)
+              )
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp)) {
               Text(
                 text = formatFriendlyDuration(state.elapsedSeconds, s),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = if (isOverLimit) OverLimitRed else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1173,7 +1370,7 @@ private fun HomeSection(
       } else {
         Text(
           text = formatFriendlyDuration(state.elapsedSeconds, s),
-          style = MaterialTheme.typography.headlineMedium,
+          style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
           fontWeight = FontWeight.Bold,
           color = if (isOverLimit) OverLimitRed else MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
@@ -1201,7 +1398,7 @@ private fun HomeSection(
             }
             state.blockReason != null -> state.blockReason
             remainingSeconds == 0L -> s.limitReachedReady
-            else -> s.remainingFmt(formatFriendlyDuration(remainingSeconds, s), estimateTriggerTime(remainingSeconds))
+            else -> s.remainingFmt(formatFriendlyDuration(remainingSeconds, s), estimateTriggerTime(remainingSeconds, state.paceDeltaPct))
           },
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1209,152 +1406,35 @@ private fun HomeSection(
         )
         Text(s.targetFmt(formatTargetLabel(state.effectiveTargetMinutes, s)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = primaryColor)
       }
-      if (state.rolloverBonusMinutes > 0) {
-        Text(
-          text = s.rolloverBonusFmt(state.rolloverBonusMinutes),
-          style = MaterialTheme.typography.labelSmall,
-          color = primaryColor,
-          fontWeight = FontWeight.Medium
-        )
-      }
-      if (state.todayBonusMinutes > 0) {
-        Text(
-          text = s.todayBonusFmt(state.todayBonusMinutes),
-          style = MaterialTheme.typography.labelSmall,
-          color = primaryColor,
-          fontWeight = FontWeight.Medium
-        )
-      }
-      state.paceDeltaPct?.let { delta ->
-        if (kotlin.math.abs(delta) >= 5) {
-          val paceText = if (delta > 0) s.paceFasterFmt(delta) else s.paceSlowerFmt(-delta)
-          val paceColor = if (delta > 0) Color(0xFFD97706) else primaryColor
-          Text(
-            text = paceText,
-            style = MaterialTheme.typography.labelSmall,
-            color = paceColor,
-            fontWeight = FontWeight.Medium
-          )
-        }
-      }
-      if (state.chargingScreenSecondsToday >= 60L) {
-        Text(
-          text = s.chargingUsageFmt(formatFriendlyDuration(state.chargingScreenSecondsToday, s)),
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-      }
-
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MiniStatChip(s.unlocksLabel, "${state.unlockCountToday}", Modifier.weight(1f))
-        MiniStatChip(s.sessionLabel, if (state.avgSessionMinutes > 0) "${state.avgSessionMinutes} ${s.minUnit}" else "-", Modifier.weight(1f))
-        MiniStatChip(s.streakLabel, s.streakDaysFmt(state.streakDays), Modifier.weight(1f))
-      }
-
-      val currentRank = StreakRankHelper.currentTier(state.streakDays)
-      val nextRank = StreakRankHelper.nextTier(state.streakDays)
-      val rankFrac = StreakRankHelper.progressToNext(state.streakDays)
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
-          .clickable { showRankDialog = true }
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          RankCatMascot(
-            rankLevel = currentRank?.level ?: 0,
-            accentColor = primaryColor,
-            modifier = Modifier
-              .clip(RoundedCornerShape(12.dp))
-              .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                catTapCount += 1
-                val msg = if (catMood == CatMood.SLEEPY) s.catSleepyQuote
-                else s.catTapQuotes[(catTapCount - 1) % s.catTapQuotes.size]
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-              },
-            size = 46.dp,
-            mood = catMood,
-            tapTrigger = catTapCount
-          )
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "${currentRank?.emoji ?: "🌱"} ${StreakRankHelper.tierName(currentRank?.level ?: 0, s)}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = primaryColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
-              )
-              Text(
-                text = if (nextRank != null) {
-                  s.rankNextGoalFmt(StreakRankHelper.tierName(nextRank.level, s).substringBefore(" •"), (nextRank.minDays - state.streakDays).coerceAtLeast(1))
-                } else {
-                  s.rankMaxReached
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-            LinearProgressIndicator(
-              progress = { rankFrac },
-              color = primaryColor,
-              trackColor = MaterialTheme.colorScheme.surface,
-              strokeCap = StrokeCap.Round,
-              modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-            )
+      val metaPills = buildList<Pair<String, Color>> {
+        if (state.rolloverBonusMinutes > 0) add(s.rolloverBonusFmt(state.rolloverBonusMinutes).trim() to primaryColor)
+        if (state.todayBonusMinutes > 0) add(s.todayBonusFmt(state.todayBonusMinutes) to primaryColor)
+        state.paceDeltaPct?.let { delta ->
+          if (kotlin.math.abs(delta) >= 5) {
+            val paceText = if (delta > 0) s.paceFasterFmt(delta) else s.paceSlowerFmt(-delta)
+            val paceColor = if (delta > 0) Color(0xFFD97706) else primaryColor
+            add(paceText to paceColor)
           }
         }
+        if (state.chargingScreenSecondsToday >= 60L) {
+          add(s.chargingUsageFmt(formatFriendlyDuration(state.chargingScreenSecondsToday, s)) to MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
-      if (showRankDialog) {
-        RankTiersDialog(
-          streakDays = state.streakDays,
-          accentColor = primaryColor,
-          mood = catMood,
-          streakFreezeEnabled = state.streakFreezeEnabled,
-          freezesLeft = state.streakFreezesLeft,
-          onDismiss = { showRankDialog = false }
-        )
-      }
-
-      val activeRuleChips = buildList {
-        if (state.isVacationMode) add(s.statusFrozen)
-        if (state.pauseWhileCharging) add(s.pauseChargingTitle)
-        if (state.dndOnSaverEnabled) add("DND")
-        if (state.nightIdleEnabled) add(String.format(Locale.US, "%02d:00", state.nightIdleStartHour))
-        if (state.breakWindowEnabled) add(String.format(Locale.US, "%02d–%02d", state.breakStartHour, state.breakEndHour))
-        if (state.wifiRuleEnabled && state.wifiRules.isNotEmpty()) add("Wi-Fi (${state.wifiRules.size})")
-        if (state.chargeGuardEnabled) add("%${state.chargeGuardPercent}")
-      }
-      if (activeRuleChips.isNotEmpty()) {
+      if (metaPills.isNotEmpty()) {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          activeRuleChips.forEach { chipLabel ->
+          metaPills.forEach { (pillText, pillColor) ->
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+              color = pillColor.copy(alpha = 0.10f)
             ) {
               Text(
-                text = chipLabel,
+                text = pillText,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                color = pillColor,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
               )
             }
@@ -1383,6 +1463,9 @@ private fun HomeSection(
           ) { Text(s.cancelSnoozeButton, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
         } else {
           val canSnooze = state.maxDailySnoozes == 0 || state.snoozesUsedToday < state.maxDailySnoozes
+          val snoozeInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+          val snoozePressed by snoozeInteraction.collectIsPressedAsState()
+          val snoozeScale by animateFloatAsState(if (snoozePressed) 0.96f else 1f, label = "snooze_scale")
           OutlinedButton(
             onClick = {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1396,9 +1479,10 @@ private fun HomeSection(
               }
             },
             enabled = canSnooze,
+            interactionSource = snoozeInteraction,
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).graphicsLayer { scaleX = snoozeScale; scaleY = snoozeScale }
           ) {
             Text(
               if (canSnooze) s.snoozeBtnFmt(state.snoozeStepMinutes) else s.snoozeLimitReached,
@@ -1408,6 +1492,9 @@ private fun HomeSection(
             )
           }
         }
+        val bonusInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val bonusPressed by bonusInteraction.collectIsPressedAsState()
+        val bonusScale by animateFloatAsState(if (bonusPressed) 0.96f else 1f, label = "bonus_scale")
         OutlinedButton(
           onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1417,8 +1504,10 @@ private fun HomeSection(
             }
           },
           enabled = state.todayBonusMinutes < 120,
+          interactionSource = bonusInteraction,
           shape = RoundedCornerShape(14.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.graphicsLayer { scaleX = bonusScale; scaleY = bonusScale }
         ) {
           Text(s.extendToday30Btn, maxLines = 1, softWrap = false)
         }
@@ -1427,11 +1516,193 @@ private fun HomeSection(
   }
   }
 
+  // Dedicated Streak & Mascot Sanctuary Card
+  val rankCard: @Composable () -> Unit = {
+    val currentRank = StreakRankHelper.currentTier(state.streakDays)
+    val nextRank = StreakRankHelper.nextTier(state.streakDays)
+    val rankFrac = StreakRankHelper.progressToNext(state.streakDays)
+    val tierAccent = when (currentRank?.level ?: 0) {
+      1 -> Color(0xFFCD7F32)
+      2 -> Color(0xFF94A3B8)
+      3 -> Color(0xFFF59E0B)
+      4 -> Color(0xFF38BDF8)
+      5 -> Color(0xFFA855F7)
+      6 -> Color(0xFF10B981)
+      else -> primaryColor
+    }
+    OutlinedCard(
+      shape = RoundedCornerShape(20.dp),
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          MiniStatChip(s.unlocksLabel, "${state.unlockCountToday}", Modifier.weight(1f))
+          MiniStatChip(s.sessionLabel, if (state.avgSessionMinutes > 0) "${state.avgSessionMinutes} ${s.minUnit}" else "-", Modifier.weight(1f))
+          MiniStatChip(s.streakLabel, s.streakDaysFmt(state.streakDays), Modifier.weight(1f))
+        }
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = tierAccent.copy(alpha = 0.08f),
+          border = BorderStroke(1.dp, tierAccent.copy(alpha = 0.16f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { showRankDialog = true }
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            RankCatMascot(
+              rankLevel = currentRank?.level ?: 0,
+              accentColor = primaryColor,
+              modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  catTapCount += 1
+                  val msg = if (catMood == CatMood.SLEEPY) s.catSleepyQuote
+                  else s.catTapQuotes[(catTapCount - 1) % s.catTapQuotes.size]
+                  Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                },
+              size = 46.dp,
+              mood = catMood,
+              tapTrigger = catTapCount
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(
+                text = buildString {
+                  if (state.catName.isNotBlank()) append("${state.catName} • ")
+                  append("${currentRank?.emoji ?: "🌱"} ${StreakRankHelper.tierName(currentRank?.level ?: 0, s)}")
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = primaryColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = if (nextRank != null) {
+                    s.rankNextGoalFmt(StreakRankHelper.tierName(nextRank.level, s).substringBefore(" •"), (nextRank.minDays - state.streakDays).coerceAtLeast(1))
+                  } else {
+                    s.rankMaxReached
+                  },
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                Text(
+                  text = s.shareCardBtn,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = primaryColor,
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                      FeedbackHelper.shareFocusCardImage(
+                        context = context,
+                        streakDays = state.streakDays,
+                        todaySeconds = state.elapsedSeconds,
+                        targetMinutes = state.effectiveTargetMinutes,
+                        weekDeltaPct = state.weekOverWeekDeltaPct
+                      )
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+              }
+              LinearProgressIndicator(
+                progress = { rankFrac },
+                color = primaryColor,
+                trackColor = MaterialTheme.colorScheme.surface,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+              )
+            }
+          }
+        }
+        val catBubbleText = when {
+          catMood == CatMood.SLEEPY -> s.catSleepyQuote
+          remainingSeconds in 1L..900L -> s.catNearLimitFmt(((remainingSeconds + 59L) / 60L).toInt())
+          state.paceDeltaPct != null && state.paceDeltaPct <= -10 -> s.catPaceLessFmt(-state.paceDeltaPct)
+          state.paceDeltaPct != null && state.paceDeltaPct >= 15 -> s.catPaceMoreFmt(state.paceDeltaPct)
+          catTapCount > 0 -> s.catTapQuotes[(catTapCount - 1) % s.catTapQuotes.size]
+          else -> null
+        }
+        if (catBubbleText != null) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = primaryColor.copy(alpha = 0.08f),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Text(
+              text = catBubbleText,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+          }
+        }
+        val activeRuleChips = buildList {
+          if (state.isVacationMode) add(s.statusFrozen)
+          if (state.pauseWhileCharging) add(s.pauseChargingTitle)
+          if (state.dndOnSaverEnabled) add("DND")
+          if (state.nightIdleEnabled) add(String.format(Locale.US, "%02d:00", state.nightIdleStartHour))
+          if (state.breakWindowEnabled) add(String.format(Locale.US, "%02d–%02d", state.breakStartHour, state.breakEndHour))
+          if (state.wifiRuleEnabled && state.wifiRules.isNotEmpty()) add("Wi-Fi (${state.wifiRules.size})")
+          if (state.chargeGuardEnabled) add("%${state.chargeGuardPercent}")
+        }
+        if (activeRuleChips.isNotEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            activeRuleChips.forEach { chipLabel ->
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+              ) {
+                Text(
+                  text = chipLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+    if (showRankDialog) {
+      RankTiersDialog(
+        streakDays = state.streakDays,
+        accentColor = primaryColor,
+        mood = catMood,
+        streakFreezeEnabled = state.streakFreezeEnabled,
+        freezesLeft = state.streakFreezesLeft,
+        catName = state.catName,
+        onSaveCatName = { SaverPrefs.setCatName(context, it) },
+        onDismiss = { showRankDialog = false }
+      )
+    }
+  }
+
   // Daily Limit & Target Mode Card
   val limitCard: @Composable () -> Unit = {
   OutlinedCard(
     shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier.fillMaxWidth()
   ) {
@@ -1441,14 +1712,15 @@ private fun HomeSection(
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold
       )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(
           30 to "30 ${s.minUnit}",
           60 to "1 ${s.hrFullUnit}",
           90 to "1.5 ${s.hrUnit}",
           120 to "2 ${s.hrFullUnit}"
         ).forEach { (mins, label) ->
-          FilterChip(
+          CompactChoiceChip(
+            label = label,
             selected = state.targetMinutes == mins,
             onClick = {
               if (mins > state.targetMinutes) {
@@ -1457,7 +1729,6 @@ private fun HomeSection(
                 SaverPrefs.setTargetMinutes(context, mins, state.elapsedSeconds); onSettingsChanged()
               }
             },
-            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             modifier = Modifier.weight(1f)
           )
         }
@@ -1474,7 +1745,7 @@ private fun HomeSection(
       Text(s.modeOnLimitTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         CompactChoiceChip(label = s.ultraModeChip, selected = state.saverMode == 0, onClick = { SaverPrefs.setSaverMode(context, 0); onSettingsChanged() }, modifier = Modifier.weight(1f))
-        CompactChoiceChip(label = s.normalSaverChip, selected = state.saverMode == 1, onClick = { SaverPrefs.setSaverMode(context, 1); onSettingsChanged() }, modifier = Modifier.weight(1f))
+        CompactChoiceChip(label = s.normalSaverChip, selected = state.saverMode == 1, onClick = { SaverPrefs.setSaverMode(context, 1); onSettingsChanged() }, modifier = Modifier.weight(1.35f))
         CompactChoiceChip(label = s.stagedModeChip, selected = state.saverMode == 2, onClick = { SaverPrefs.setSaverMode(context, 2); onSettingsChanged() }, modifier = Modifier.weight(1f))
       }
 
@@ -1564,6 +1835,8 @@ private fun HomeSection(
   val statsCard: @Composable () -> Unit = {
     UnifiedStatsCard(
       topApps = state.topAppsToday,
+      appLimits = state.appLimits,
+      targetMinutes = state.effectiveTargetMinutes,
       weeklyHistory = state.weeklyHistory,
       weekDeltaPct = state.weekOverWeekDeltaPct,
       monthlyStats = state.monthlyStats,
@@ -1591,22 +1864,33 @@ private fun HomeSection(
       Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
           Box(modifier = Modifier.weight(1f)) { heroCard() }
-          Box(modifier = Modifier.weight(1f)) { limitCard() }
+          Box(modifier = Modifier.weight(1f)) { rankCard() }
         }
         when {
           state.showHomeStatsCard && state.showHomePomodoroCard -> {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-              Box(modifier = Modifier.weight(1f)) { statsCard() }
+              Box(modifier = Modifier.weight(1f)) { limitCard() }
+              Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
+            }
+            statsCard()
+          }
+          state.showHomeStatsCard -> {
+            limitCard()
+            statsCard()
+          }
+          state.showHomePomodoroCard -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+              Box(modifier = Modifier.weight(1f)) { limitCard() }
               Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
             }
           }
-          state.showHomeStatsCard -> statsCard()
-          state.showHomePomodoroCard -> pomodoroCard()
+          else -> limitCard()
         }
       }
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
         heroCard()
+        rankCard()
         limitCard()
         if (state.showHomeStatsCard) statsCard()
         if (state.showHomePomodoroCard) pomodoroCard()
@@ -1687,18 +1971,27 @@ private fun ConditionsSection(
     value = condQuery,
     onValueChange = { condQuery = it },
     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+    trailingIcon = {
+      if (condQuery.isNotEmpty()) {
+        IconButton(onClick = { condQuery = "" }) {
+          Text("✕", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    },
     placeholder = { Text(s.searchSettingsHint) },
     singleLine = true,
     shape = RoundedCornerShape(14.dp),
     modifier = Modifier.fillMaxWidth()
   )
 
-  if (showBatteryCard) {
+  val condCards = buildList<@Composable () -> Unit> {
+  if (showBatteryCard) add {
   val battActive = listOf(state.lowBatteryNormalEnabled, state.lowBatteryUltraEnabled, state.autoDisableNormalOnCharge, state.chargeGuardEnabled).count { it }
   ExpandableCategoryCard(
     title = s.batteryAutoCardTitle,
     icon = Icons.Rounded.CheckCircle,
     badgeText = if (battActive > 0) "$battActive" else null,
+    highlighted = q.isNotEmpty(),
     expanded = q.isNotEmpty() || expandedCond.contains(0),
     onToggle = { toggleCond(0) }
   ) {
@@ -1749,12 +2042,13 @@ private fun ConditionsSection(
   }
   }
 
-  if (showProtectionCard) {
+  if (showProtectionCard) add {
   val protActive = listOf(state.isAutoMonitorEnabled, state.isVacationMode, state.dndOnSaverEnabled, state.streakFreezeEnabled).count { it }
   ExpandableCategoryCard(
     title = s.condProtectionCardTitle,
     icon = Icons.Rounded.CheckCircle,
     badgeText = "$protActive",
+    highlighted = q.isNotEmpty(),
     expanded = q.isNotEmpty() || expandedCond.contains(1),
     onToggle = { toggleCond(1) }
   ) {
@@ -1768,7 +2062,54 @@ private fun ConditionsSection(
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       SettingToggleRow(s.vacationModeTitle, s.vacationModeSub, state.isVacationMode) {
+        if (!it) MonitorScheduler.cancelVacationExpiry(context)
         SaverPrefs.setVacationMode(context, it); onSettingsChanged()
+      }
+      if (state.isVacationMode) {
+        if (state.vacationUntilMs > System.currentTimeMillis()) {
+          val untilStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(state.vacationUntilMs))
+          Text(
+            text = s.freezeUntilFmt(untilStr),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium
+          )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          CompactChoiceChip(
+            label = s.freeze1hChip,
+            selected = false,
+            onClick = {
+              MonitorScheduler.scheduleVacationExpiry(context, System.currentTimeMillis() + 3_600_000L)
+              onSettingsChanged()
+            },
+            modifier = Modifier.weight(1f)
+          )
+          CompactChoiceChip(
+            label = s.freeze3hChip,
+            selected = false,
+            onClick = {
+              MonitorScheduler.scheduleVacationExpiry(context, System.currentTimeMillis() + 3L * 3_600_000L)
+              onSettingsChanged()
+            },
+            modifier = Modifier.weight(1f)
+          )
+          CompactChoiceChip(
+            label = s.freezeUntilMorningChip,
+            selected = false,
+            onClick = {
+              val cal = java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 8)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+              }
+              MonitorScheduler.scheduleVacationExpiry(context, cal.timeInMillis)
+              onSettingsChanged()
+            },
+            modifier = Modifier.weight(1f)
+          )
+        }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       SettingToggleRow(s.dndOnSaverTitle, s.dndOnSaverSub, state.dndOnSaverEnabled) { enabled ->
@@ -1791,12 +2132,13 @@ private fun ConditionsSection(
   }
   }
 
-  if (showPauseCard) {
+  if (showPauseCard) add {
   val pauseActive = listOf(state.pauseWhileCharging, state.pauseInCallOrNav, state.pauseOnBluetoothAudio, state.pauseOnMediaPlayback, state.batteryThresholdEnabled, state.tempThresholdEnabled).count { it }
   ExpandableCategoryCard(
     title = s.condPauseCardTitle,
     icon = Icons.Rounded.Notifications,
     badgeText = if (pauseActive > 0) "$pauseActive" else null,
+    highlighted = q.isNotEmpty(),
     expanded = q.isNotEmpty() || expandedCond.contains(2),
     onToggle = { toggleCond(2) }
   ) {
@@ -1859,18 +2201,35 @@ private fun ConditionsSection(
         }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.tempThreshTitle, s.tempThreshSub, state.tempThresholdEnabled) {
+      SettingToggleRow(
+        s.tempThreshTitleFmt(state.tempThresholdCelsius),
+        s.tempThreshSubFmt(state.tempThresholdCelsius),
+        state.tempThresholdEnabled
+      ) {
         SaverPrefs.setTempThresholdEnabled(context, it); onSettingsChanged()
+      }
+      if (state.tempThresholdEnabled) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(38, 40, 42, 45).forEach { deg ->
+            FilterChip(
+              selected = state.tempThresholdCelsius == deg,
+              onClick = { SaverPrefs.setTempThresholdCelsius(context, deg); onSettingsChanged() },
+              label = { Text("${deg}°C") },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
       }
   }
   }
 
-  if (showAppsContextCard) {
+  if (showAppsContextCard) add {
   val appsCtxCount = state.exemptApps.size + state.appLimits.size + state.appGroupLimits.size + state.wifiRules.size
   ExpandableCategoryCard(
     title = s.condAppsContextCardTitle,
     icon = Icons.Rounded.Build,
     badgeText = if (appsCtxCount > 0) "$appsCtxCount" else null,
+    highlighted = q.isNotEmpty(),
     expanded = q.isNotEmpty() || expandedCond.contains(3),
     onToggle = { toggleCond(3) }
   ) {
@@ -1974,12 +2333,13 @@ private fun ConditionsSection(
   }
   }
 
-  if (showTimeWindowsCard) {
+  if (showTimeWindowsCard) add {
   val twActive = listOf(state.nightIdleEnabled, state.breakWindowEnabled).count { it }
   ExpandableCategoryCard(
     title = s.condTimeWindowsCardTitle,
     icon = Icons.Rounded.DateRange,
     badgeText = if (twActive > 0) "$twActive" else null,
+    highlighted = q.isNotEmpty(),
     expanded = q.isNotEmpty() || expandedCond.contains(4),
     onToggle = { toggleCond(4) }
   ) {
@@ -2027,6 +2387,8 @@ private fun ConditionsSection(
       }
   }
   }
+  }
+  BentoCardGrid(condCards)
 }
 
 @Composable
@@ -2111,17 +2473,26 @@ private fun SettingsSection(
     value = settingsQuery,
     onValueChange = { settingsQuery = it },
     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+    trailingIcon = {
+      if (settingsQuery.isNotEmpty()) {
+        IconButton(onClick = { settingsQuery = "" }) {
+          Text("✕", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    },
     placeholder = { Text(s.searchSettingsHint) },
     singleLine = true,
     shape = RoundedCornerShape(14.dp),
     modifier = Modifier.fillMaxWidth()
   )
 
+  val settingsCards = buildList<@Composable () -> Unit> {
   // Schedule & Reset Card
-  if (showScheduleCard) {
+  if (showScheduleCard) add {
   ExpandableCategoryCard(
     title = s.scheduleResetTitle,
     icon = Icons.Rounded.DateRange,
+    highlighted = sq.isNotEmpty(),
     expanded = sq.isNotEmpty() || expandedSettings.contains(0),
     onToggle = { toggleSettingCard(0) }
   ) {
@@ -2190,14 +2561,23 @@ private fun SettingsSection(
           }
         }
       }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      SettingToggleRow(
+        s.morningSummaryTitle,
+        s.morningSummarySub,
+        state.morningSummaryEnabled
+      ) {
+        SaverPrefs.setMorningSummaryEnabled(context, it); onSettingsChanged()
+      }
   }
   }
 
   // Countdown & Alerts Card
-  if (showAlertsCard) {
+  if (showAlertsCard) add {
   ExpandableCategoryCard(
     title = s.alertsSnoozeTitle,
     icon = Icons.Rounded.Notifications,
+    highlighted = sq.isNotEmpty(),
     expanded = sq.isNotEmpty() || expandedSettings.contains(1),
     onToggle = { toggleSettingCard(1) }
   ) {
@@ -2250,10 +2630,16 @@ private fun SettingsSection(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       Text(s.focusLockTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CompactChoiceChip(label = s.focusLockOff, selected = state.focusLockMode == 0, onClick = { SaverPrefs.setFocusLockMode(context, 0) }, modifier = Modifier.weight(1f))
-        CompactChoiceChip(label = s.focusLockMath, selected = state.focusLockMode == 1, onClick = { SaverPrefs.setFocusLockMode(context, 1) }, modifier = Modifier.weight(1f))
-        CompactChoiceChip(label = s.focusLockPin, selected = state.focusLockMode == 2, onClick = { SaverPrefs.setFocusLockMode(context, 2) }, modifier = Modifier.weight(1f))
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          CompactChoiceChip(label = s.focusLockOff, selected = state.focusLockMode == 0, onClick = { SaverPrefs.setFocusLockMode(context, 0) }, modifier = Modifier.weight(1f))
+          CompactChoiceChip(label = s.focusLockMath, selected = state.focusLockMode == 1, onClick = { SaverPrefs.setFocusLockMode(context, 1) }, modifier = Modifier.weight(1f))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          CompactChoiceChip(label = s.focusLockPin, selected = state.focusLockMode == 2, onClick = { SaverPrefs.setFocusLockMode(context, 2) }, modifier = Modifier.weight(1f))
+          CompactChoiceChip(label = s.focusLockStrict, selected = state.focusLockMode == 3, onClick = { SaverPrefs.setFocusLockMode(context, 3) }, modifier = Modifier.weight(1f))
+        }
+        CompactChoiceChip(label = s.focusLockBiometric, selected = state.focusLockMode == 4, onClick = { SaverPrefs.setFocusLockMode(context, 4) }, modifier = Modifier.fillMaxWidth())
       }
       if (state.focusLockMode == 2) {
         var pinDraft by remember(state.focusLockPin) { mutableStateOf(state.focusLockPin) }
@@ -2274,10 +2660,11 @@ private fun SettingsSection(
   }
 
   // Appearance Card
-  if (showAppearanceCard) {
+  if (showAppearanceCard) add {
   ExpandableCategoryCard(
     title = s.appearanceTitle,
     icon = Icons.Rounded.Settings,
+    highlighted = sq.isNotEmpty(),
     expanded = sq.isNotEmpty() || expandedSettings.contains(2),
     onToggle = { toggleSettingCard(2) }
   ) {
@@ -2349,18 +2736,47 @@ private fun SettingsSection(
 
       Text(s.widgetThemeTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(0 to s.widgetEmerald, 1 to s.widgetAmoled, 2 to s.widgetGlass).forEach { (wt, label) ->
-          CompactChoiceChip(
-            label = label,
-            selected = state.widgetTheme == wt,
+        listOf(
+          Triple(0, s.widgetEmerald, Color(0xFF059669)),
+          Triple(1, s.widgetAmoled, Color(0xFF09090B)),
+          Triple(2, s.widgetGlass, Color(0xFF94A3B8))
+        ).forEach { (wt, label, swatchColor) ->
+          val selected = state.widgetTheme == wt
+          Surface(
             onClick = {
               SaverPrefs.setWidgetTheme(context, wt)
               BackgroundWork.run {
                 UltraSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
               }
             },
+            shape = RoundedCornerShape(10.dp),
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
             modifier = Modifier.weight(1f)
-          )
+          ) {
+            Row(
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp)
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(9.dp)
+                  .clip(CircleShape)
+                  .background(swatchColor)
+              )
+              Spacer(Modifier.width(5.dp))
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
         }
       }
       SettingToggleRow(s.miniWidgetEtaTitle, s.miniWidgetEtaSub, state.miniWidgetShowEta) {
@@ -2381,17 +2797,28 @@ private fun SettingsSection(
   }
 
   // Backup & Updates Card
-  if (showBackupCard) {
+  if (showBackupCard) add {
   ExpandableCategoryCard(
     title = s.settingsBackupCardTitle,
     icon = Icons.Rounded.Refresh,
+    highlighted = sq.isNotEmpty(),
     expanded = sq.isNotEmpty() || expandedSettings.contains(3),
     onToggle = { toggleSettingCard(3) }
   ) {
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onExportJson, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.backupBtn) }
-        OutlinedButton(onClick = onImportJson, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.restoreBtn) }
+        OutlinedButton(
+          onClick = onExportJson,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+          modifier = Modifier.weight(1f)
+        ) { Text(s.backupBtn, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+        OutlinedButton(
+          onClick = onImportJson,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+          modifier = Modifier.weight(1f)
+        ) { Text(s.restoreBtn, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
       }
       SettingToggleRow(s.autoBackupTitle, s.autoBackupSub, state.autoBackupEnabled) { enabled ->
         if (enabled && state.autoBackupTreeUri.isNullOrBlank()) {
@@ -2448,10 +2875,11 @@ private fun SettingsSection(
   }
 
   // System, Diagnostics & Help Card
-  if (showHelpCard) {
+  if (showHelpCard) add {
   ExpandableCategoryCard(
     title = s.settingsHelpCardTitle,
     icon = Icons.Rounded.Info,
+    highlighted = sq.isNotEmpty(),
     expanded = sq.isNotEmpty() || expandedSettings.contains(4),
     onToggle = { toggleSettingCard(4) }
   ) {
@@ -2461,13 +2889,34 @@ private fun SettingsSection(
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
 
+      val twoColPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { OemBatterySaver.openBackgroundSettings(context) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.autostartBtn) }
-        FilledTonalButton(onClick = { openAppBatterySettings(context) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.batterySettingsBtn) }
+        FilledTonalButton(
+          onClick = { OemBatterySaver.openBackgroundSettings(context) },
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
+          modifier = Modifier.weight(1f)
+        ) { Text(s.autostartBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        FilledTonalButton(
+          onClick = { openAppBatterySettings(context) },
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
+          modifier = Modifier.weight(1f)
+        ) { Text(s.batterySettingsBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onOpenHealth, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.appHealthBtn) }
-        OutlinedButton(onClick = onOpenLogs, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text(s.logsBtn) }
+        OutlinedButton(
+          onClick = onOpenHealth,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
+          modifier = Modifier.weight(1f)
+        ) { Text(s.appHealthBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        OutlinedButton(
+          onClick = onOpenLogs,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
+          modifier = Modifier.weight(1f)
+        ) { Text(s.logsBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       }
       var showSimulator by remember { mutableStateOf(false) }
       OutlinedButton(onClick = { showSimulator = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2490,11 +2939,13 @@ private fun SettingsSection(
             ).show()
           },
           shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
           modifier = Modifier.weight(1f)
         ) { Text(s.normalSaverBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         OutlinedButton(
           onClick = { UltraSaverAccessibilityService.triggerUltraBatterySaver(context) },
           shape = RoundedCornerShape(12.dp),
+          contentPadding = twoColPadding,
           modifier = Modifier.weight(1f)
         ) { Text(s.tryUltraBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       }
@@ -2510,6 +2961,38 @@ private fun SettingsSection(
       }
   }
   }
+  }
+  BentoCardGrid(settingsCards)
+}
+
+@Composable
+private fun BentoCardGrid(cards: List<@Composable () -> Unit>) {
+  BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    if (maxWidth >= 600.dp && cards.size > 1) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top
+      ) {
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          cards.forEachIndexed { idx, card -> if (idx % 2 == 0) card() }
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          cards.forEachIndexed { idx, card -> if (idx % 2 == 1) card() }
+        }
+      }
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        cards.forEach { it() }
+      }
+    }
+  }
 }
 
 @Composable
@@ -2518,12 +3001,17 @@ private fun ExpandableCategoryCard(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   badgeText: String? = null,
   expanded: Boolean,
+  highlighted: Boolean = false,
   onToggle: () -> Unit,
   content: @Composable ColumnScope.() -> Unit
 ) {
   OutlinedCard(
     shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    border = if (highlighted) {
+      BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+    } else {
+      BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    },
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier
       .fillMaxWidth()
@@ -2544,7 +3032,15 @@ private fun ExpandableCategoryCard(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
           modifier = Modifier.weight(1f)
         ) {
-          Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            modifier = Modifier.size(34.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            }
+          }
           Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2586,6 +3082,7 @@ internal fun CompactChoiceChip(
     onClick = onClick,
     shape = RoundedCornerShape(10.dp),
     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
     modifier = modifier
   ) {
     Box(
@@ -2622,6 +3119,8 @@ private fun MiniStatChip(label: String, value: String, modifier: Modifier = Modi
 @Composable
 private fun UnifiedStatsCard(
   topApps: List<AppUsageItem>,
+  appLimits: Map<String, Int> = emptyMap(),
+  targetMinutes: Int = 60,
   weeklyHistory: List<DailyUsageEntry>,
   weekDeltaPct: Int?,
   monthlyStats: MonthlyStats?,
@@ -2636,7 +3135,7 @@ private fun UnifiedStatsCard(
 
   OutlinedCard(
     shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier.fillMaxWidth()
   ) {
@@ -2675,18 +3174,19 @@ private fun UnifiedStatsCard(
       when (selectedTab) {
         0 -> {
           if (topApps.isEmpty()) {
-            Text(s.notEnoughDataToday, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyStateBox(s.notEnoughDataToday)
           } else {
-            TopAppsContent(apps = topApps, accentColor = accentColor, onAppClick = onAppClick)
+            TopAppsContent(apps = topApps, appLimits = appLimits, accentColor = accentColor, onAppClick = onAppClick)
           }
         }
         1 -> {
           if (weeklyHistory.isEmpty()) {
-            Text(s.notEnoughDataToday, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyStateBox(s.notEnoughDataToday)
           } else {
             WeeklyHistoryContent(
               entries = weeklyHistory,
               topApps = topApps,
+              targetMinutes = targetMinutes,
               weekDeltaPct = weekDeltaPct,
               accentColor = accentColor,
               onExportCsv = onExportCsv
@@ -2695,14 +3195,14 @@ private fun UnifiedStatsCard(
         }
         2 -> {
           if (monthlyStats == null) {
-            Text(s.notEnoughDataToday, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyStateBox(s.notEnoughDataToday)
           } else {
-            MonthlySummaryContent(stats = monthlyStats)
+            MonthlySummaryContent(stats = monthlyStats, targetMinutes = targetMinutes, accentColor = accentColor)
           }
         }
         else -> {
           if (hourlyBlocks.none { it > 0 }) {
-            Text(s.notEnoughDataToday, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            EmptyStateBox(s.notEnoughDataToday)
           } else {
             HourlyUsageContent(blocksMinutes = hourlyBlocks, accentColor = accentColor)
           }
@@ -2713,8 +3213,44 @@ private fun UnifiedStatsCard(
 }
 
 @Composable
+private fun EmptyStateBox(message: String) {
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        modifier = Modifier.size(30.dp)
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+      }
+      Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+      )
+    }
+  }
+}
+
+@Composable
 private fun TopAppsContent(
   apps: List<AppUsageItem>,
+  appLimits: Map<String, Int> = emptyMap(),
   accentColor: Color,
   onAppClick: (AppUsageItem) -> Unit = {}
 ) {
@@ -2722,6 +3258,18 @@ private fun TopAppsContent(
   val maxSec = (apps.firstOrNull()?.seconds ?: 60L).coerceAtLeast(1L)
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     apps.forEach { app ->
+      val limitMin = appLimits[app.packageName]
+      val limitSec = if (limitMin != null) (limitMin * 60L).coerceAtLeast(60L) else null
+      val frac = if (limitSec != null) {
+        (app.seconds.toFloat() / limitSec.toFloat()).coerceIn(0.04f, 1f)
+      } else {
+        (app.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.04f, 1f)
+      }
+      val barColor = when {
+        limitSec != null && app.seconds >= limitSec -> OverLimitRed
+        limitSec != null && app.seconds * 100L >= limitSec * 80L -> Color(0xFFD97706)
+        else -> accentColor
+      }
       Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onAppClick(app) }.padding(vertical = 2.dp)
@@ -2731,11 +3279,19 @@ private fun TopAppsContent(
             AppIconImage(packageName = app.packageName, modifier = Modifier.size(22.dp))
             Text(app.appName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
-          Text(formatFriendlyDuration(app.seconds, s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = if (limitMin != null) {
+              "${formatFriendlyDuration(app.seconds, s)} / $limitMin ${s.minUnit}"
+            } else {
+              formatFriendlyDuration(app.seconds, s)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (limitSec != null && app.seconds >= limitSec) OverLimitRed else MaterialTheme.colorScheme.onSurfaceVariant
+          )
         }
         LinearProgressIndicator(
-          progress = { (app.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.04f, 1f) },
-          color = accentColor,
+          progress = { frac },
+          color = barColor,
           trackColor = MaterialTheme.colorScheme.surfaceVariant,
           modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
         )
@@ -2771,14 +3327,14 @@ private fun PomodoroFocusCard(
 
   OutlinedCard(
     shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier.fillMaxWidth()
   ) {
     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(
         text = if (isRunning) s.pomodoroRunningFmt(remText) else s.pomodoroTitle,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
         fontWeight = FontWeight.SemiBold,
         color = if (isRunning) accentColor else MaterialTheme.colorScheme.onSurface
       )
@@ -2789,17 +3345,31 @@ private fun PomodoroFocusCard(
           modifier = Modifier.fillMaxWidth()
         ) { Text(s.pomodoroCancel) }
       } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(
-            onClick = { onStart(25) },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.weight(1f)
-          ) { Text(s.pomodoroStart25, maxLines = 1) }
-          FilledTonalButton(
-            onClick = { onStart(45) },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.weight(1f)
-          ) { Text(s.pomodoroStart45, maxLines = 1) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+              onClick = { onStart(15) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f)
+            ) { Text("15 ${s.minUnit}", maxLines = 1) }
+            FilledTonalButton(
+              onClick = { onStart(25) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f)
+            ) { Text(s.pomodoroStart25, maxLines = 1) }
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+              onClick = { onStart(45) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f)
+            ) { Text(s.pomodoroStart45, maxLines = 1) }
+            FilledTonalButton(
+              onClick = { onStart(60) },
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.weight(1f)
+            ) { Text("60 ${s.minUnit}", maxLines = 1) }
+          }
         }
       }
       Row(
@@ -2815,24 +3385,95 @@ private fun PomodoroFocusCard(
 }
 
 @Composable
-private fun MonthlySummaryContent(stats: MonthlyStats) {
+private fun MonthlySummaryContent(stats: MonthlyStats, targetMinutes: Int = 60, accentColor: Color) {
   val s = LocalAppStrings.current
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    MiniStatChip(
-      label = s.monthlyAvgLabel,
-      value = formatTargetLabel(stats.avgDailyMinutes, s),
-      modifier = Modifier.weight(1f)
-    )
-    MiniStatChip(
-      label = s.monthlyGoalRateLabel,
-      value = "%${stats.goalMetPct}",
-      modifier = Modifier.weight(1f)
-    )
-    MiniStatChip(
-      label = s.monthlyPeakLabel,
-      value = "${stats.peakDayLabel} (${formatTargetLabel(stats.peakMinutes, s)})",
-      modifier = Modifier.weight(1f)
-    )
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      MiniStatChip(
+        label = s.monthlyAvgLabel,
+        value = formatTargetLabel(stats.avgDailyMinutes, s),
+        modifier = Modifier.weight(1f)
+      )
+      MiniStatChip(
+        label = s.monthlyGoalRateLabel,
+        value = "%${stats.goalMetPct}",
+        modifier = Modifier.weight(1f)
+      )
+      MiniStatChip(
+        label = s.monthlyPeakLabel,
+        value = "${stats.peakDayLabel} (${formatTargetLabel(stats.peakMinutes, s)})",
+        modifier = Modifier.weight(1f)
+      )
+    }
+    if (stats.dailyMinutes.isNotEmpty()) {
+      val maxMin = (stats.dailyMinutes.maxOrNull() ?: 60).coerceAtLeast(30)
+      var selectedDayIdx by remember(stats.dailyMinutes.size) { mutableIntStateOf(-1) }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = s.monthlyTrendLabel,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (selectedDayIdx in stats.dailyMinutes.indices) {
+          val daysAgo = (stats.dailyMinutes.lastIndex - selectedDayIdx).coerceAtLeast(0)
+          val dateLabel = remember(selectedDayIdx, s.localeTag) {
+            val cal = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -daysAgo) }
+            SimpleDateFormat("d MMM", Locale.forLanguageTag(s.localeTag)).format(cal.time)
+          }
+          Text(
+            text = "$dateLabel • ${formatTargetLabel(stats.dailyMinutes[selectedDayIdx], s)}",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor
+          )
+        }
+      }
+      Box(modifier = Modifier.fillMaxWidth().height(38.dp)) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
+          verticalAlignment = Alignment.Bottom
+        ) {
+          stats.dailyMinutes.forEachIndexed { idx, mins ->
+            val frac = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
+            val isToday = idx == stats.dailyMinutes.lastIndex
+            val isSelected = idx == selectedDayIdx
+            val barTopColor = when {
+              isSelected -> MaterialTheme.colorScheme.tertiary
+              isToday -> accentColor
+              else -> accentColor.copy(alpha = 0.55f)
+            }
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(frac)
+                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                .background(
+                  androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(barTopColor, barTopColor.copy(alpha = 0.5f))
+                  )
+                )
+                .clickable { selectedDayIdx = if (selectedDayIdx == idx) -1 else idx }
+            )
+          }
+        }
+        val goalFrac = (targetMinutes.toFloat() / maxMin.toFloat()).coerceIn(0.05f, 1f)
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+          val y = size.height * (1f - goalFrac)
+          drawLine(
+            color = accentColor.copy(alpha = 0.45f),
+            start = androidx.compose.ui.geometry.Offset(0f, y),
+            end = androidx.compose.ui.geometry.Offset(size.width, y),
+            strokeWidth = 2f,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+          )
+        }
+      }
+    }
   }
 }
 
@@ -2840,6 +3481,7 @@ private fun MonthlySummaryContent(stats: MonthlyStats) {
 private fun WeeklyHistoryContent(
   entries: List<DailyUsageEntry>,
   topApps: List<AppUsageItem>,
+  targetMinutes: Int = 60,
   weekDeltaPct: Int?,
   accentColor: Color,
   onExportCsv: () -> Unit
@@ -2914,35 +3556,54 @@ private fun WeeklyHistoryContent(
         }
       }
     }
-    Row(modifier = Modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-      displayEntries.forEachIndexed { idx, entry ->
-        val ratio = (entry.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.06f, 1f)
-        val mins = (entry.seconds / 60L).toInt()
-        val isSelected = idx == selectedIndex
-        Column(
-          modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { selectedIndex = idx }.padding(vertical = 2.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Bottom
-        ) {
-          Text(
-            text = if (mins >= 60) "${mins / 60}${s.hrUnit.first()}" else "${mins}${s.minUnit.first()}",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            textAlign = TextAlign.Center
-          )
-          Spacer(modifier = Modifier.height(4.dp))
-          Box(
-            modifier = Modifier.fillMaxWidth(0.58f).height((84f * ratio).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(
-              when {
-                isSelected -> EmeraldDark
-                entry.triggeredAtTime != null -> accentColor
-                else -> accentColor.copy(alpha = 0.45f)
-              }
+    Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
+      Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        displayEntries.forEachIndexed { idx, entry ->
+          val ratio = (entry.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.06f, 1f)
+          val mins = (entry.seconds / 60L).toInt()
+          val isSelected = idx == selectedIndex
+          Column(
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { selectedIndex = idx }.padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Bottom
+          ) {
+            Text(
+              text = if (mins >= 60) "${mins / 60}${s.hrUnit}" else "${mins}${s.minUnit}",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+              maxLines = 1,
+              textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            val weekTopColor = when {
+              isSelected -> EmeraldDark
+              entry.triggeredAtTime != null -> accentColor
+              else -> accentColor.copy(alpha = 0.55f)
+            }
+            Box(
+              modifier = Modifier.fillMaxWidth(0.58f).height((84f * ratio).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                  listOf(weekTopColor, weekTopColor.copy(alpha = 0.5f))
+                )
+              )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(entry.dayLabel, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected || entry.dayLabel == s.todayLabel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+          }
+        }
+      }
+      if (selectedAppPkg == null) {
+        val goalRatio = ((targetMinutes * 60f) / maxSec.toFloat()).coerceIn(0.06f, 1f)
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(84.dp).align(Alignment.BottomCenter).padding(bottom = 22.dp)) {
+          val y = size.height * (1f - goalRatio)
+          drawLine(
+            color = accentColor.copy(alpha = 0.45f),
+            start = androidx.compose.ui.geometry.Offset(0f, y),
+            end = androidx.compose.ui.geometry.Offset(size.width, y),
+            strokeWidth = 2.5f,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
           )
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(entry.dayLabel, style = MaterialTheme.typography.labelSmall, fontWeight = if (isSelected || entry.dayLabel == s.todayLabel) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }
       }
     }
@@ -2977,18 +3638,24 @@ private fun HourlyUsageContent(blocksMinutes: List<Int>, accentColor: Color) {
             verticalArrangement = Arrangement.Bottom
           ) {
             Text(
-              text = "${mins}${s.minUnit.first()}",
+              text = if (isPeak) "★ ${mins}${s.minUnit.first()}" else "${mins}${s.minUnit.first()}",
               style = MaterialTheme.typography.labelSmall,
               color = if (isPeak) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-              fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal
+              fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+              maxLines = 1
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val hourTopColor = if (isPeak) accentColor else accentColor.copy(alpha = 0.55f)
             Box(
               modifier = Modifier
                 .fillMaxWidth(0.55f)
                 .height((62f * ratio).dp)
                 .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-                .background(if (isPeak) accentColor else accentColor.copy(alpha = 0.45f))
+                .background(
+                  androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(hourTopColor, hourTopColor.copy(alpha = 0.5f))
+                  )
+                )
             )
             Spacer(modifier = Modifier.height(6.dp))
         Text(labels[idx], style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -3013,14 +3680,15 @@ private fun HourStepper(label: String, hour: Int, onMinus: () -> Unit, onPlus: (
 @Composable
 private fun StatusPill(isReady: Boolean, triggeredToday: Boolean, isSnoozed: Boolean, isVacation: Boolean) {
   val s = LocalAppStrings.current
+  val primary = MaterialTheme.colorScheme.primary
   val bg = when {
     isVacation || triggeredToday || isSnoozed -> AmberSoft
-    isReady -> EmeraldSoft
+    isReady -> primary.copy(alpha = 0.14f)
     else -> MaterialTheme.colorScheme.surfaceVariant
   }
   val fg = when {
     isVacation || triggeredToday || isSnoozed -> AmberText
-    isReady -> EmeraldDark
+    isReady -> primary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
   }
   val label = when {
@@ -3052,8 +3720,9 @@ private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean, 
   }
 }
 
-private fun estimateTriggerTime(remainingSeconds: Long): String {
-  val targetMs = System.currentTimeMillis() + remainingSeconds * 1000L
+private fun estimateTriggerTime(remainingSeconds: Long, paceDeltaPct: Int? = null): String {
+  val adjustedSeconds = UsageStatsHelper.computePaceAdjustedSeconds(remainingSeconds, paceDeltaPct)
+  val targetMs = System.currentTimeMillis() + adjustedSeconds * 1000L
   return SimpleDateFormat("HH:mm", Locale.US).format(Date(targetMs))
 }
 

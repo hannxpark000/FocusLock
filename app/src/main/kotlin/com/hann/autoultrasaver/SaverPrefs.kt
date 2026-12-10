@@ -53,8 +53,9 @@ data class WifiProfileRule(
 data class TrackerUiState(
   val isAutoMonitorEnabled: Boolean = true,
   val saverMode: Int = 0, // 0: Ultra, 1: Normal Battery Saver, 2: Staged (Normal -> Ultra)
-  val focusLockMode: Int = 0, // 0: Off, 1: Math, 2: PIN
+  val focusLockMode: Int = 0, // 0: Off, 1: Math, 2: PIN, 3: Strict Lock, 4: Biometric
   val focusLockPin: String = "1234",
+  val pendingRankCelebrationLevel: Int? = null,
   val widgetTheme: Int = 0, // 0: Emerald, 1: AMOLED, 2: Glass
   val weeklySummaryEnabled: Boolean = true,
   val appLimits: Map<String, Int> = emptyMap(),
@@ -74,6 +75,7 @@ data class TrackerUiState(
   val autoBackupTreeUri: String? = null,
   val eveningSummaryEnabled: Boolean = false,
   val eveningSummaryHour: Int = 21,
+  val morningSummaryEnabled: Boolean = false,
   val chargingScreenSecondsToday: Long = 0L,
   val paceDeltaPct: Int? = null,
   val customCountdownMessage: String = "",
@@ -92,6 +94,8 @@ data class TrackerUiState(
   val lowBatteryUltraPercent: Int = 15,
   val autoDisableNormalOnCharge: Boolean = true,
   val isVacationMode: Boolean = false,
+  val vacationUntilMs: Long = 0L,
+  val catName: String = "",
   val isAutoDisableAtMidnight: Boolean = true,
   val resetHour: Int = 0,
   val maxDailySnoozes: Int = 0, // 0 = unlimited
@@ -108,6 +112,7 @@ data class TrackerUiState(
   val batteryThresholdEnabled: Boolean = false,
   val batteryThresholdPercent: Int = 30,
   val tempThresholdEnabled: Boolean = false,
+  val tempThresholdCelsius: Int = 42,
   val scheduleEnabled: Boolean = false,
   val scheduleStartHour: Int = 8,
   val scheduleEndHour: Int = 23,
@@ -167,6 +172,8 @@ object SaverPrefs {
   private const val KEY_LOW_BATT_ULTRA_PCT = "low_batt_ultra_pct"
   private const val KEY_DISABLE_NORMAL_ON_CHARGE = "disable_normal_on_charge"
   private const val KEY_VACATION_MODE = "vacation_mode"
+  private const val KEY_VACATION_UNTIL_MS = "vacation_until_ms"
+  private const val KEY_CAT_NAME = "cat_name"
   private const val KEY_AUTO_DISABLE_MIDNIGHT = "auto_disable_midnight"
   private const val KEY_RESET_HOUR = "reset_hour"
   private const val KEY_MAX_DAILY_SNOOZES = "max_daily_snoozes"
@@ -241,6 +248,8 @@ object SaverPrefs {
   private const val KEY_EVENING_SUMMARY_ENABLED = "evening_summary_enabled"
   private const val KEY_EVENING_SUMMARY_HOUR = "evening_summary_hour"
   private const val KEY_EVENING_SUMMARY_DATE = "evening_summary_date"
+  private const val KEY_MORNING_SUMMARY_ENABLED = "morning_summary_enabled"
+  private const val KEY_MORNING_SUMMARY_DATE = "morning_summary_date"
   private const val KEY_CHARGING_SCREEN_DATE = "charging_screen_date"
   private const val KEY_CHARGING_SCREEN_SEC = "charging_screen_sec"
   private const val KEY_CHARGING_LAST_TICK_MS = "charging_last_tick_ms"
@@ -261,6 +270,7 @@ object SaverPrefs {
   private const val KEY_TODAY_BONUS_MIN = "today_bonus_minutes"
   private const val KEY_STREAK_DAYS = "streak_days"
   private const val KEY_STREAK_DATE = "streak_date"
+  private const val KEY_LAST_CELEBRATED_RANK_LEVEL = "last_celebrated_rank_level"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -416,10 +426,10 @@ object SaverPrefs {
   }
 
   fun getFocusLockMode(context: Context): Int =
-    prefs(context).getInt(KEY_FOCUS_LOCK_MODE, 0).coerceIn(0, 2)
+    prefs(context).getInt(KEY_FOCUS_LOCK_MODE, 0).coerceIn(0, 4)
 
   fun setFocusLockMode(context: Context, mode: Int) {
-    val clamped = mode.coerceIn(0, 2)
+    val clamped = mode.coerceIn(0, 4)
     prefs(context).edit().putInt(KEY_FOCUS_LOCK_MODE, clamped).apply()
     TrackerStateHolder.update { it.copy(focusLockMode = clamped) }
   }
@@ -565,12 +575,50 @@ object SaverPrefs {
     TrackerStateHolder.update { it.copy(autoDisableNormalOnCharge = enabled) }
   }
 
-  fun isVacationMode(context: Context): Boolean =
-    prefs(context).getBoolean(KEY_VACATION_MODE, false)
+  fun isVacationMode(context: Context): Boolean {
+    val p = prefs(context)
+    val enabled = p.getBoolean(KEY_VACATION_MODE, false)
+    if (!enabled) return false
+    val until = p.getLong(KEY_VACATION_UNTIL_MS, 0L)
+    if (until > 0L && System.currentTimeMillis() >= until) {
+      p.edit().putBoolean(KEY_VACATION_MODE, false).putLong(KEY_VACATION_UNTIL_MS, 0L).apply()
+      TrackerStateHolder.update { it.copy(isVacationMode = false, vacationUntilMs = 0L) }
+      return false
+    }
+    return true
+  }
 
   fun setVacationMode(context: Context, enabled: Boolean) {
-    prefs(context).edit().putBoolean(KEY_VACATION_MODE, enabled).apply()
-    TrackerStateHolder.update { it.copy(isVacationMode = enabled) }
+    val editor = prefs(context).edit().putBoolean(KEY_VACATION_MODE, enabled)
+    if (!enabled) editor.putLong(KEY_VACATION_UNTIL_MS, 0L)
+    editor.apply()
+    TrackerStateHolder.update {
+      it.copy(
+        isVacationMode = enabled,
+        vacationUntilMs = if (enabled) it.vacationUntilMs else 0L
+      )
+    }
+  }
+
+  fun getVacationUntilMs(context: Context): Long =
+    prefs(context).getLong(KEY_VACATION_UNTIL_MS, 0L)
+
+  fun setVacationUntilMs(context: Context, untilMs: Long) {
+    val clean = untilMs.coerceAtLeast(0L)
+    prefs(context).edit()
+      .putBoolean(KEY_VACATION_MODE, true)
+      .putLong(KEY_VACATION_UNTIL_MS, clean)
+      .apply()
+    TrackerStateHolder.update { it.copy(isVacationMode = true, vacationUntilMs = clean) }
+  }
+
+  fun getCatName(context: Context): String =
+    prefs(context).getString(KEY_CAT_NAME, "") ?: ""
+
+  fun setCatName(context: Context, rawName: String) {
+    val clean = rawName.trim().take(18)
+    prefs(context).edit().putString(KEY_CAT_NAME, clean).apply()
+    TrackerStateHolder.update { it.copy(catName = clean) }
   }
 
   fun isAutoDisableAtMidnight(context: Context): Boolean =
@@ -607,6 +655,7 @@ object SaverPrefs {
   }
 
   fun canSnoozeToday(context: Context): Boolean {
+    if (getFocusLockMode(context) == 3) return false
     val max = getMaxDailySnoozes(context)
     if (max == 0) return true
     return getSnoozesUsedToday(context) < max
@@ -751,6 +800,7 @@ object SaverPrefs {
   fun setTempThresholdCelsius(context: Context, celsius: Int) {
     val clamped = celsius.coerceIn(35, 50)
     prefs(context).edit().putInt(KEY_TEMP_THRESH_CELSIUS, clamped).apply()
+    TrackerStateHolder.update { it.copy(tempThresholdCelsius = clamped) }
   }
 
   fun isScheduleEnabled(context: Context): Boolean =
@@ -1265,6 +1315,22 @@ object SaverPrefs {
     prefs(context).edit().putString(KEY_EVENING_SUMMARY_DATE, todayKey(context)).apply()
   }
 
+  // --- Morning Summary ---
+  fun isMorningSummaryEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_MORNING_SUMMARY_ENABLED, false)
+
+  fun setMorningSummaryEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_MORNING_SUMMARY_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(morningSummaryEnabled = enabled) }
+  }
+
+  fun wasMorningSummarySentToday(context: Context): Boolean =
+    prefs(context).getString(KEY_MORNING_SUMMARY_DATE, "") == todayKey(context)
+
+  fun markMorningSummarySentToday(context: Context) {
+    prefs(context).edit().putString(KEY_MORNING_SUMMARY_DATE, todayKey(context)).apply()
+  }
+
   // --- Charging Screen-On Tracking ---
   fun getChargingScreenSecondsToday(context: Context): Long {
     val p = prefs(context)
@@ -1449,6 +1515,9 @@ object SaverPrefs {
     return next
   }
 
+  fun getStoredStreakDays(context: Context): Int =
+    prefs(context).getInt(KEY_STREAK_DAYS, 0).coerceAtLeast(0)
+
   fun reconcileStreakDays(context: Context, recentHistoryStreak: Int): Int {
     val p = prefs(context)
     val today = todayKey(context)
@@ -1489,5 +1558,27 @@ object SaverPrefs {
       }
     }
     return resolved
+  }
+
+  /**
+   * Returns newly reached rank level (>0) once when user crosses into a higher StreakRankTier.
+   * Initializes baseline silently on first run for existing streaks or level 0 without spamming.
+   */
+  fun consumeNewRankCelebrationLevel(context: Context, streakDays: Int): Int? {
+    val currentLevel = StreakRankHelper.currentTier(streakDays)?.level ?: 0
+    val p = prefs(context)
+    if (!p.contains(KEY_LAST_CELEBRATED_RANK_LEVEL)) {
+      p.edit().putInt(KEY_LAST_CELEBRATED_RANK_LEVEL, currentLevel).apply()
+      return null
+    }
+    val lastLevel = p.getInt(KEY_LAST_CELEBRATED_RANK_LEVEL, 0)
+    return if (currentLevel > lastLevel && currentLevel > 0) {
+      p.edit().putInt(KEY_LAST_CELEBRATED_RANK_LEVEL, currentLevel).apply()
+      currentLevel
+    } else null
+  }
+
+  fun dismissRankCelebration() {
+    TrackerStateHolder.update { it.copy(pendingRankCelebrationLevel = null) }
   }
 }

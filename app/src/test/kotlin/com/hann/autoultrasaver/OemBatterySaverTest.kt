@@ -43,4 +43,14 @@ class OemBatterySaverTest {
       java.util.Locale.setDefault(prev)
     }
   }
+
+  @Test
+  fun accessibilityPathHint_returnsNonBlankLocalizedPathForAllOems() {
+    for (family in OemFamily.entries) {
+      val tr = OemBatterySaver.accessibilityPathHint(family, english = false)
+      val en = OemBatterySaver.accessibilityPathHint(family, english = true)
+      assertTrue("TR hint empty for $family", tr.contains("FocusLock"))
+      assertTrue("EN hint empty for $family", en.contains("FocusLock"))
+    }
+  }
 }

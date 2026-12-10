@@ -83,6 +83,23 @@
             android:textSize="12sp" />
 
         <TextView
+            android:id="@+id/widget_pomodoro_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="#26FFFFFF"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingLeft="8dp"
+            android:paddingTop="6dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="6dp"
+            android:text="▶ 25m"
+            android:textColor="#FFD1FAE5"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/widget_freeze_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

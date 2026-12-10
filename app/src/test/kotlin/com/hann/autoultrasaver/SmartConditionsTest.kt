@@ -253,4 +253,15 @@ class SmartConditionsTest {
     assertEquals(CatMood.SLEEPY, CatMood.fromUsageRatio(1.0f))
     assertEquals(CatMood.SLEEPY, CatMood.fromUsageRatio(1.45f))
   }
+
+  @Test
+  fun paceAdjustedSecondsScalesSafelyWithPositiveAndNegativePace() {
+    assertEquals(1800L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, null))
+    assertEquals(1800L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, 0))
+    assertEquals(1200L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, 50))
+    assertEquals(2250L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, -20))
+    // Extreme negative pace clamps at 0.6x divisor -> max ~1.67x
+    assertEquals(3000L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, -90))
+    assertEquals(0L, UsageStatsHelper.computePaceAdjustedSeconds(0L, 40))
+  }
 }

@@ -52,6 +52,7 @@ internal fun FeedbackDialog(onDismiss: () -> Unit) {
   var includeLogs by remember { mutableStateOf(true) }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.feedbackDialogTitle) },
     text = {
@@ -193,6 +194,7 @@ internal fun LogsDialog(onDismiss: () -> Unit) {
   }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.logsTitle) },
     text = {
@@ -270,6 +272,7 @@ internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Un
   }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.simulatorTitle) },
     text = {
@@ -312,6 +315,7 @@ internal fun SaveCustomProfileDialog(
   val s = LocalAppStrings.current
   var name by remember { mutableStateOf(initialName) }
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.saveCustomProfileTitle) },
     text = {
@@ -349,6 +353,7 @@ internal fun AppUsageDetailDialog(
   val maxMin = (trendData.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     text = {
@@ -378,11 +383,11 @@ internal fun AppUsageDetailDialog(
             trendData.forEach { (label, mins) ->
               val frac = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
               Column(
-                modifier = if (days > 7) Modifier.width(24.dp) else Modifier.weight(1f),
+                modifier = if (days > 7) Modifier.width(30.dp) else Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
               ) {
-                Text("${mins}${s.minUnit.first()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text("${mins}${s.minUnit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Box(
                   modifier = Modifier
                     .fillMaxWidth(0.55f)
@@ -417,6 +422,7 @@ internal fun BtDevicePickerDialog(
   var current by remember { mutableStateOf(selectedDevices) }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.btPickerTitle) },
     text = {
@@ -477,6 +483,7 @@ internal fun AppGroupLimitsDialog(
   val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.groupLimitsTitle) },
     text = {
@@ -597,6 +604,7 @@ internal fun WifiRulesDialog(
   var customName by remember { mutableStateOf(customProfiles.firstOrNull()?.name ?: "") }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.wifiRulesTitle) },
     text = {
@@ -690,6 +698,7 @@ internal fun AppLimitsPickerDialog(
   }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.appLimitsDialogTitle) },
     text = {
@@ -758,6 +767,7 @@ internal fun AllAppsUsageDialog(onDismiss: () -> Unit) {
   val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.allAppsUsageTitle) },
     text = {
@@ -804,6 +814,7 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
   }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.appHealthTitle) },
     text = {
@@ -834,6 +845,30 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
           } else null
         )
         HealthRow(s.healthSecure, state.hasSecureSettings, isOptional = true)
+        val diagMethod = when {
+          state.hasSecureSettings -> s.oemDiagMethodSecure
+          state.isAccessibilityEnabled -> s.oemDiagMethodAcc
+          else -> s.oemDiagMethodFallback
+        }
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(
+              text = "${s.oemDiagTitle}: ${OemBatterySaver.oemDisplayName()}",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+              text = diagMethod,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
         HealthRow(
           label = s.healthBatteryOpt,
           ok = batteryExempt,
@@ -884,6 +919,7 @@ internal fun OnboardingDialog(
   isAccessibilityEnabled: Boolean,
   currentTargetMinutes: Int,
   onSelectTarget: (Int) -> Unit,
+  onOpenLanguagePicker: () -> Unit = {},
   onDone: () -> Unit
 ) {
   val context = LocalContext.current
@@ -904,6 +940,7 @@ internal fun OnboardingDialog(
   }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDone,
     title = {
       Text(
@@ -926,6 +963,22 @@ internal fun OnboardingDialog(
         )
         when (step) {
           0 -> {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.End
+            ) {
+              OutlinedButton(
+                onClick = onOpenLanguagePicker,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+              ) {
+                Text(
+                  text = "🌐 ${s.onboardingLangBtn}",
+                  style = MaterialTheme.typography.labelMedium,
+                  maxLines = 1
+                )
+              }
+            }
             Text(s.disclosureBody, style = MaterialTheme.typography.bodySmall)
           }
           1 -> {
@@ -952,6 +1005,11 @@ internal fun OnboardingDialog(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
               ) { Text(s.openAccPerm) }
+              Text(
+                text = OemBatterySaver.accessibilityPathHint(english = s.isEnglish),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
             }
             HealthRow(s.healthBatteryOpt, batteryOptOk)
             if (!batteryOptOk) {
@@ -1010,6 +1068,7 @@ internal fun OnboardingDialog(
 internal fun PrivacyDisclosureDialog(onDismiss: () -> Unit) {
   val s = LocalAppStrings.current
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.disclosureTitle) },
     text = {
@@ -1116,6 +1175,7 @@ internal fun ExemptAppsPickerDialog(
   val filtered = remember(apps, query) { apps.filter { it.appName.contains(query, ignoreCase = true) } }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.exemptAppsTitle) },
     text = {
@@ -1148,6 +1208,7 @@ internal fun LanguagePickerDialog(
 ) {
   val s = LocalAppStrings.current
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.languageTitle) },
     text = {
@@ -1196,6 +1257,8 @@ internal fun RankTiersDialog(
   mood: CatMood = CatMood.HAPPY,
   streakFreezeEnabled: Boolean = true,
   freezesLeft: Int = StreakRankHelper.MAX_FREEZES_PER_MONTH,
+  catName: String = "",
+  onSaveCatName: (String) -> Unit = {},
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
@@ -1203,6 +1266,7 @@ internal fun RankTiersDialog(
   val current = StreakRankHelper.currentTier(streakDays)
   var tapCount by remember { mutableIntStateOf(0) }
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
     title = { Text(s.rankDialogTitle) },
     text = {
@@ -1228,6 +1292,14 @@ internal fun RankTiersDialog(
             tapTrigger = tapCount
           )
           Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (catName.isNotBlank()) {
+              Text(
+                text = "🐾 $catName",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+              )
+            }
             Text(
               text = "${current?.emoji ?: "🌱"} ${StreakRankHelper.tierName(current?.level ?: 0, s)}",
               style = MaterialTheme.typography.titleSmall,
@@ -1248,6 +1320,25 @@ internal fun RankTiersDialog(
               )
             }
           }
+        }
+        var nameDraft by remember(catName) { mutableStateOf(catName) }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          OutlinedTextField(
+            value = nameDraft,
+            onValueChange = { if (it.length <= 18) nameDraft = it },
+            placeholder = { Text(s.catNameHint) },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+          )
+          FilledTonalButton(
+            onClick = { onSaveCatName(nameDraft) },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+          ) { Text(s.saveBtn) }
         }
         HorizontalDivider()
         LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1296,6 +1387,54 @@ internal fun RankTiersDialog(
     },
     confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
   )
+}
+
+internal fun showSystemBiometricPrompt(
+  context: Context,
+  title: String,
+  subtitle: String,
+  cancelLabel: String,
+  onSuccess: () -> Unit,
+  onUnavailable: () -> Unit
+) {
+  try {
+    val bm = context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+    val canAuth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      bm?.canAuthenticate(
+        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+          android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      bm?.canAuthenticate()
+    }
+    if (canAuth != android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+      onUnavailable()
+      return
+    }
+    val builder = android.hardware.biometrics.BiometricPrompt.Builder(context)
+      .setTitle(title)
+      .setSubtitle(subtitle)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      builder.setAllowedAuthenticators(
+        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+          android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+      )
+    } else {
+      builder.setNegativeButton(cancelLabel, context.mainExecutor) { _, _ -> }
+    }
+    builder.build().authenticate(
+      android.os.CancellationSignal(),
+      context.mainExecutor,
+      object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+          onSuccess()
+        }
+      }
+    )
+  } catch (_: Exception) {
+    onUnavailable()
+  }
 }
 
 

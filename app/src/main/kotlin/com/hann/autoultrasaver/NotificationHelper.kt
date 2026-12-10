@@ -18,6 +18,7 @@ object NotificationHelper {
   const val ACTION_SNOOZE_15 = "com.hann.autoultrasaver.SNOOZE_15"
   const val ACTION_TRIGGER_NOW = "com.hann.autoultrasaver.TRIGGER_NOW"
   const val ACTION_TOGGLE_VACATION = "com.hann.autoultrasaver.TOGGLE_VACATION"
+  const val ACTION_TOGGLE_POMODORO = "com.hann.autoultrasaver.TOGGLE_POMODORO"
   const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   private fun ensureChannel(context: Context) {
@@ -210,6 +211,43 @@ object NotificationHelper {
       .build()
     safeNotify(context, WEEKLY_SUMMARY_ID + 3, notification)
   }
+
+  fun showRankUpCelebration(context: Context, title: String, body: String) {
+    ensureChannel(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      18,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.btn_star_big_on)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 4, notification)
+  }
+
+  fun showMorningSummary(context: Context, title: String, body: String) {
+    ensureChannel(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      19,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 5, notification)
+  }
 }
 
 class AlertActionReceiver : BroadcastReceiver() {
@@ -248,6 +286,16 @@ class AlertActionReceiver : BroadcastReceiver() {
             MonitorScheduler.cancelNightIdleCheck(appCtx)
           } else if (SaverPrefs.isAutoMonitorEnabled(appCtx)) {
             MonitorScheduler.evaluateAndScheduleNext(appCtx)
+          }
+          UltraSaverWidgetProvider.updateAll(appCtx)
+        }
+        NotificationHelper.ACTION_TOGGLE_POMODORO -> {
+          val now = System.currentTimeMillis()
+          val running = SaverPrefs.getPomodoroEndMs(appCtx) > now
+          if (running) {
+            MonitorScheduler.cancelPomodoro(appCtx)
+          } else {
+            MonitorScheduler.startPomodoro(appCtx, 25)
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }

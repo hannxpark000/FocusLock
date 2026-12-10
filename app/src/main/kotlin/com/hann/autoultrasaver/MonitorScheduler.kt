@@ -15,6 +15,7 @@ object MonitorScheduler {
   private const val DELAYED_TRIGGER_REQ_CODE = 3002
   private const val NIGHT_IDLE_REQ_CODE = 3003
   private const val POMODORO_REQ_CODE = 3004
+  private const val VACATION_EXPIRE_REQ_CODE = 3005
   private const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   /**
@@ -160,6 +161,37 @@ object MonitorScheduler {
       context,
       POMODORO_REQ_CODE,
       Intent(context, PomodoroReceiver::class.java),
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (pi != null) am.cancel(pi)
+  }
+
+  fun scheduleVacationExpiry(context: Context, untilMs: Long) {
+    SaverPrefs.setVacationUntilMs(context, untilMs)
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      VACATION_EXPIRE_REQ_CODE,
+      Intent(context, VacationExpireReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+      } else {
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+      }
+    } catch (_: SecurityException) {
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, untilMs, pi)
+    }
+  }
+
+  fun cancelVacationExpiry(context: Context) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      VACATION_EXPIRE_REQ_CODE,
+      Intent(context, VacationExpireReceiver::class.java),
       PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
     )
     if (pi != null) am.cancel(pi)
@@ -479,8 +511,41 @@ class PomodoroReceiver : BroadcastReceiver() {
       if (SaverPrefs.isPomodoroAutoSaverEnabled(appCtx)) {
         UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, true)
       }
+      if (SaverPrefs.isCountdownVibrateEnabled(appCtx)) {
+        try {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+            vm?.defaultVibrator?.vibrate(android.os.VibrationEffect.createOneShot(220L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+          } else {
+            @Suppress("DEPRECATION")
+            val v = appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            v?.vibrate(android.os.VibrationEffect.createOneShot(220L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+          }
+        } catch (_: Exception) {}
+      }
+      if (SaverPrefs.isCountdownSoundEnabled(appCtx)) {
+        try {
+          val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+          android.media.RingtoneManager.getRingtone(appCtx, uri)?.play()
+        } catch (_: Exception) {}
+      }
       NotificationHelper.showPomodoroDone(appCtx, s.pomodoroDoneTitle, s.pomodoroDoneBody)
       AppLogger.log(appCtx, "Odak seansı tamamlandı")
+    }
+  }
+}
+
+class VacationExpireReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent?) {
+    val appCtx = context.applicationContext
+    runAsync {
+      SaverPrefs.setVacationMode(appCtx, false)
+      AppLogger.log(appCtx, "Zamanlı tatil modu sona erdi")
+      if (SaverPrefs.isAutoMonitorEnabled(appCtx)) {
+        MonitorScheduler.evaluateAndScheduleNext(appCtx)
+      } else {
+        UltraSaverWidgetProvider.updateAll(appCtx)
+      }
     }
   }
 }

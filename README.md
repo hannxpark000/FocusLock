@@ -10,7 +10,7 @@
 ![MinSDK](https://img.shields.io/badge/Min%20SDK-29%20(Android%2010)-059669?style=for-the-badge)
 ![TargetSDK](https://img.shields.io/badge/Target%20SDK-36-064E3B?style=for-the-badge)
 
-[![Download APK](https://img.shields.io/badge/Download%20APK-v2.14%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/FocusLock/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download%20APK-v2.16%20(Releases)-059669?style=for-the-badge&logo=github)](https://github.com/hannxpark000/FocusLock/releases/latest)
 
 **Language / Dil:** [🇬🇧 English](#-english) • [🇹🇷 Türkçe](#-türkçe)
 
