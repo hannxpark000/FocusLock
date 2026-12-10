@@ -87,7 +87,7 @@ class AppStringsTest {
         assertTrue("oemDiagTitle blank for mode $mode", s.oemDiagTitle.isNotBlank())
         assertTrue("focusLockBiometric blank for mode $mode", s.focusLockBiometric.isNotBlank())
         assertTrue("morningSummaryTitle blank for mode $mode", s.morningSummaryTitle.isNotBlank())
-        assertTrue("whatsNew 2.16 missing for mode $mode", s.whatsNewBodyForVersion("2.16").isNotBlank())
+        assertTrue("whatsNew 2.17 missing for mode $mode", s.whatsNewBodyForVersion("2.17").isNotBlank())
         if (mode != 2) {
           assertTrue("monthlyTrendLabel not translated for mode $mode", s.monthlyTrendLabel != EnStrings.monthlyTrendLabel)
         }

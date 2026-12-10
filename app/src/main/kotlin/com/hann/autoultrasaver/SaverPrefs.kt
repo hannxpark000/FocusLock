@@ -271,6 +271,7 @@ object SaverPrefs {
   private const val KEY_STREAK_DAYS = "streak_days"
   private const val KEY_STREAK_DATE = "streak_date"
   private const val KEY_LAST_CELEBRATED_RANK_LEVEL = "last_celebrated_rank_level"
+  private const val KEY_PENDING_MIDNIGHT_DISABLE = "pending_midnight_ultra_disable"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -1037,6 +1038,13 @@ object SaverPrefs {
       .putString(KEY_PENDING_ACTION, action)
       .putLong(KEY_TRIGGER_AT, if (action != ACTION_NONE) System.currentTimeMillis() else 0L)
       .apply()
+  }
+
+  fun isPendingMidnightDisable(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_PENDING_MIDNIGHT_DISABLE, false)
+
+  fun setPendingMidnightDisable(context: Context, pending: Boolean) {
+    prefs(context).edit().putBoolean(KEY_PENDING_MIDNIGHT_DISABLE, pending).apply()
   }
 
   fun isAutoUpdateCheckEnabled(context: Context): Boolean =

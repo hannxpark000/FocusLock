@@ -823,6 +823,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.17" -> "• Gece 00:00 sıfırlamasında HyperOS Ultra Modu'nun erişilebilirlik servisini kapatma/çökertme sorunu giderildi\n• Kilit ekranı arkasında kalan gece kapatma işlemi artık kilit açıldığında otomatik tamamlanıyor\n• Erişilebilirlik bağlantısı ve iç içe anahtar (Switch) algılama güvenilirliği artırıldı"
       "2.16" -> "• Katı Odak Kilidi, Biyometrik Kilit (Parmak İzi/Yüz) ve seçilebilir sıcaklık eşiği (38–45°C)\n• 30 günlük etkileşimli eğilim grafiği, PNG Odak Kartı paylaşımı ve tempo duyarlı tahmin\n• Widget'ta tek dokunuşla 25 dk Pomodoro, 15/25/45/60 dk odak ve Sabah Günaydın özeti\n• Rütbe atlama kutlaması, akıllı kedi baloncuğu, hızlı hedef çipleri ve arama vurgulama"
       "2.15" -> "• 120 Hz animasyonlu Seri Rank Sistemi & canlı tepkili kedi maskotu\n• Aylık 2 haklı Seri Koruma Kalkanı ve Medya/Video oynatılırken duraklatma\n• Tek sekmeli İstatistikler kartı, tablet 2 sütunlu Bento düzeni & %80 uygulama limit uyarısı\n• Samsung One UI Maksimum Güç Tasarrufu, R8 ve pil/UI kararlılık düzeltmeleri"
       "2.14" -> "• İstisna uygulamalar artık günlük ekran süresinden düşülüyor\n• FocusLock'un kendi açık kalma süresi ekran süresine sayılmıyor\n• Sistem arayüzü/izin pencerelerinin istisna uygulamayı maskeleme hatası giderildi"
@@ -1294,6 +1295,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.17" -> "• Fixed HyperOS Ultra Mode disabling/crashing accessibility service during 00:00 midnight reset\n• Pending midnight disable behind lockscreen now retries automatically on device unlock\n• Improved async accessibility binding and nested Switch detection on SuperPowerSettings"
       "2.16" -> "• Strict & Biometric Focus Lock plus selectable temperature guard (38–45°C)\n• Interactive 30-day trend bars, shareable PNG Focus Card & pace-aware ETA\n• Widget 1-tap 25m Pomodoro, 15/25/45/60m focus timer & Morning Focus Briefing\n• Rank-up celebration, smart mascot bubble, quick target chips & search highlighting"
       "2.15" -> "• 120 Hz animated Streak Rank System & reactive interactive cat mascot\n• Monthly Streak Freeze Shield (2x/mo) & Pause During Media Playback\n• Unified tabbed Statistics card, tablet 2-column Bento layout & 80% app quota alert\n• Samsung One UI Maximum Power Saving, R8 & stability fixes"
       "2.14" -> "• Exempt apps are now excluded from today's screen-time counter\n• FocusLock itself is excluded from screen-time tracking\n• Fixed transient system overlays & midnight boundary masking exempt apps"

@@ -111,10 +111,22 @@ class MidnightResetReceiver : BroadcastReceiver() {
       AppLogger.log(appCtx, "Günlük sıfırlama çalıştı")
 
       if (SaverPrefs.isAutoDisableAtMidnight(appCtx)) {
-        if (OemBatterySaver.isUltraSaverActive(appCtx)) {
+        val ultraActive = OemBatterySaver.isUltraSaverActive(appCtx)
+        android.util.Log.i("OtoUltra", "MidnightReset autoDisable=true ultraActive=$ultraActive")
+        if (ultraActive) {
+          val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+          val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+          if (pm?.isInteractive != true || km?.isKeyguardLocked == true) {
+            SaverPrefs.setPendingMidnightDisable(appCtx, true)
+          } else {
+            SaverPrefs.setPendingMidnightDisable(appCtx, false)
+          }
           UltraSaverAccessibilityService.disableUltraBatterySaver(appCtx)
-        } else if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {
-          UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
+        } else {
+          SaverPrefs.setPendingMidnightDisable(appCtx, false)
+          if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {
+            UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
+          }
         }
         if (SaverPrefs.isDndOnSaverEnabled(appCtx)) {
           UltraSaverAccessibilityService.setDndEnabled(appCtx, false)

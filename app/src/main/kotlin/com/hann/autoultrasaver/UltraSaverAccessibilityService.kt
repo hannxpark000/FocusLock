@@ -60,29 +60,45 @@ class UltraSaverAccessibilityService : AccessibilityService() {
      * AccessibilityService if HyperOS turned it off during Ultra Battery Saver.
      */
     fun ensureAccessibilityEnabled(context: Context): Boolean {
-      if (isServiceEnabled(context)) return true
-      if (!hasSecureSettingsPermission(context)) return false
+      if (instance != null) return true
+      if (!hasSecureSettingsPermission(context)) return isServiceEnabled(context)
       return try {
+        val cr = context.contentResolver
         val component = ComponentName(context, UltraSaverAccessibilityService::class.java).flattenToString()
         val current = Settings.Secure.getString(
-          context.contentResolver,
+          cr,
           Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: ""
-        val updated = if (current.isBlank()) {
-          component
-        } else {
-          "$current:$component"
+        val entries = current.split(':').map { it.trim() }.filter { it.isNotEmpty() }
+        val alreadyListed = entries.any {
+          it.equals(component, ignoreCase = true) || it.contains(context.packageName, ignoreCase = true)
         }
-        Settings.Secure.putString(
-          context.contentResolver,
-          Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-          updated
-        )
-        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        if (alreadyListed) {
+          // Service is listed but crashed/unbound (e.g. after HyperOS Ultra Saver): cycle it to force rebind
+          val withoutUs = entries.filterNot {
+            it.equals(component, ignoreCase = true) || it.contains(context.packageName, ignoreCase = true)
+          }.joinToString(":")
+          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withoutUs)
+          if (Looper.myLooper() != Looper.getMainLooper()) {
+            try { Thread.sleep(150L) } catch (_: InterruptedException) {}
+          }
+          val restored = if (withoutUs.isBlank()) component else "$withoutUs:$component"
+          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, restored)
+        } else {
+          val updated = if (current.isBlank()) component else "$current:$component"
+          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, updated)
+        }
+        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+          repeat(6) {
+            if (instance != null) return@repeat
+            try { Thread.sleep(100L) } catch (_: InterruptedException) {}
+          }
+        }
         TrackerStateHolder.update { it.copy(isAccessibilityEnabled = true) }
         true
       } catch (e: Exception) {
-        android.util.Log.e("OtoUltra", "ensureAccessibilityEnabled failed", e)
+        Log.e("OtoUltra", "ensureAccessibilityEnabled failed", e)
         false
       }
     }
@@ -210,6 +226,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           if (action == SaverPrefs.ACTION_ENABLE && SaverPrefs.isDndOnSaverEnabled(context)) {
             setDndEnabled(context, true)
           }
+          Log.i("OtoUltra", "launchSuperPowerSettings action=$action instance=${instance != null}")
+          instance?.scheduleWindowProcess()
           launched = true
           break
         } catch (_: Exception) {
@@ -234,6 +252,12 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     switchClickedAt = 0L
   }
 
+  fun scheduleWindowProcess() {
+    serviceHandler.removeCallbacks(followUpRunnable)
+    serviceHandler.postDelayed(followUpRunnable, 350L)
+    serviceHandler.postDelayed(followUpRunnable, 1200L)
+  }
+
   private val screenStateReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
       val action = intent?.action ?: return
@@ -246,6 +270,18 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             SaverPrefs.recordChargingScreenTick(appCtx, false)
           }
         }
+        Intent.ACTION_USER_PRESENT -> {
+          BackgroundWork.run {
+            if (SaverPrefs.isPendingMidnightDisable(appCtx)) {
+              SaverPrefs.setPendingMidnightDisable(appCtx, false)
+              if (OemBatterySaver.isUltraSaverActive(appCtx)) {
+                disableUltraBatterySaver(appCtx)
+              } else if (isNormalBatterySaverActive(appCtx)) {
+                setNormalBatterySaver(appCtx, false)
+              }
+            }
+          }
+        }
         Intent.ACTION_SCREEN_ON,
         Intent.ACTION_POWER_DISCONNECTED -> {
           MonitorScheduler.cancelNightIdleCheck(appCtx)
@@ -253,6 +289,17 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             SaverPrefs.clearChargeGuardSent(appCtx)
           }
           BackgroundWork.run {
+            if (action == Intent.ACTION_SCREEN_ON && SaverPrefs.isPendingMidnightDisable(appCtx)) {
+              val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+              if (km?.isKeyguardLocked != true) {
+                SaverPrefs.setPendingMidnightDisable(appCtx, false)
+                if (OemBatterySaver.isUltraSaverActive(appCtx)) {
+                  disableUltraBatterySaver(appCtx)
+                } else if (isNormalBatterySaverActive(appCtx)) {
+                  setNormalBatterySaver(appCtx, false)
+                }
+              }
+            }
             if (action == Intent.ACTION_SCREEN_ON &&
               SaverPrefs.isMorningSummaryEnabled(appCtx) &&
               !SaverPrefs.wasMorningSummarySentToday(appCtx)
@@ -310,6 +357,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       val filter = IntentFilter().apply {
         addAction(Intent.ACTION_SCREEN_ON)
         addAction(Intent.ACTION_SCREEN_OFF)
+        addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_POWER_CONNECTED)
         addAction(Intent.ACTION_POWER_DISCONNECTED)
       }
@@ -320,6 +368,10 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         ContextCompat.RECEIVER_NOT_EXPORTED
       )
       screenReceiverRegistered = true
+    }
+    if (SaverPrefs.getPendingAction(this) != SaverPrefs.ACTION_NONE) {
+      Log.i("OtoUltra", "onServiceConnected with pendingAction=${SaverPrefs.getPendingAction(this)}")
+      scheduleWindowProcess()
     }
   }
 
@@ -377,13 +429,15 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     val currentlyChecked = targetSwitch.isChecked
 
     if (currentlyChecked != wantChecked) {
-      val clicked = clickNodeOrParent(targetSwitch)
+      val innerCheck = findInnerCheckable(targetSwitch)
+      val clicked = clickNodeOrParent(targetSwitch) || (innerCheck != null && clickNodeOrParent(innerCheck))
+      Log.i("OtoUltra", "processActiveWindow action=$action clicked=$clicked pkg=$pkg")
       if (clicked) {
         switchClickedAt = now
         if (!wantChecked && oem == OemFamily.SAMSUNG) {
           // Turning OFF on One UI immediately exits power saving without a confirm dialog
           SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
-        } else if (wantChecked && oem == OemFamily.SAMSUNG) {
+        } else {
           serviceHandler.removeCallbacks(followUpRunnable)
           serviceHandler.postDelayed(followUpRunnable, 650L)
         }
@@ -484,6 +538,16 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       for (i in 0 until node.childCount) {
         node.getChild(i)?.let { queue.add(it) }
       }
+    }
+    return null
+  }
+
+  private fun findInnerCheckable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    for (i in 0 until node.childCount) {
+      val child = node.getChild(i) ?: continue
+      if (child.isCheckable && child.isClickable) return child
+      val nested = findInnerCheckable(child)
+      if (nested != null) return nested
     }
     return null
   }
