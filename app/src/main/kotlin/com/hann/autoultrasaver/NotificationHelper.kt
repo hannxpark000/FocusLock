@@ -78,6 +78,25 @@ object NotificationHelper {
     safeNotify(context, PRE_WARNING_ID, builder.build())
   }
 
+  fun showAppLimitPreWarning(context: Context, appName: String, remainingMinutes: Int) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context,
+      18,
+      Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
+      .setContentTitle(s.notifAppPreTitleFmt(appName))
+      .setContentText(s.notifAppPreBodyFmt(appName, remainingMinutes))
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, WEEKLY_SUMMARY_ID + 4, notification)
+  }
+
   fun showCountdownPrompt(context: Context, forceUltra: Boolean = false) {
     ensureChannel(context)
     val s = AppStrings.fromContext(context)
@@ -207,9 +226,6 @@ class AlertActionReceiver : BroadcastReceiver() {
           val ok = SaverPrefs.snoozeMinutes(appCtx, snoozeStep)
           if (ok) {
             MonitorScheduler.scheduleNextCheck(appCtx, snoozeStep * 60_000L)
-            TrackerStateHolder.update { it.copy(statusMessage = "$snoozeStep dakika ertelendi") }
-          } else {
-            TrackerStateHolder.update { it.copy(statusMessage = "Günlük erteleme hakkı doldu") }
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }

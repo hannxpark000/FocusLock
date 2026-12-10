@@ -316,6 +316,10 @@ object UsageStatsHelper {
       }
     }
 
+    if (lastForegroundPkg == null && (endMs - startMs) < 2 * 3_600_000L) {
+      lastForegroundPkg = getCurrentForegroundPackage(context)
+    }
+
     val totalSec = (totals.values.sum() / 1000L).coerceAtLeast(0L)
     val avgMin = if (unlocks > 0 && totalSec >= 60L) ((totalSec / 60L) / unlocks).toInt().coerceAtLeast(1) else 0
     val topApps = totals.entries
@@ -333,8 +337,8 @@ object UsageStatsHelper {
     val s = AppStrings.fromContext(context)
     val calendarTodayKey = SaverPrefs.todayKey()
     val resetTodayKey = SaverPrefs.todayKey(context)
-    val cacheKey = "${calendarTodayKey}_${if (s.isEnglish) "en" else "tr"}"
-    val pastSnapshot = ensurePastCache(context, cacheKey, s.isEnglish)
+    val cacheKey = "${calendarTodayKey}_${s.localeTag}"
+    val pastSnapshot = ensurePastCache(context, cacheKey, s.localeTag)
 
     val todaySec = todaySeconds ?: getTodayScreenTimeSeconds(context)
     val todayEntry = DailyUsageEntry(
@@ -354,7 +358,7 @@ object UsageStatsHelper {
   fun getWeekOverWeekDeltaPct(context: Context, history7Days: List<DailyUsageEntry>): Int? {
     if (!hasUsageAccess(context)) return null
     val s = AppStrings.fromContext(context)
-    ensurePastCache(context, "${SaverPrefs.todayKey()}_${if (s.isEnglish) "en" else "tr"}", s.isEnglish)
+    ensurePastCache(context, "${SaverPrefs.todayKey()}_${s.localeTag}", s.localeTag)
     val prevWeekSec = cachedPrevWeekSeconds ?: return null
     if (prevWeekSec <= 60L) return null
     val thisWeekSec = history7Days.sumOf { it.seconds }
@@ -375,7 +379,7 @@ object UsageStatsHelper {
     return (((todaySeconds.toDouble() - expectedNow) / expectedNow) * 100.0).toInt()
   }
 
-  private fun ensurePastCache(context: Context, todayKey: String, english: Boolean): List<DailyUsageEntry> {
+  private fun ensurePastCache(context: Context, todayKey: String, localeTag: String): List<DailyUsageEntry> {
     if (cachedPastDayKey == todayKey && cachedPast6Days.isNotEmpty()) {
       return cachedPast6Days
     }
@@ -384,7 +388,7 @@ object UsageStatsHelper {
         return cachedPast6Days
       }
       val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-      val dayFmt = SimpleDateFormat("EEE", Locale.forLanguageTag(if (english) "en" else "tr"))
+      val dayFmt = SimpleDateFormat("EEE", Locale.forLanguageTag(localeTag))
 
       val dayBounds = LongArray(7)
       val dayKeys = Array(6) { "" }
@@ -507,6 +511,63 @@ object UsageStatsHelper {
     return getTodayInsights(context, limit).topApps
   }
 
+  fun getTopAppNameInRange(context: Context, startMs: Long, endMs: Long): String? {
+    if (!hasUsageAccess(context) || endMs <= startMs) return null
+    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    val excluded = getExcludedPackages(context)
+    val events = usm.queryEvents(startMs, endMs)
+    val event = UsageEvents.Event()
+    val totals = HashMap<String, Long>()
+    var activePkg: String? = null
+    var activeStart: Long? = null
+    while (events.hasNextEvent()) {
+      events.getNextEvent(event)
+      val pkg = event.packageName
+      when (event.eventType) {
+        UsageEvents.Event.ACTIVITY_RESUMED -> {
+          val prevStart = activeStart
+          val prevPkg = activePkg
+          if (prevStart != null && prevPkg != null && prevPkg != pkg) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
+          }
+          if (pkg != null && !excluded.contains(pkg)) {
+            if (prevPkg != pkg || prevStart == null) {
+              activePkg = pkg
+              activeStart = event.timeStamp
+            }
+          } else {
+            activePkg = null
+            activeStart = null
+          }
+        }
+        UsageEvents.Event.ACTIVITY_PAUSED,
+        UsageEvents.Event.ACTIVITY_STOPPED -> {
+          val prevStart = activeStart
+          if (prevStart != null && pkg == activePkg) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) totals[pkg] = (totals[pkg] ?: 0L) + diff
+            activePkg = null
+            activeStart = null
+          }
+        }
+        UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+        UsageEvents.Event.DEVICE_SHUTDOWN -> {
+          val prevStart = activeStart
+          val prevPkg = activePkg
+          if (prevStart != null && prevPkg != null) {
+            val diff = event.timeStamp - prevStart
+            if (diff in 1..14_400_000L) totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
+            activePkg = null
+            activeStart = null
+          }
+        }
+      }
+    }
+    val topPkg = totals.maxByOrNull { it.value }?.takeIf { it.value >= 10_000L }?.key ?: return null
+    return resolveAppLabel(context.packageManager, topPkg)
+  }
+
   fun getMonthlyStats(
     context: Context,
     targetMinutes: Int,
@@ -514,7 +575,7 @@ object UsageStatsHelper {
   ): MonthlyStats {
     if (!hasUsageAccess(context)) return MonthlyStats(0, 100, "-", 0)
     val s = AppStrings.fromContext(context)
-    val langTag = if (s.isEnglish) "en" else "tr"
+    val langTag = s.localeTag
     val cacheKey = "${SaverPrefs.todayKey()}_$langTag"
     var pastMinutes = cachedMonthlyPastMinutes
     var pastLabels = cachedMonthlyPastLabels
@@ -574,7 +635,7 @@ object UsageStatsHelper {
     val count = days.coerceIn(1, 30)
     val s = AppStrings.fromContext(context)
     val pattern = if (count <= 7) "EEE" else "d"
-    val dayFmt = SimpleDateFormat(pattern, Locale.forLanguageTag(if (s.isEnglish) "en" else "tr"))
+    val dayFmt = SimpleDateFormat(pattern, Locale.forLanguageTag(s.localeTag))
     val dayBounds = LongArray(count + 1)
     val dayLabels = Array(count) { "" }
     for (i in 0 until count) {

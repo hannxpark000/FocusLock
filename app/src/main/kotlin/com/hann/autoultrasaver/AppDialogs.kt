@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,7 +55,10 @@ internal fun FeedbackDialog(onDismiss: () -> Unit) {
     onDismissRequest = onDismiss,
     title = { Text(s.feedbackDialogTitle) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           FilterChip(
             selected = type == FeedbackType.BUG,
@@ -223,11 +230,11 @@ internal fun LogsDialog(onDismiss: () -> Unit) {
           enabled = filteredLogs.isNotEmpty(),
           onClick = {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("OtoUltraLog", filteredLogs.joinToString("\n")))
+            cm.setPrimaryClip(ClipData.newPlainText("FocusLockLogs", filteredLogs.joinToString("\n")))
             Toast.makeText(context, s.copied, Toast.LENGTH_SHORT).show()
           }
         ) { Text(s.copy) }
-        TextButton(enabled = filteredLogs.isNotEmpty(), onClick = { txtExportLauncher.launch("autoultrasaver-logs.txt") }) { Text(s.exportTxtBtn) }
+        TextButton(enabled = filteredLogs.isNotEmpty(), onClick = { txtExportLauncher.launch("focuslock-logs.txt") }) { Text(s.exportTxtBtn) }
         TextButton(
           enabled = filteredLogs.isNotEmpty(),
           onClick = {
@@ -236,7 +243,9 @@ internal fun LogsDialog(onDismiss: () -> Unit) {
               putExtra(Intent.EXTRA_SUBJECT, s.logsTitle)
               putExtra(Intent.EXTRA_TEXT, filteredLogs.joinToString("\n"))
             }
-            context.startActivity(Intent.createChooser(shareIntent, s.shareBtn))
+            try {
+              context.startActivity(Intent.createChooser(shareIntent, s.shareBtn))
+            } catch (_: Exception) {}
           }
         ) { Text(s.shareBtn) }
       }
@@ -249,7 +258,12 @@ internal fun LogsDialog(onDismiss: () -> Unit) {
 internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Unit) {
   val context = LocalContext.current
   val s = LocalAppStrings.current
-  val liveBlock by produceState<String?>(initialValue = state.blockReason, state) {
+  val liveBlock by produceState<String?>(
+    initialValue = state.blockReason,
+    state.blockReason,
+    state.isVacationMode,
+    state.pauseWhileCharging
+  ) {
     value = withContext(Dispatchers.IO) {
       SmartConditions.getBlockingReason(context.applicationContext)
     }
@@ -259,7 +273,10 @@ internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Un
     onDismissRequest = onDismiss,
     title = { Text(s.simulatorTitle) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
         HealthRow(s.healthUsage, state.hasUsageAccess)
         HealthRow(s.healthAcc, state.saverMode == 1 || state.isAccessibilityEnabled)
         HorizontalDivider()
@@ -767,7 +784,16 @@ internal fun AllAppsUsageDialog(onDismiss: () -> Unit) {
 internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Unit, onDismiss: () -> Unit) {
   val context = LocalContext.current
   val s = LocalAppStrings.current
-  val (batteryExempt, canOverlay, exactAlarm) = remember(context) {
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var resumeTick by remember { mutableIntStateOf(0) }
+  DisposableEffect(lifecycleOwner) {
+    val obs = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) resumeTick += 1
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+  }
+  val (batteryExempt, canOverlay, exactAlarm) = remember(context, resumeTick) {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     Triple(
@@ -781,7 +807,10 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
     onDismissRequest = onDismiss,
     title = { Text(s.appHealthTitle) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
         HealthRow(
           label = s.healthUsage,
           ok = state.hasUsageAccess,
@@ -859,45 +888,67 @@ internal fun OnboardingDialog(
 ) {
   val context = LocalContext.current
   val s = LocalAppStrings.current
-  var step by remember { mutableIntStateOf(0) }
-  val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-  val batteryOptOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var resumeTick by remember { mutableIntStateOf(0) }
+  DisposableEffect(lifecycleOwner) {
+    val obs = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) resumeTick += 1
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+  }
+  var step by remember { mutableIntStateOf(if (SaverPrefs.isDisclosureAccepted(context)) 1 else 0) }
+  val batteryOptOk = remember(context, resumeTick) {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    pm.isIgnoringBatteryOptimizations(context.packageName)
+  }
 
   AlertDialog(
     onDismissRequest = onDone,
     title = {
       Text(
         when (step) {
-          0 -> s.onboardingStep1Title
-          1 -> s.onboardingStep2Title
+          0 -> s.disclosureTitle
+          1 -> s.onboardingStep1Title
+          2 -> s.onboardingStep2Title
           else -> s.onboardingStep3Title
         }
       )
     },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
         LinearProgressIndicator(
-          progress = { (step + 1) / 3f },
+          progress = { (step + 1) / 4f },
           modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
         )
         when (step) {
           0 -> {
+            Text(s.disclosureBody, style = MaterialTheme.typography.bodySmall)
+          }
+          1 -> {
             Text(s.onboardingStep1Body, style = MaterialTheme.typography.bodySmall)
             HealthRow(s.healthUsage, hasUsageAccess)
             if (!hasUsageAccess) {
               Button(
-                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                onClick = {
+                  try { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) {}
+                },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
               ) { Text(s.grantUsagePerm) }
             }
           }
-          1 -> {
+          2 -> {
             Text(s.onboardingStep2Body, style = MaterialTheme.typography.bodySmall)
             HealthRow(s.healthAcc, isAccessibilityEnabled)
             if (!isAccessibilityEnabled) {
               Button(
-                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                onClick = {
+                  try { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+                },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
               ) { Text(s.openAccPerm) }
@@ -907,11 +958,15 @@ internal fun OnboardingDialog(
               OutlinedButton(
                 onClick = {
                   try {
-                    context.startActivity(
-                      Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                    )
-                  } catch (_: Exception) {
                     context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                  } catch (_: Exception) {
+                    try {
+                      context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                          data = Uri.fromParts("package", context.packageName, null)
+                        }
+                      )
+                    } catch (_: Exception) {}
                   }
                 },
                 shape = RoundedCornerShape(10.dp),
@@ -939,12 +994,30 @@ internal fun OnboardingDialog(
       TextButton(onClick = onDone) { Text(s.onboardingSkip) }
     },
     confirmButton = {
-      if (step < 2) {
-        TextButton(onClick = { step += 1 }) { Text(s.onboardingNext) }
-      } else {
-        TextButton(onClick = onDone) { Text(s.onboardingFinish) }
+      when {
+        step == 0 -> TextButton(onClick = {
+          SaverPrefs.setDisclosureAccepted(context, true)
+          step = 1
+        }) { Text(s.disclosureAgreeBtn) }
+        step < 3 -> TextButton(onClick = { step += 1 }) { Text(s.onboardingNext) }
+        else -> TextButton(onClick = onDone) { Text(s.onboardingFinish) }
       }
     }
+  )
+}
+
+@Composable
+internal fun PrivacyDisclosureDialog(onDismiss: () -> Unit) {
+  val s = LocalAppStrings.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.disclosureTitle) },
+    text = {
+      Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text(s.disclosureBody, style = MaterialTheme.typography.bodySmall)
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.understood) } }
   )
 }
 
@@ -1108,6 +1181,115 @@ internal fun LanguagePickerDialog(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
+          }
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun RankTiersDialog(
+  streakDays: Int,
+  accentColor: Color,
+  mood: CatMood = CatMood.HAPPY,
+  streakFreezeEnabled: Boolean = true,
+  freezesLeft: Int = StreakRankHelper.MAX_FREEZES_PER_MONTH,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val current = StreakRankHelper.currentTier(streakDays)
+  var tapCount by remember { mutableIntStateOf(0) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(s.rankDialogTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          RankCatMascot(
+            rankLevel = current?.level ?: 0,
+            accentColor = accentColor,
+            modifier = Modifier
+              .clip(RoundedCornerShape(16.dp))
+              .clickable {
+                tapCount += 1
+                val msg = if (mood == CatMood.SLEEPY) s.catSleepyQuote
+                else s.catTapQuotes[(tapCount - 1) % s.catTapQuotes.size]
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+              },
+            size = 64.dp,
+            mood = mood,
+            tapTrigger = tapCount
+          )
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "${current?.emoji ?: "🌱"} ${StreakRankHelper.tierName(current?.level ?: 0, s)}",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor
+            )
+            Text(
+              text = s.streakDaysFmt(streakDays),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (streakFreezeEnabled) {
+              Text(
+                text = s.streakFreezeLeftFmt(freezesLeft),
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                fontWeight = FontWeight.Medium
+              )
+            }
+          }
+        }
+        HorizontalDivider()
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(StreakRankHelper.tiers, key = { it.level }) { tier ->
+            val unlocked = streakDays >= tier.minDays
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = if (unlocked) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                  Text(tier.emoji, style = MaterialTheme.typography.titleMedium)
+                  Column {
+                    Text(
+                      text = StreakRankHelper.tierName(tier.level, s),
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = if (unlocked) FontWeight.Bold else FontWeight.Medium,
+                      color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                      text = s.rankReqDaysFmt(tier.minDays),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                  }
+                }
+                Text(
+                  text = if (unlocked) "✓" else "${streakDays}/${tier.minDays}",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = if (unlocked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
           }
         }
       }

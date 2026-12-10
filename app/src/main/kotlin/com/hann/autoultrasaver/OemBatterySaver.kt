@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import java.util.Locale
 
 enum class OemFamily {
   XIAOMI,
@@ -27,7 +28,7 @@ object OemBatterySaver {
     manufacturer: String = Build.MANUFACTURER ?: "",
     brand: String = Build.BRAND ?: ""
   ): OemFamily {
-    val combined = "$manufacturer $brand".lowercase()
+    val combined = "$manufacturer $brand".lowercase(Locale.ROOT)
     return when {
       combined.contains("xiaomi") ||
         combined.contains("redmi") ||
@@ -49,8 +50,16 @@ object OemBatterySaver {
       OemFamily.SAMSUNG -> "Samsung (One UI)"
       OemFamily.OPLUS -> "OPPO / Realme / OnePlus"
       OemFamily.HUAWEI_HONOR -> "Huawei / Honor"
-      OemFamily.PIXEL_AOSP -> "Pixel / Standart Android"
+      OemFamily.PIXEL_AOSP -> "Pixel / Android"
     }
+  }
+
+  /**
+   * Normalizes UI text for case-insensitive keyword matching safely on Turkish and all other locales:
+   * maps both dotted 'İ' and ASCII 'I' cleanly so "XIAOMI"/"MAXIMUM" and "MAKSİMUM"/"PİL" both match.
+   */
+  internal fun normalizeKeywordText(raw: String): String {
+    return raw.replace('İ', 'i').replace('I', 'i').lowercase(Locale.ROOT)
   }
 
   fun ultraFeatureLabel(
@@ -86,9 +95,9 @@ object OemBatterySaver {
         OemFamily.XIAOMI ->
           Settings.System.getInt(cr, "power_supersave_mode_open", 0) == 1
         OemFamily.SAMSUNG ->
-          Settings.System.getInt(cr, "emergency_mode", 0) == 1 ||
-            Settings.System.getInt(cr, "ultra_powersaving_mode", 0) == 1 ||
-            Settings.Global.getInt(cr, "low_power", 0) == 1
+          Settings.System.getInt(cr, "minimal_battery_use", 0) == 1 ||
+            Settings.System.getInt(cr, "emergency_mode", 0) == 1 ||
+            Settings.System.getInt(cr, "ultra_powersaving_mode", 0) == 1
         OemFamily.OPLUS ->
           Settings.System.getInt(cr, "super_powersave_mode_state", 0) == 1 ||
             Settings.Secure.getInt(cr, "super_powersave_mode_state", 0) == 1

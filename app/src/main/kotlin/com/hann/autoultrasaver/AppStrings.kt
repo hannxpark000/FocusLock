@@ -6,6 +6,7 @@ import java.util.Locale
 
 interface AppStringsData {
   val isEnglish: Boolean
+  val localeTag: String
   val appName: String
   val settings: String
   val homeTitle: String
@@ -181,8 +182,6 @@ interface AppStringsData {
   val appearanceTitle: String
   val languageTitle: String
   val langSystem: String
-  val langTurkish: String
-  val langEnglish: String
   val themeModeTitle: String
   val themeSystem: String
   val themeLight: String
@@ -393,10 +392,50 @@ interface AppStringsData {
   val condTimeWindowsCardTitle: String
   val settingsBackupCardTitle: String
   val settingsHelpCardTitle: String
+  // Rank system
+  val rankDialogTitle: String
+  val rankStarter: String
+  val rank1Week: String
+  val rank1Month: String
+  val rank2Months: String
+  val rank3Months: String
+  val rank6Months: String
+  val rank12Months: String
+  val rankNextGoalFmt: (String, Int) -> String
+  val rankMaxReached: String
+  val rankReqDaysFmt: (Int) -> String
+  // v2.15 Play Store & UX polish strings
+  val streakFreezeTitle: String
+  val streakFreezeSub: String
+  val streakFreezeLeftFmt: (Int) -> String
+  val streakFreezeSavedLog: String
+  val pauseMediaTitle: String
+  val pauseMediaSub: String
+  val blockMedia: String
+  val notifAppPreTitleFmt: (String) -> String
+  val notifAppPreBodyFmt: (String, Int) -> String
+  val disclosureTitle: String
+  val disclosureBody: String
+  val disclosureAgreeBtn: String
+  val privacyInfoBtn: String
+  val statsCardTitle: String
+  val statsTabToday: String
+  val statsTab7Days: String
+  val statsTab30Days: String
+  val statsTabHourly: String
+  val homeCardsTitle: String
+  val showStatsCardTitle: String
+  val showStatsCardSub: String
+  val showPomodoroCardTitle: String
+  val showPomodoroCardSub: String
+  val quickTestTitle: String
+  val catTapQuotes: List<String>
+  val catSleepyQuote: String
 }
 
 object TrStrings : AppStringsData {
   override val isEnglish = false
+  override val localeTag = "tr"
   override val appName = "FocusLock"
   override val settings = "Ayarlar"
   override val homeTitle = "Ana Sayfa"
@@ -547,12 +586,12 @@ object TrStrings : AppStringsData {
   override val choose = "Seç"
   override val scheduleResetTitle = "Zamanlama & Sıfırlama"
   override val autoReturnTitle = "Normal Moda Otomatik Dön"
-  override val autoReturnSubFmt: (Int) -> String = { h -> "Saat %02d:00 olduğunda normal moda geri dön".format(h) }
+  override val autoReturnSubFmt: (Int) -> String = { h -> String.format(Locale.US, "Saat %02d:00 olduğunda normal moda geri dön", h) }
   override val weekendLimitTitle = "Hafta Sonu Farklı Limit"
   override val weekendLimitSubFmt: (String) -> String = { t -> "Cumartesi ve Pazar için $t" }
   override val weekendLabelFmt: (String) -> String = { t -> "Hafta sonu: $t" }
   override val activeWindowTitle = "Saat Aralığı Kuralı"
-  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> "Yalnızca %02d:00–%02d:00 arasında aktif ol".format(s, e) }
+  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Yalnızca %02d:00–%02d:00 arasında aktif ol", s, e) }
   override val startLabel = "Başlangıç"
   override val endLabel = "Bitiş"
   override val alertsSnoozeTitle = "Uyarı & Erteleme"
@@ -572,8 +611,6 @@ object TrStrings : AppStringsData {
   override val appearanceTitle = "Görünüm & Tema"
   override val languageTitle = "Uygulama Dili"
   override val langSystem = "Sistem"
-  override val langTurkish = "Türkçe"
-  override val langEnglish = "English"
   override val themeModeTitle = "Tema Modu"
   override val themeSystem = "Sistem"
   override val themeLight = "Açık"
@@ -652,7 +689,7 @@ object TrStrings : AppStringsData {
   override val guide2Title = "2. Arka Plan Güvenilirliği"
   override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Sistem, Tanılama & Yardım altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
   override val guide3Title = "3. Hızlı Kutucuklar & Widget"
-  override val guide3Body = "Kontrol Merkezi'ne 'Oto Ultra' ve 'Dondur' kutucuklarını, ana ekrana 4x2 veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
+  override val guide3Body = "Kontrol Merkezi'ne 'FocusLock' ve 'Dondur' kutucuklarını, ana ekrana 4x2 veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
   override val understood = "Anladım"
   override val newVersionTitleFmt: (String) -> String = { v -> "Yeni Sürüm Mevcut (v$v)" }
   override val versionCompareFmt: (String, String) -> String = { cur, next -> "Mevcut sürüm: v$cur → Yeni: v$next" }
@@ -684,7 +721,7 @@ object TrStrings : AppStringsData {
   override val notifCountdownTitleFmt: (String) -> String = { mode -> "Süre doldu — $mode açılıyor" }
   override val notifCountdownBodyFmt: (Int, String) -> String = { s, mode -> "$s saniye içinde $mode etkinleştirilecek." }
   override val blockCharging = "Cihaz şarjda olduğu için beklemede"
-  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> "Aktif saat aralığı dışında (%02d:00–%02d:00)".format(s, e) }
+  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Aktif saat aralığı dışında (%02d:00–%02d:00)", s, e) }
   override val blockBatteryFmt: (Int, Int) -> String = { pct, lim -> "Pil %$pct (hedef eşik %$lim altı)" }
   override val blockBluetooth = "Bluetooth kulaklık/araç bağlıyken erteleniyor"
   override val blockExempt = "İstisna uygulama açıkken erteleniyor"
@@ -701,7 +738,7 @@ object TrStrings : AppStringsData {
   override val groupNameHint = "Grup adı (ör. Sosyal Medya)"
   override val groupLimitMinFmt: (Int) -> String = { m -> "Günlük limit: $m dk" }
   override val nightIdleTitle = "Gece Boşta Kalma Koruması"
-  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> "%02d:00 sonrası ekran $m dk kapalı kalırsa tasarrufa geç".format(h, m) }
+  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> String.format(Locale.US, "%02d:00 sonrası ekran %d dk kapalı kalırsa tasarrufa geç", h, m) }
   override val wifiRulesTitle = "Wi-Fi Ağına Göre Profil"
   override val wifiRulesSub = "Belirli Wi-Fi ağlarına bağlanınca profili otomatik seç"
   override val wifiRulesCountFmt: (Int) -> String = { c -> "$c Wi-Fi kuralı" }
@@ -731,7 +768,7 @@ object TrStrings : AppStringsData {
   override val autoBackupFailToast = "Yedek kaydedilemedi."
   override val deleteBtn = "Sil"
   override val eveningSummaryTitle = "Gün Sonu Başarı Bildirimi"
-  override val eveningSummarySubFmt: (Int) -> String = { h -> "Her akşam %02d:30'da günlük özet bildirimi gönder".format(h) }
+  override val eveningSummarySubFmt: (Int) -> String = { h -> String.format(Locale.US, "Her akşam %02d:30'da günlük özet bildirimi gönder", h) }
   override val eveningNotifTitle = "Gün Sonu Özeti"
   override val eveningNotifGoalMetFmt: (String, String, Int) -> String = { used, goal, streak -> "Bugün $used / $goal kullandın — hedef tuttu! (Seri: $streak gün)" }
   override val eveningNotifOverFmt: (String, String) -> String = { used, goal -> "Bugün $used ekran süresi (hedef: $goal)." }
@@ -742,8 +779,8 @@ object TrStrings : AppStringsData {
   override val customCountdownMsgHint = "Örn. Telefonu bırak, uyku/ders zamanı!"
   override val searchSettingsHint = "Ayar veya kural ara..."
   override val breakWindowTitle = "Öğle / Mola İstisna Penceresi"
-  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> "%02d:00–%02d:00 arası otomatik geçişi duraklat".format(s, e) }
-  override val blockBreakFmt: (Int, Int) -> String = { s, e -> "Mola penceresi (%02d:00–%02d:00) aktif".format(s, e) }
+  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "%02d:00–%02d:00 arası otomatik geçişi duraklat", s, e) }
+  override val blockBreakFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Mola penceresi (%02d:00–%02d:00) aktif", s, e) }
   override val simulatorBtn = "Koşul Testi / Simülatör"
   override val simulatorTitle = "Koşul Simülatörü"
   override val simulatorReady = "Tüm koşullar uygun — süre dolduğunda geçiş tetiklenir."
@@ -753,6 +790,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.15" -> "• 120 Hz animasyonlu Seri Rank Sistemi & canlı tepkili kedi maskotu\n• Aylık 2 haklı Seri Koruma Kalkanı ve Medya/Video oynatılırken duraklatma\n• Tek sekmeli İstatistikler kartı, tablet 2 sütunlu Bento düzeni & %80 uygulama limit uyarısı\n• Samsung One UI Maksimum Güç Tasarrufu, R8 ve pil/UI kararlılık düzeltmeleri"
       "2.14" -> "• İstisna uygulamalar artık günlük ekran süresinden düşülüyor\n• FocusLock'un kendi açık kalma süresi ekran süresine sayılmıyor\n• Sistem arayüzü/izin pencerelerinin istisna uygulamayı maskeleme hatası giderildi"
       "2.13" -> "• Odak Halkası + Kilit yeni uygulama logosu\n• En popüler 10 küresel dil desteği (toplam 12 dil + Sistem)\n• Yeni kaydırılabilir Dil Seçici penceresi"
       "2.12" -> "• Yeni marka adı: FocusLock: Screen Time Limit\n• Uygulama Durumu ekranında eksik izinler için tek dokunuşla ayar yönlendirmesi\n• ADB izni için 'Opsiyonel (ADB)' bilgilendirmesi"
@@ -789,10 +827,52 @@ object TrStrings : AppStringsData {
   override val condTimeWindowsCardTitle = "Mola & Gece Koruması"
   override val settingsBackupCardTitle = "Yedekleme & Güncelleme"
   override val settingsHelpCardTitle = "Sistem, Tanılama & Yardım"
+  override val rankDialogTitle = "Seri Rank Sistemi"
+  override val rankStarter = "Başlangıç"
+  override val rank1Week = "1 Hafta • Odak Çaylağı"
+  override val rank1Month = "1 Ay • Zaman Ustası"
+  override val rank2Months = "2 Ay • Dijital Denge"
+  override val rank3Months = "3 Ay • Odak Şampiyonu"
+  override val rank6Months = "6 Ay • Demir İrade"
+  override val rank12Months = "12 Ay • Efsanevi Odak"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Sonraki: $next ($rem gün kaldı)" }
+  override val rankMaxReached = "En yüksek ranka ulaştın!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "$d gün seri" }
+  override val streakFreezeTitle = "Seri Koruma Kalkanı"
+  override val streakFreezeSub = "Ayda 2 kez: Limiti aştığın tek günde serini otomatik koru"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ Bu ay $n koruma hakkı" }
+  override val streakFreezeSavedLog = "Seri koruma kalkanı kullanıldı (seri korundu)"
+  override val pauseMediaTitle = "Medya / Video Oynatılırken Duraklat"
+  override val pauseMediaSub = "Müzik veya ders videosu çalarken otomatik geçişi ertele"
+  override val blockMedia = "Medya oynatıldığı için erteleniyor"
+  override val notifAppPreTitleFmt: (String) -> String = { app -> "$app limitine az kaldı" }
+  override val notifAppPreBodyFmt: (String, Int) -> String = { app, m -> "$app günlük limitine yaklaşık $m dk kaldı (%80)." }
+  override val disclosureTitle = "Gizlilik & İzin Beyanı"
+  override val disclosureBody = "FocusLock tamamen cihaz içinde çalışır; ekran süresi verilerin hiçbir sunucuya gönderilmez veya üçüncü taraflarla paylaşılmaz.\n\n• Kullanım Erişimi: Yalnızca günlük ekran süreni ve seçtiğin uygulama limitlerini ölçmek için kullanılır.\n• Erişilebilirlik Servisi: Yalnızca süren dolduğunda cihazın Pil Tasarrufu / Ultra Tasarruf anahtarını otomatik açıp kapatmak için kullanılır; kişisel içerik veya şifre okumaz."
+  override val disclosureAgreeBtn = "Anladım, Devam Et"
+  override val privacyInfoBtn = "Gizlilik & İzin Beyanı"
+  override val statsCardTitle = "İstatistikler"
+  override val statsTabToday = "Bugün"
+  override val statsTab7Days = "7 Gün"
+  override val statsTab30Days = "30 Gün"
+  override val statsTabHourly = "Saatlik"
+  override val homeCardsTitle = "Ana Sayfa Kartları"
+  override val showStatsCardTitle = "İstatistikler Kartını Göster"
+  override val showStatsCardSub = "Ana sayfada Bugün / 7 Gün / 30 Gün / Saatlik sekmelerini göster"
+  override val showPomodoroCardTitle = "Odak Sayacını Göster"
+  override val showPomodoroCardSub = "Ana sayfada Hızlı Odak / Pomodoro kartını göster"
+  override val quickTestTitle = "Hızlı Geçiş Testi"
+  override val catTapQuotes = listOf(
+    "Mır mır! Harika odaklanıyorsun 🐾",
+    "Ekran süren kontrol altında, devam! ✨",
+    "Her gün yeni bir rütbeye bir adım daha 🏆"
+  )
+  override val catSleepyQuote = "Uykum geldi… Telefonu bırakıp dinlenme zamanı! 😴🐾"
 }
 
 object EnStrings : AppStringsData {
   override val isEnglish = true
+  override val localeTag = "en"
   override val appName = "FocusLock"
   override val settings = "Settings"
   override val homeTitle = "Home"
@@ -943,12 +1023,12 @@ object EnStrings : AppStringsData {
   override val choose = "Choose"
   override val scheduleResetTitle = "Schedule & Reset"
   override val autoReturnTitle = "Auto Return to Normal Mode"
-  override val autoReturnSubFmt: (Int) -> String = { h -> "Return to normal mode at %02d:00".format(h) }
+  override val autoReturnSubFmt: (Int) -> String = { h -> String.format(Locale.US, "Return to normal mode at %02d:00", h) }
   override val weekendLimitTitle = "Weekend Custom Limit"
   override val weekendLimitSubFmt: (String) -> String = { t -> "$t for Saturday and Sunday" }
   override val weekendLabelFmt: (String) -> String = { t -> "Weekend: $t" }
   override val activeWindowTitle = "Active Hours Window"
-  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> "Active only between %02d:00–%02d:00".format(s, e) }
+  override val activeWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Active only between %02d:00–%02d:00", s, e) }
   override val startLabel = "Start"
   override val endLabel = "End"
   override val alertsSnoozeTitle = "Alerts & Snooze"
@@ -968,8 +1048,6 @@ object EnStrings : AppStringsData {
   override val appearanceTitle = "Appearance & Theme"
   override val languageTitle = "App Language"
   override val langSystem = "System"
-  override val langTurkish = "Türkçe"
-  override val langEnglish = "English"
   override val themeModeTitle = "Theme Mode"
   override val themeSystem = "System"
   override val themeLight = "Light"
@@ -1048,7 +1126,7 @@ object EnStrings : AppStringsData {
   override val guide2Title = "2. Background Reliability"
   override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → System, Diagnostics & Help ($oem)." }
   override val guide3Title = "3. Quick Tiles & Widgets"
-  override val guide3Body = "Add the 'Oto Ultra' and 'Freeze Mode' Quick Settings tiles or the 4x2 / 2x1 Mini Widget to your home screen, and try Focus Timer & Charge Guard."
+  override val guide3Body = "Add the 'FocusLock' and 'Freeze Mode' Quick Settings tiles or the 4x2 / 2x1 Mini Widget to your home screen, and try Focus Timer & Charge Guard."
   override val understood = "Got it"
   override val newVersionTitleFmt: (String) -> String = { v -> "New Update Available (v$v)" }
   override val versionCompareFmt: (String, String) -> String = { cur, next -> "Current: v$cur → New: v$next" }
@@ -1080,7 +1158,7 @@ object EnStrings : AppStringsData {
   override val notifCountdownTitleFmt: (String) -> String = { mode -> "Time's up — enabling $mode" }
   override val notifCountdownBodyFmt: (Int, String) -> String = { s, mode -> "$mode will start in $s seconds." }
   override val blockCharging = "Paused while device is charging"
-  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> "Outside active hours (%02d:00–%02d:00)".format(s, e) }
+  override val blockScheduleFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Outside active hours (%02d:00–%02d:00)", s, e) }
   override val blockBatteryFmt: (Int, Int) -> String = { pct, lim -> "Battery at $pct% (threshold: below $lim%)" }
   override val blockBluetooth = "Paused while Bluetooth audio is connected"
   override val blockExempt = "Paused while an exempt app is open"
@@ -1097,7 +1175,7 @@ object EnStrings : AppStringsData {
   override val groupNameHint = "Group name (e.g. Social Media)"
   override val groupLimitMinFmt: (Int) -> String = { m -> "Daily limit: $m min" }
   override val nightIdleTitle = "Night Idle Protection"
-  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> "Switch to saver if screen stays off ${m}m after %02d:00".format(h) }
+  override val nightIdleSubFmt: (Int, Int) -> String = { h, m -> String.format(Locale.US, "Switch to saver if screen stays off %dm after %02d:00", m, h) }
   override val wifiRulesTitle = "Wi-Fi Profile Automation"
   override val wifiRulesSub = "Automatically switch profile when joining a Wi-Fi network"
   override val wifiRulesCountFmt: (Int) -> String = { c -> "$c Wi-Fi rules" }
@@ -1127,7 +1205,7 @@ object EnStrings : AppStringsData {
   override val autoBackupFailToast = "Could not save auto-backup."
   override val deleteBtn = "Delete"
   override val eveningSummaryTitle = "Evening Summary Notification"
-  override val eveningSummarySubFmt: (Int) -> String = { h -> "Send a daily summary at %02d:30 each evening".format(h) }
+  override val eveningSummarySubFmt: (Int) -> String = { h -> String.format(Locale.US, "Send a daily summary at %02d:30 each evening", h) }
   override val eveningNotifTitle = "Evening Summary"
   override val eveningNotifGoalMetFmt: (String, String, Int) -> String = { used, goal, streak -> "Used $used / $goal today — goal met! (Streak: ${streak}d)" }
   override val eveningNotifOverFmt: (String, String) -> String = { used, goal -> "Screen time today: $used (goal: $goal)." }
@@ -1138,8 +1216,8 @@ object EnStrings : AppStringsData {
   override val customCountdownMsgHint = "e.g. Put the phone down, rest time!"
   override val searchSettingsHint = "Search settings or rules..."
   override val breakWindowTitle = "Break / Lunch Exception Window"
-  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> "Pause auto-switch between %02d:00–%02d:00".format(s, e) }
-  override val blockBreakFmt: (Int, Int) -> String = { s, e -> "Break window (%02d:00–%02d:00) active".format(s, e) }
+  override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Pause auto-switch between %02d:00–%02d:00", s, e) }
+  override val blockBreakFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Break window (%02d:00–%02d:00) active", s, e) }
   override val simulatorBtn = "Rule Simulator / Dry-Run"
   override val simulatorTitle = "Condition Simulator"
   override val simulatorReady = "All conditions clear — saver would trigger at limit."
@@ -1149,6 +1227,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.15" -> "• 120 Hz animated Streak Rank System & reactive interactive cat mascot\n• Monthly Streak Freeze Shield (2x/mo) & Pause During Media Playback\n• Unified tabbed Statistics card, tablet 2-column Bento layout & 80% app quota alert\n• Samsung One UI Maximum Power Saving, R8 & stability fixes"
       "2.14" -> "• Exempt apps are now excluded from today's screen-time counter\n• FocusLock itself is excluded from screen-time tracking\n• Fixed transient system overlays & midnight boundary masking exempt apps"
       "2.13" -> "• New Focus Ring + Padlock app icon\n• Added 10 top global languages (12 languages + System)\n• New scrollable Language Picker dialog"
       "2.12" -> "• Rebranded to FocusLock: Screen Time Limit\n• 1-tap permission quick-fix links in App Status dialog\n• Clarified ADB permission as Optional (ADB)"
@@ -1185,6 +1264,47 @@ object EnStrings : AppStringsData {
   override val condTimeWindowsCardTitle = "Break & Night Idle Windows"
   override val settingsBackupCardTitle = "Backup & Updates"
   override val settingsHelpCardTitle = "System, Diagnostics & Help"
+  override val rankDialogTitle = "Streak Rank System"
+  override val rankStarter = "Starter"
+  override val rank1Week = "1 Week • Focus Rookie"
+  override val rank1Month = "1 Month • Time Master"
+  override val rank2Months = "2 Months • Digital Balance"
+  override val rank3Months = "3 Months • Focus Champion"
+  override val rank6Months = "6 Months • Iron Will"
+  override val rank12Months = "12 Months • Focus Legend"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Next: $next ($rem days left)" }
+  override val rankMaxReached = "Highest rank unlocked!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "$d day streak" }
+  override val streakFreezeTitle = "Streak Freeze Shield"
+  override val streakFreezeSub = "Up to 2x/month: auto-preserve your streak on a single missed day"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ $n freeze(s) left this month" }
+  override val streakFreezeSavedLog = "Streak Freeze shield used (streak preserved)"
+  override val pauseMediaTitle = "Pause During Media Playback"
+  override val pauseMediaSub = "Hold automatic switching while music or study videos are playing"
+  override val blockMedia = "Paused while media is playing"
+  override val notifAppPreTitleFmt: (String) -> String = { app -> "$app nearing daily limit" }
+  override val notifAppPreBodyFmt: (String, Int) -> String = { app, m -> "About $m min left on $app's daily limit (80%)." }
+  override val disclosureTitle = "Privacy & Permission Disclosure"
+  override val disclosureBody = "FocusLock runs 100% on-device. Your screen-time data is never uploaded to any server or shared with third parties.\n\n• Usage Access: Used strictly to measure daily screen time and per-app limits.\n• Accessibility Service: Used strictly to toggle your device's Battery Saver / Ultra Saver switch when your limit is reached; it never reads passwords or personal messages."
+  override val disclosureAgreeBtn = "I Understand, Continue"
+  override val privacyInfoBtn = "Privacy & Disclosure"
+  override val statsCardTitle = "Statistics"
+  override val statsTabToday = "Today"
+  override val statsTab7Days = "7 Days"
+  override val statsTab30Days = "30 Days"
+  override val statsTabHourly = "Hourly"
+  override val homeCardsTitle = "Home Screen Cards"
+  override val showStatsCardTitle = "Show Statistics Card"
+  override val showStatsCardSub = "Display tabbed Today / 7d / 30d / Hourly stats on Home"
+  override val showPomodoroCardTitle = "Show Focus Timer Card"
+  override val showPomodoroCardSub = "Display Quick Focus / Pomodoro timer on Home"
+  override val quickTestTitle = "Quick Switch Test"
+  override val catTapQuotes = listOf(
+    "Purr! Great focus today 🐾",
+    "Screen time under control — keep it up! ✨",
+    "One more day closer to the next rank! 🏆"
+  )
+  override val catSleepyQuote = "Getting sleepy… Time to put the phone down! 😴🐾"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }

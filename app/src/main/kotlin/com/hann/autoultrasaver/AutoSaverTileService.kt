@@ -15,6 +15,16 @@ class AutoSaverTileService : TileService() {
     updateTileAsync()
   }
 
+  override fun onStopListening() {
+    mainHandler.removeCallbacksAndMessages(null)
+    super.onStopListening()
+  }
+
+  override fun onDestroy() {
+    mainHandler.removeCallbacksAndMessages(null)
+    super.onDestroy()
+  }
+
   override fun onClick() {
     super.onClick()
     val next = !SaverPrefs.isAutoMonitorEnabled(this)
@@ -49,8 +59,8 @@ class AutoSaverTileService : TileService() {
       mainHandler.post {
         val tile = qsTile ?: return@post
         tile.state = if (enabled && !vacation) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Oto Ultra"
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_launcher_foreground)
+        tile.label = s.appName
+        tile.icon = Icon.createWithResource(appCtx, R.drawable.ic_launcher_foreground)
         tile.subtitle = when {
           !enabled -> s.tileClosed
           vacation -> s.tileFrozen

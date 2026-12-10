@@ -30,6 +30,10 @@ object BackupHelper {
       put("pauseWhileCharging", SaverPrefs.isPauseWhileCharging(context))
       put("pauseInCallOrNav", SaverPrefs.isPauseInCallOrNav(context))
       put("pauseOnBluetoothAudio", SaverPrefs.isPauseOnBluetoothAudio(context))
+      put("pauseOnMediaPlayback", SaverPrefs.isPauseOnMediaPlayback(context))
+      put("streakFreezeEnabled", SaverPrefs.isStreakFreezeEnabled(context))
+      put("showHomeStatsCard", SaverPrefs.isShowHomeStatsCard(context))
+      put("showHomePomodoroCard", SaverPrefs.isShowHomePomodoroCard(context))
       put("batteryThresholdEnabled", SaverPrefs.isBatteryThresholdEnabled(context))
       put("batteryThresholdPercent", SaverPrefs.getBatteryThresholdPercent(context))
       put("tempThresholdEnabled", SaverPrefs.isTempThresholdEnabled(context))
@@ -188,6 +192,10 @@ object BackupHelper {
     optBooleanSafe(json, "pauseWhileCharging")?.let { SaverPrefs.setPauseWhileCharging(context, it) }
     optBooleanSafe(json, "pauseInCallOrNav")?.let { SaverPrefs.setPauseInCallOrNav(context, it) }
     optBooleanSafe(json, "pauseOnBluetoothAudio")?.let { SaverPrefs.setPauseOnBluetoothAudio(context, it) }
+    optBooleanSafe(json, "pauseOnMediaPlayback")?.let { SaverPrefs.setPauseOnMediaPlayback(context, it) }
+    optBooleanSafe(json, "streakFreezeEnabled")?.let { SaverPrefs.setStreakFreezeEnabled(context, it) }
+    optBooleanSafe(json, "showHomeStatsCard")?.let { SaverPrefs.setShowHomeStatsCard(context, it) }
+    optBooleanSafe(json, "showHomePomodoroCard")?.let { SaverPrefs.setShowHomePomodoroCard(context, it) }
     optBooleanSafe(json, "batteryThresholdEnabled")?.let { SaverPrefs.setBatteryThresholdEnabled(context, it) }
     optIntSafe(json, "batteryThresholdPercent")?.let { SaverPrefs.setBatteryThresholdPercent(context, it) }
     optBooleanSafe(json, "tempThresholdEnabled")?.let { SaverPrefs.setTempThresholdEnabled(context, it) }
@@ -354,7 +362,7 @@ object BackupHelper {
     if (!json.has(key) || json.isNull(key)) return null
     return when (val raw = json.opt(key)) {
       is Boolean -> raw
-      is String -> raw.lowercase().let { if (it == "true") true else if (it == "false") false else null }
+      is String -> raw.lowercase(java.util.Locale.ROOT).let { if (it == "true") true else if (it == "false") false else null }
       else -> null
     }
   }

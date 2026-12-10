@@ -19,6 +19,9 @@ data class ReleaseUpdateInfo(
 )
 
 object UpdateChecker {
+  val isPlayBuild: Boolean
+    get() = BuildConfig.IS_PLAY_BUILD
+
   private const val LATEST_RELEASE_API =
     "https://api.github.com/repos/hannxpark000/FocusLock/releases/latest"
   private const val RELEASES_FALLBACK_URL =
@@ -94,7 +97,9 @@ object UpdateChecker {
     val notes = extractJsonString(jsonStr, "body")
       ?.replace("\\r\\n", "\n")
       ?.replace("\\n", "\n")
+      ?.replace("\\t", "  ")
       ?.replace("\\\"", "\"")
+      ?.replace("\\\\", "\\")
       ?.trim()
       ?: ""
 
@@ -169,27 +174,33 @@ object UpdateChecker {
       var conn: HttpURLConnection
       var redirects = 0
       while (true) {
-        conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+        val candidate = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
           instanceFollowRedirects = false
           connectTimeout = 10_000
           readTimeout = 15_000
           setRequestProperty("User-Agent", "FocusLock-Android")
         }
-        val code = conn.responseCode
+        val code = try {
+          candidate.responseCode
+        } catch (e: Exception) {
+          candidate.disconnect()
+          throw e
+        }
         if (code in 300..399 && redirects < 5) {
-          val next = conn.getHeaderField("Location")
-          conn.disconnect()
+          val next = candidate.getHeaderField("Location")
+          candidate.disconnect()
           if (next.isNullOrBlank()) {
             return Result.failure(IllegalStateException("Yönlendirme hatası"))
           }
-          currentUrl = next
+          currentUrl = URL(URL(currentUrl), next).toString()
           redirects += 1
           continue
         }
         if (code !in 200..299) {
-          conn.disconnect()
+          candidate.disconnect()
           return Result.failure(IllegalStateException("İndirme hatası: HTTP $code"))
         }
+        conn = candidate
         break
       }
 

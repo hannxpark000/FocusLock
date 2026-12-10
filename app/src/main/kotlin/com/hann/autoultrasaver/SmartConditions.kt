@@ -11,6 +11,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -32,8 +33,15 @@ object SmartConditions {
     "com.google.android.dialer",
     "com.android.incallui",
     "com.android.phone",
+    "com.samsung.android.dialer",
+    "com.samsung.android.incallui",
     "com.android.camera",
-    "com.google.android.GoogleCamera"
+    "com.google.android.GoogleCamera",
+    "com.sec.android.app.camera",
+    "com.xiaomi.camera",
+    "com.oplus.camera",
+    "com.oneplus.camera",
+    "com.huawei.camera"
   )
 
   fun isWithinScheduleWindow(hour: Int, startHour: Int, endHour: Int): Boolean {
@@ -102,6 +110,13 @@ object SmartConditions {
 
     if (SaverPrefs.isPauseOnBluetoothAudio(context) && isBluetoothAudioConnected(context)) {
       return s.blockBluetooth
+    }
+
+    if (SaverPrefs.isPauseOnMediaPlayback(context)) {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      if (am.isMusicActive) {
+        return s.blockMedia
+      }
     }
 
     val fg = knownForegroundPkg ?: UsageStatsHelper.getCurrentForegroundPackage(context)
@@ -179,8 +194,14 @@ object SmartConditions {
       val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
       val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return null
       if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
-      val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-      val raw = wm.connectionInfo?.ssid?.trim()?.removePrefix("\"")?.removeSuffix("\"")
+      val transportSsid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        (caps.transportInfo as? WifiInfo)?.ssid
+      } else null
+      val rawSsid = transportSsid ?: run {
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wm.connectionInfo?.ssid
+      }
+      val raw = rawSsid?.trim()?.removePrefix("\"")?.removeSuffix("\"")
       if (raw.isNullOrBlank() || raw.equals("<unknown ssid>", ignoreCase = true)) null else raw
     } catch (_: Exception) {
       null
@@ -188,7 +209,7 @@ object SmartConditions {
   }
 
   fun applyWifiProfileRuleIfNeeded(context: Context): Boolean {
-    if (!SaverPrefs.isWifiRuleEnabled(context)) return false
+    if (!SaverPrefs.isWifiRuleEnabled(context) || SaverPrefs.isVacationMode(context)) return false
     val rules = SaverPrefs.getWifiRules(context)
     if (rules.isEmpty()) return false
     val ssid = getCurrentWifiSsid(context)

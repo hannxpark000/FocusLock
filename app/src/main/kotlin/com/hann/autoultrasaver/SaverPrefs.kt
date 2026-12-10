@@ -72,7 +72,6 @@ data class TrackerUiState(
   val wifiRules: List<WifiProfileRule> = emptyList(),
   val autoBackupEnabled: Boolean = false,
   val autoBackupTreeUri: String? = null,
-  val lastAutoBackupMs: Long = 0L,
   val eveningSummaryEnabled: Boolean = false,
   val eveningSummaryHour: Int = 21,
   val chargingScreenSecondsToday: Long = 0L,
@@ -101,16 +100,19 @@ data class TrackerUiState(
   val pauseWhileCharging: Boolean = true,
   val pauseInCallOrNav: Boolean = true,
   val pauseOnBluetoothAudio: Boolean = false,
+  val pauseOnMediaPlayback: Boolean = false,
+  val streakFreezeEnabled: Boolean = true,
+  val streakFreezesLeft: Int = StreakRankHelper.MAX_FREEZES_PER_MONTH,
+  val showHomeStatsCard: Boolean = true,
+  val showHomePomodoroCard: Boolean = true,
   val batteryThresholdEnabled: Boolean = false,
   val batteryThresholdPercent: Int = 30,
   val tempThresholdEnabled: Boolean = false,
-  val tempThresholdCelsius: Int = 42,
   val scheduleEnabled: Boolean = false,
   val scheduleStartHour: Int = 8,
   val scheduleEndHour: Int = 23,
   val weekendModeEnabled: Boolean = false,
   val weekendTargetMinutes: Int = 120,
-  val isWeekendToday: Boolean = false,
   val countdownSeconds: Int = 10,
   val snoozeStepMinutes: Int = 15,
   val countdownSoundEnabled: Boolean = false,
@@ -138,7 +140,6 @@ data class TrackerUiState(
   val weeklyHistory: List<DailyUsageEntry> = emptyList(),
   val topAppsToday: List<AppUsageItem> = emptyList(),
   val hourlyBlocksToday: List<Int> = emptyList(),
-  val statusMessage: String = "Hazır",
   val autoUpdateCheckEnabled: Boolean = true,
   val hasInitialSync: Boolean = false
 )
@@ -176,6 +177,16 @@ object SaverPrefs {
   private const val KEY_PAUSE_CHARGING = "pause_while_charging"
   private const val KEY_PAUSE_CALL_NAV = "pause_in_call_nav"
   private const val KEY_PAUSE_BT_AUDIO = "pause_bt_audio"
+  private const val KEY_PAUSE_MEDIA = "pause_media_playback"
+  private const val KEY_STREAK_FREEZE_ENABLED = "streak_freeze_enabled"
+  private const val KEY_STREAK_FREEZE_MONTH = "streak_freeze_month"
+  private const val KEY_STREAK_FREEZE_USED = "streak_freeze_used"
+  private const val KEY_STREAK_FREEZE_LAST_DATE = "streak_freeze_last_date"
+  private const val KEY_APP_PREWARN_DATE = "app_prewarn_date"
+  private const val KEY_APP_PREWARN_PKGS = "app_prewarn_pkgs"
+  private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
+  private const val KEY_SHOW_HOME_STATS = "show_home_stats"
+  private const val KEY_SHOW_HOME_POMODORO = "show_home_pomodoro"
   private const val KEY_BATTERY_THRESH_ENABLED = "battery_thresh_enabled"
   private const val KEY_BATTERY_THRESH_PERCENT = "battery_thresh_percent"
   private const val KEY_TEMP_THRESH_ENABLED = "temp_thresh_enabled"
@@ -244,8 +255,12 @@ object SaverPrefs {
   private const val KEY_CHARGE_GUARD_ENABLED = "charge_guard_enabled"
   private const val KEY_CHARGE_GUARD_PCT = "charge_guard_pct"
   private const val KEY_CHARGE_GUARD_SENT = "charge_guard_sent"
+  private const val KEY_LOW_BATT_NORMAL_SENT = "low_batt_normal_sent"
+  private const val KEY_LOW_BATT_ULTRA_SENT = "low_batt_ultra_sent"
   private const val KEY_TODAY_BONUS_DATE = "today_bonus_date"
   private const val KEY_TODAY_BONUS_MIN = "today_bonus_minutes"
+  private const val KEY_STREAK_DAYS = "streak_days"
+  private const val KEY_STREAK_DATE = "streak_date"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -464,9 +479,10 @@ object SaverPrefs {
   }
 
   fun setAppLimits(context: Context, limits: Map<String, Int>) {
-    val encoded = limits.entries.map { "${it.key}:${it.value.coerceIn(5, 360)}" }.toSet()
+    val clamped = limits.mapValues { (_, v) -> v.coerceIn(5, 360) }
+    val encoded = clamped.entries.map { "${it.key}:${it.value}" }.toSet()
     prefs(context).edit().putStringSet(KEY_APP_LIMITS, encoded).apply()
-    TrackerStateHolder.update { it.copy(appLimits = limits.toMap()) }
+    TrackerStateHolder.update { it.copy(appLimits = clamped) }
   }
 
   fun setAppLimit(context: Context, packageName: String, minutes: Int?) {
@@ -635,6 +651,75 @@ object SaverPrefs {
     TrackerStateHolder.update { it.copy(pauseOnBluetoothAudio = enabled) }
   }
 
+  fun isPauseOnMediaPlayback(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_PAUSE_MEDIA, false)
+
+  fun setPauseOnMediaPlayback(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_PAUSE_MEDIA, enabled).apply()
+    TrackerStateHolder.update { it.copy(pauseOnMediaPlayback = enabled) }
+  }
+
+  fun isStreakFreezeEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_STREAK_FREEZE_ENABLED, true)
+
+  fun setStreakFreezeEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_STREAK_FREEZE_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(streakFreezeEnabled = enabled) }
+  }
+
+  private fun currentMonthKey(): String =
+    SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+
+  fun getStreakFreezesLeftThisMonth(context: Context): Int {
+    val p = prefs(context)
+    val used = if (p.getString(KEY_STREAK_FREEZE_MONTH, "") == currentMonthKey()) {
+      p.getInt(KEY_STREAK_FREEZE_USED, 0).coerceAtLeast(0)
+    } else 0
+    return (StreakRankHelper.MAX_FREEZES_PER_MONTH - used).coerceAtLeast(0)
+  }
+
+  fun isDisclosureAccepted(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_DISCLOSURE_ACCEPTED, false)
+
+  fun setDisclosureAccepted(context: Context, accepted: Boolean) {
+    prefs(context).edit().putBoolean(KEY_DISCLOSURE_ACCEPTED, accepted).apply()
+  }
+
+  fun isShowHomeStatsCard(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SHOW_HOME_STATS, true)
+
+  fun setShowHomeStatsCard(context: Context, show: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SHOW_HOME_STATS, show).apply()
+    TrackerStateHolder.update { it.copy(showHomeStatsCard = show) }
+  }
+
+  fun isShowHomePomodoroCard(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SHOW_HOME_POMODORO, true)
+
+  fun setShowHomePomodoroCard(context: Context, show: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SHOW_HOME_POMODORO, show).apply()
+    TrackerStateHolder.update { it.copy(showHomePomodoroCard = show) }
+  }
+
+  fun wasAppPreWarningSentToday(context: Context, pkg: String): Boolean {
+    val p = prefs(context)
+    if (p.getString(KEY_APP_PREWARN_DATE, "") != todayKey(context)) return false
+    return p.getStringSet(KEY_APP_PREWARN_PKGS, emptySet())?.contains(pkg) == true
+  }
+
+  fun markAppPreWarningSentToday(context: Context, pkg: String) {
+    val p = prefs(context)
+    val today = todayKey(context)
+    val existing = if (p.getString(KEY_APP_PREWARN_DATE, "") == today) {
+      p.getStringSet(KEY_APP_PREWARN_PKGS, emptySet())?.toMutableSet() ?: mutableSetOf()
+    } else mutableSetOf()
+    existing.add(pkg)
+    p.edit()
+      .putString(KEY_APP_PREWARN_DATE, today)
+      .putStringSet(KEY_APP_PREWARN_PKGS, existing)
+      .apply()
+  }
+
   fun isBatteryThresholdEnabled(context: Context): Boolean =
     prefs(context).getBoolean(KEY_BATTERY_THRESH_ENABLED, false)
 
@@ -666,7 +751,6 @@ object SaverPrefs {
   fun setTempThresholdCelsius(context: Context, celsius: Int) {
     val clamped = celsius.coerceIn(35, 50)
     prefs(context).edit().putInt(KEY_TEMP_THRESH_CELSIUS, clamped).apply()
-    TrackerStateHolder.update { it.copy(tempThresholdCelsius = clamped) }
   }
 
   fun isScheduleEnabled(context: Context): Boolean =
@@ -838,15 +922,24 @@ object SaverPrefs {
     TrackerStateHolder.update { it.copy(triggeredToday = true) }
   }
 
-  fun clearTriggeredToday(context: Context, clearBonus: Boolean = false) {
+  fun clearTriggeredToday(
+    context: Context,
+    clearBonus: Boolean = false,
+    resetSnoozeCount: Boolean = false
+  ) {
     val editor = prefs(context).edit()
       .remove(KEY_TRIGGERED_DATE)
       .remove(KEY_PRE_WARNING_DATE)
       .remove(KEY_MILESTONE_75_DATE)
       .remove(KEY_STAGED_NORMAL_DATE)
+      .remove(KEY_APP_PREWARN_DATE)
+      .remove(KEY_APP_PREWARN_PKGS)
       .remove(KEY_SNOOZE_UNTIL)
-      .remove(KEY_SNOOZE_COUNT_DATE)
-      .remove(KEY_SNOOZE_COUNT)
+    if (resetSnoozeCount) {
+      editor
+        .remove(KEY_SNOOZE_COUNT_DATE)
+        .remove(KEY_SNOOZE_COUNT)
+    }
     if (clearBonus) {
       editor
         .remove(KEY_TODAY_BONUS_DATE)
@@ -857,7 +950,7 @@ object SaverPrefs {
       it.copy(
         triggeredToday = false,
         snoozedUntilMs = 0L,
-        snoozesUsedToday = 0,
+        snoozesUsedToday = if (resetSnoozeCount) 0 else it.snoozesUsedToday,
         todayBonusMinutes = if (clearBonus) 0 else it.todayBonusMinutes,
         effectiveTargetMinutes = getEffectiveTargetMinutes(context)
       )
@@ -868,7 +961,13 @@ object SaverPrefs {
     prefs(context).getString("$KEY_TRIGGER_LOG_PREFIX$dateKey", null)
 
   fun resetAll(context: Context) {
+    MonitorScheduler.cancelChecks(context)
+    MonitorScheduler.cancelDelayedTrigger(context)
+    MonitorScheduler.cancelNightIdleCheck(context)
+    MonitorScheduler.cancelPomodoro(context)
+    NotificationHelper.cancelCountdown(context)
     prefs(context).edit().clear().apply()
+    UsageStatsHelper.invalidateCaches()
   }
 
   fun getPendingAction(context: Context): String {
@@ -1139,7 +1238,6 @@ object SaverPrefs {
   fun markAutoBackupNow(context: Context) {
     val now = System.currentTimeMillis()
     prefs(context).edit().putLong(KEY_LAST_AUTO_BACKUP_MS, now).apply()
-    TrackerStateHolder.update { it.copy(lastAutoBackupMs = now) }
   }
 
   // --- Evening Summary ---
@@ -1304,6 +1402,29 @@ object SaverPrefs {
     }
   }
 
+  fun wasLowBatteryNormalSent(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_LOW_BATT_NORMAL_SENT, false)
+
+  fun markLowBatteryNormalSent(context: Context) {
+    prefs(context).edit().putBoolean(KEY_LOW_BATT_NORMAL_SENT, true).apply()
+  }
+
+  fun wasLowBatteryUltraSent(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_LOW_BATT_ULTRA_SENT, false)
+
+  fun markLowBatteryUltraSent(context: Context) {
+    prefs(context).edit().putBoolean(KEY_LOW_BATT_ULTRA_SENT, true).apply()
+  }
+
+  fun clearLowBatteryTriggerSent(context: Context) {
+    if (wasLowBatteryNormalSent(context) || wasLowBatteryUltraSent(context)) {
+      prefs(context).edit()
+        .putBoolean(KEY_LOW_BATT_NORMAL_SENT, false)
+        .putBoolean(KEY_LOW_BATT_ULTRA_SENT, false)
+        .apply()
+    }
+  }
+
   // --- Today-Only Bonus Extension ---
   fun getTodayBonusMinutes(context: Context): Int {
     val p = prefs(context)
@@ -1326,5 +1447,47 @@ object SaverPrefs {
       )
     }
     return next
+  }
+
+  fun reconcileStreakDays(context: Context, recentHistoryStreak: Int): Int {
+    val p = prefs(context)
+    val today = todayKey(context)
+    val storedDate = p.getString(KEY_STREAK_DATE, "") ?: ""
+    val storedDays = p.getInt(KEY_STREAK_DAYS, 0).coerceAtLeast(0)
+    val monthKey = currentMonthKey()
+    val usedFreezes = if (p.getString(KEY_STREAK_FREEZE_MONTH, "") == monthKey) {
+      p.getInt(KEY_STREAK_FREEZE_USED, 0).coerceAtLeast(0)
+    } else 0
+    val remainingFreezes = (StreakRankHelper.MAX_FREEZES_PER_MONTH - usedFreezes).coerceAtLeast(0)
+    val lastFreezeDate = p.getString(KEY_STREAK_FREEZE_LAST_DATE, "") ?: ""
+    val result = StreakRankHelper.reconcileStreakWithFreeze(
+      storedDate = storedDate,
+      storedDays = storedDays,
+      today = today,
+      recentHistoryStreak = recentHistoryStreak,
+      freezeEnabled = isStreakFreezeEnabled(context),
+      freezesRemaining = remainingFreezes,
+      lastFreezeDate = lastFreezeDate
+    )
+    val resolved = result.streakDays
+    if (storedDate != today || storedDays != resolved || result.consumedFreeze) {
+      val editor = p.edit()
+        .putString(KEY_STREAK_DATE, today)
+        .putInt(KEY_STREAK_DAYS, resolved)
+      if (result.consumedFreeze) {
+        editor
+          .putString(KEY_STREAK_FREEZE_MONTH, monthKey)
+          .putInt(KEY_STREAK_FREEZE_USED, usedFreezes + 1)
+          .putString(KEY_STREAK_FREEZE_LAST_DATE, today)
+        AppLogger.log(context, AppStrings.fromContext(context).streakFreezeSavedLog)
+      }
+      editor.apply()
+      if (result.consumedFreeze) {
+        TrackerStateHolder.update {
+          it.copy(streakFreezesLeft = (remainingFreezes - 1).coerceAtLeast(0))
+        }
+      }
+    }
+    return resolved
   }
 }

@@ -10,8 +10,8 @@ android {
     applicationId = "com.hann.autoultrasaver"
     minSdk = 29
     targetSdk = 36
-    versionCode = 17
-    versionName = "2.14"
+    versionCode = 18
+    versionName = "2.15"
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }
@@ -23,6 +23,18 @@ android {
       storePassword = "autoultra123"
       keyAlias = "autoultra"
       keyPassword = "autoultra123"
+    }
+  }
+
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("github") {
+      dimension = "distribution"
+      buildConfigField("boolean", "IS_PLAY_BUILD", "false")
+    }
+    create("play") {
+      dimension = "distribution"
+      buildConfigField("boolean", "IS_PLAY_BUILD", "true")
     }
   }
 
@@ -41,7 +53,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

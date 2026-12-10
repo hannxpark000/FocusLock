@@ -141,4 +141,116 @@ class SmartConditionsTest {
     assertFalse(UsageStatsHelper.isTransientOverlayPackage("com.google.android.youtube"))
     assertFalse(UsageStatsHelper.isTransientOverlayPackage("com.mi.android.globallauncher"))
   }
+
+  @Test
+  fun streakRankTiersMatchAllSixMilestones() {
+    assertEquals(null, StreakRankHelper.currentTier(0))
+    assertEquals(7, StreakRankHelper.nextTier(0)?.minDays)
+    assertEquals(1, StreakRankHelper.currentTier(7)?.level)
+    assertEquals(2, StreakRankHelper.currentTier(30)?.level)
+    assertEquals(3, StreakRankHelper.currentTier(60)?.level)
+    assertEquals(4, StreakRankHelper.currentTier(90)?.level)
+    assertEquals(5, StreakRankHelper.currentTier(180)?.level)
+    assertEquals(6, StreakRankHelper.currentTier(365)?.level)
+    assertEquals(null, StreakRankHelper.nextTier(365))
+    assertEquals(1f, StreakRankHelper.progressToNext(365))
+  }
+
+  @Test
+  fun recentHistoryStreakIgnoresZeroUsageFreshInstallDaysAndStopsOnOverLimit() {
+    val freshInstall = List(7) { i -> DailyUsageEntry("2026-12-0${i + 1}", "D$i", 0L, null) }
+    assertEquals(0, StreakRankHelper.computeRecentHistoryStreak(freshInstall, targetSec = 3600L))
+
+    val mixed = listOf(
+      DailyUsageEntry("2026-12-01", "Pzt", 1800L, null),
+      DailyUsageEntry("2026-12-02", "Sal", 4000L, null), // over limit
+      DailyUsageEntry("2026-12-03", "Çar", 1200L, null),
+      DailyUsageEntry("2026-12-04", "Per", 2400L, null),
+      DailyUsageEntry("2026-12-05", "Cum", 3600L, null), // exact target passes
+      DailyUsageEntry("2026-12-06", "Cmt", 900L, null),
+      DailyUsageEntry("2026-12-07", "Bugün", 5000L, null) // today excluded
+    )
+    assertEquals(4, StreakRankHelper.computeRecentHistoryStreak(mixed, targetSec = 3600L))
+  }
+
+  @Test
+  fun reconcileStreakHandlesSameDayMultiDayGapsAndClockSkew() {
+    // Broken streak resets immediately
+    assertEquals(3, StreakRankHelper.reconcileStreak("2026-12-09", 14, "2026-12-10", 3))
+    // Same day is idempotent
+    assertEquals(14, StreakRankHelper.reconcileStreak("2026-12-10", 14, "2026-12-10", 6))
+    // Next day increments by 1
+    assertEquals(15, StreakRankHelper.reconcileStreak("2026-12-09", 14, "2026-12-10", 6))
+    // 3-day gap while all 6 recent days passed increments by exact 3 days
+    assertEquals(17, StreakRankHelper.reconcileStreak("2026-12-07", 14, "2026-12-10", 6))
+    // Gap > 6 days cannot be verified by UsageStats, safely resets to 6
+    assertEquals(6, StreakRankHelper.reconcileStreak("2026-12-01", 20, "2026-12-10", 6))
+    // Clock moved backwards preserves stored streak without corrupting
+    assertEquals(14, StreakRankHelper.reconcileStreak("2026-12-12", 14, "2026-12-10", 6))
+  }
+
+  @Test
+  fun streakFreezeShieldPreservesActiveStreakAndAdvancesNextDay() {
+    // Active 14-day streak missed yesterday (recentHistoryStreak == 0, delta == 1) -> consumes 1 shield
+    val shielded = StreakRankHelper.reconcileStreakWithFreeze(
+      storedDate = "2026-12-09",
+      storedDays = 14,
+      today = "2026-12-10",
+      recentHistoryStreak = 0,
+      freezeEnabled = true,
+      freezesRemaining = 2,
+      lastFreezeDate = ""
+    )
+    assertEquals(14, shielded.streakDays)
+    assertTrue(shielded.consumedFreeze)
+
+    // Same day re-run is idempotent and does not consume a second shield
+    val sameDay = StreakRankHelper.reconcileStreakWithFreeze(
+      storedDate = "2026-12-10",
+      storedDays = 14,
+      today = "2026-12-10",
+      recentHistoryStreak = 0,
+      freezeEnabled = true,
+      freezesRemaining = 1,
+      lastFreezeDate = "2026-12-10"
+    )
+    assertEquals(14, sameDay.streakDays)
+    assertFalse(sameDay.consumedFreeze)
+
+    // Next day user meets goal (recentHistoryStreak == 1) -> continues preserved 14-day streak to 15!
+    val resumed = StreakRankHelper.reconcileStreakWithFreeze(
+      storedDate = "2026-12-10",
+      storedDays = 14,
+      today = "2026-12-11",
+      recentHistoryStreak = 1,
+      freezeEnabled = true,
+      freezesRemaining = 1,
+      lastFreezeDate = "2026-12-10"
+    )
+    assertEquals(15, resumed.streakDays)
+    assertFalse(resumed.consumedFreeze)
+
+    // No shields remaining or feature disabled -> resets to 0
+    val noShields = StreakRankHelper.reconcileStreakWithFreeze(
+      storedDate = "2026-12-09",
+      storedDays = 14,
+      today = "2026-12-10",
+      recentHistoryStreak = 0,
+      freezeEnabled = true,
+      freezesRemaining = 0,
+      lastFreezeDate = ""
+    )
+    assertEquals(0, noShields.streakDays)
+    assertFalse(noShields.consumedFreeze)
+  }
+
+  @Test
+  fun catMoodTransitionsAtExpectedUsageThresholds() {
+    assertEquals(CatMood.HAPPY, CatMood.fromUsageRatio(0f))
+    assertEquals(CatMood.HAPPY, CatMood.fromUsageRatio(0.69f))
+    assertEquals(CatMood.ALERT, CatMood.fromUsageRatio(0.70f))
+    assertEquals(CatMood.ALERT, CatMood.fromUsageRatio(0.99f))
+    assertEquals(CatMood.SLEEPY, CatMood.fromUsageRatio(1.0f))
+    assertEquals(CatMood.SLEEPY, CatMood.fromUsageRatio(1.45f))
+  }
 }

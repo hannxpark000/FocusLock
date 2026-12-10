@@ -94,22 +94,26 @@ class MidnightResetReceiver : BroadcastReceiver() {
         val yesterdaySec = UsageStatsHelper.getScreenTimeSecondsInRange(
           appCtx, yesterdayStart.timeInMillis, todayStart.timeInMillis
         )
+        val yesterdayDow = yesterdayStart.get(Calendar.DAY_OF_WEEK)
+        val yesterdayWasWeekend = yesterdayDow == Calendar.SATURDAY || yesterdayDow == Calendar.SUNDAY
+        val yesterdayTarget = if (SaverPrefs.isWeekendModeEnabled(appCtx) && yesterdayWasWeekend) {
+          SaverPrefs.getWeekendTargetMinutes(appCtx)
+        } else {
+          SaverPrefs.getTargetMinutes(appCtx)
+        }
         val yesterdayMin = (yesterdaySec / 60L).toInt()
-        val bonus = MidnightScheduler.computeRolloverBonusMinutes(
-          SaverPrefs.getTargetMinutes(appCtx), yesterdayMin
-        )
+        val bonus = MidnightScheduler.computeRolloverBonusMinutes(yesterdayTarget, yesterdayMin)
         SaverPrefs.setRolloverBonusForToday(appCtx, bonus)
       } else {
         SaverPrefs.setRolloverBonusForToday(appCtx, 0)
       }
-      SaverPrefs.clearTriggeredToday(appCtx, clearBonus = true)
+      SaverPrefs.clearTriggeredToday(appCtx, clearBonus = true, resetSnoozeCount = true)
       AppLogger.log(appCtx, "Günlük sıfırlama çalıştı")
 
       if (SaverPrefs.isAutoDisableAtMidnight(appCtx)) {
         if (OemBatterySaver.isUltraSaverActive(appCtx)) {
           UltraSaverAccessibilityService.disableUltraBatterySaver(appCtx)
-        }
-        if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {
+        } else if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {
           UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
         }
         if (SaverPrefs.isDndOnSaverEnabled(appCtx)) {
@@ -125,7 +129,12 @@ class MidnightResetReceiver : BroadcastReceiver() {
         val s = AppStrings.fromContext(appCtx)
         val history = UsageStatsHelper.getLast7DaysScreenTime(appCtx)
         val totalSec = history.sumOf { it.seconds }
-        val topApp = UsageStatsHelper.getTopUsedAppsToday(appCtx, 1).firstOrNull()?.appName ?: "-"
+        val nowMs = System.currentTimeMillis()
+        val weekStartMs = Calendar.getInstance().apply {
+          add(Calendar.DAY_OF_YEAR, -7)
+          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val topApp = UsageStatsHelper.getTopAppNameInRange(appCtx, weekStartMs, nowMs) ?: "-"
         val totalStr = "${totalSec / 3600} ${s.hrUnit} ${(totalSec % 3600) / 60} ${s.minUnit}"
         NotificationHelper.showWeeklySummary(appCtx, totalStr, topApp)
         SaverPrefs.markWeeklySummarySentThisWeek(appCtx)
@@ -145,6 +154,12 @@ class MidnightResetReceiver : BroadcastReceiver() {
         }
       }
 
+      val effectiveTargetSec = SaverPrefs.getEffectiveTargetMinutes(appCtx) * 60L
+      if (UsageStatsHelper.hasUsageAccess(appCtx)) {
+        val hist = UsageStatsHelper.getLast7DaysScreenTime(appCtx, 0L)
+        val rStreak = StreakRankHelper.computeRecentHistoryStreak(hist, effectiveTargetSec)
+        SaverPrefs.reconcileStreakDays(appCtx, rStreak)
+      }
       MidnightScheduler.scheduleNextMidnight(appCtx)
       MidnightScheduler.scheduleEveningSummary(appCtx)
       UltraSaverWidgetProvider.updateAll(appCtx, knownTodaySeconds = 0L)
@@ -168,11 +183,10 @@ class EveningSummaryReceiver : BroadcastReceiver() {
         val goalStr = if (targetMin >= 60 && targetMin % 60 == 0) "${targetMin / 60} ${s.hrFullUnit}" else "$targetMin ${s.minUnit}"
         val body = if (todaySec <= targetSec) {
           val history = UsageStatsHelper.getLast7DaysScreenTime(appCtx, todaySec)
-          var streak = 0
-          for (e in history.reversed()) {
-            if (e.seconds in 1..targetSec) streak++ else if (e.seconds > targetSec) break
-          }
-          s.eveningNotifGoalMetFmt(usedStr, goalStr, streak)
+          val pastStreak = StreakRankHelper.computeRecentHistoryStreak(history, targetSec)
+          val reconciledPast = SaverPrefs.reconcileStreakDays(appCtx, pastStreak)
+          val displayStreak = reconciledPast + if (todaySec > 0L) 1 else 0
+          s.eveningNotifGoalMetFmt(usedStr, goalStr, displayStreak)
         } else {
           s.eveningNotifOverFmt(usedStr, goalStr)
         }

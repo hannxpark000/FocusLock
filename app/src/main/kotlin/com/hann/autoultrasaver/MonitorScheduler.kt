@@ -187,7 +187,10 @@ object MonitorScheduler {
       val needsChargeGuard = SaverPrefs.isChargeGuardEnabled(context) &&
         !SaverPrefs.wasChargeGuardSent(context) &&
         SmartConditions.readBatterySnapshot(context).isCharging
-      if (SaverPrefs.isLowBatteryNormalEnabled(context) ||
+      val needsLowBattNormal = SaverPrefs.isLowBatteryNormalEnabled(context) && !SaverPrefs.wasLowBatteryNormalSent(context)
+      val needsLowBattUltra = SaverPrefs.isLowBatteryUltraEnabled(context) && !SaverPrefs.wasLowBatteryUltraSent(context)
+      if (needsLowBattNormal ||
+        needsLowBattUltra ||
         SaverPrefs.isTempThresholdEnabled(context) ||
         needsChargeGuard
       ) {
@@ -258,18 +261,22 @@ object MonitorScheduler {
 
     if (!charging) {
       SaverPrefs.clearChargeGuardSent(context)
-    } else if (SaverPrefs.isChargeGuardEnabled(context) &&
-      batteryPct >= SaverPrefs.getChargeGuardPercent(context) &&
-      !SaverPrefs.wasChargeGuardSent(context)
-    ) {
-      NotificationHelper.showChargeGuardAlert(context, batteryPct)
-      SaverPrefs.markChargeGuardSent(context)
-      AppLogger.log(context, "Şarj koruma uyarısı gönderildi (%$batteryPct)")
+    } else {
+      SaverPrefs.clearLowBatteryTriggerSent(context)
+      if (SaverPrefs.isChargeGuardEnabled(context) &&
+        batteryPct >= SaverPrefs.getChargeGuardPercent(context) &&
+        !SaverPrefs.wasChargeGuardSent(context)
+      ) {
+        NotificationHelper.showChargeGuardAlert(context, batteryPct)
+        SaverPrefs.markChargeGuardSent(context)
+        AppLogger.log(context, "Şarj koruma uyarısı gönderildi (%$batteryPct)")
+      }
     }
 
     if (SaverPrefs.isAutoDisableNormalOnCharge(context) &&
       charging &&
-      UltraSaverAccessibilityService.isNormalBatterySaverActive(context)
+      UltraSaverAccessibilityService.isNormalBatterySaverActive(context) &&
+      !OemBatterySaver.isUltraSaverActive(context)
     ) {
       UltraSaverAccessibilityService.setNormalBatterySaver(context, false)
     }
@@ -277,10 +284,12 @@ object MonitorScheduler {
     if (!charging && !SaverPrefs.isVacationMode(context) && !isSnoozed) {
       if (lowBattUltraEnabled &&
         batteryPct <= SaverPrefs.getLowBatteryUltraPercent(context) &&
-        !triggeredToday &&
+        !SaverPrefs.wasLowBatteryUltraSent(context) &&
+        !OemBatterySaver.isUltraSaverActive(context) &&
         accessibilityOk &&
         blockReason == null
       ) {
+        SaverPrefs.markLowBatteryUltraSent(context)
         val s = AppStrings.fromContext(context)
         launchCountdownOrFallback(
           context = context,
@@ -292,8 +301,11 @@ object MonitorScheduler {
 
       if (SaverPrefs.isLowBatteryNormalEnabled(context) &&
         batteryPct <= SaverPrefs.getLowBatteryNormalPercent(context) &&
+        !SaverPrefs.wasLowBatteryNormalSent(context) &&
+        !OemBatterySaver.isUltraSaverActive(context) &&
         !UltraSaverAccessibilityService.isNormalBatterySaverActive(context)
       ) {
+        SaverPrefs.markLowBatteryNormalSent(context)
         UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
       }
     }
@@ -303,18 +315,30 @@ object MonitorScheduler {
       return Long.MAX_VALUE
     }
 
-    // Check per-app daily quota for the active foreground app
+    // Check per-app daily quota (with 80% early soft warning) for the active foreground app
     val fgPkg = snapshot.foregroundPackage
     val appLimitMin = if (fgPkg != null) SaverPrefs.getAppLimits(context)[fgPkg] else null
-    if (fgPkg != null && appLimitMin != null && snapshot.foregroundAppSeconds >= appLimitMin * 60L && blockReason == null) {
-      val s = AppStrings.fromContext(context)
-      val appName = UsageStatsHelper.resolveAppName(context, fgPkg)
-      launchCountdownOrFallback(
-        context = context,
-        forceUltra = saverMode != 1,
-        reason = s.countdownReasonAppLimitFmt(appName, appLimitMin)
-      )
-      return 60L
+    if (fgPkg != null && appLimitMin != null) {
+      val limitSec = appLimitMin * 60L
+      if (snapshot.foregroundAppSeconds >= limitSec && blockReason == null) {
+        val s = AppStrings.fromContext(context)
+        val appName = UsageStatsHelper.resolveAppName(context, fgPkg)
+        launchCountdownOrFallback(
+          context = context,
+          forceUltra = saverMode != 1,
+          reason = s.countdownReasonAppLimitFmt(appName, appLimitMin)
+        )
+        return 60L
+      } else if (SaverPrefs.isMilestoneAlertsEnabled(context) &&
+        snapshot.foregroundAppSeconds >= (limitSec * 4L) / 5L &&
+        snapshot.foregroundAppSeconds < limitSec &&
+        !SaverPrefs.wasAppPreWarningSentToday(context, fgPkg)
+      ) {
+        val remMin = (((limitSec - snapshot.foregroundAppSeconds) + 59L) / 60L).toInt().coerceAtLeast(1)
+        val appName = UsageStatsHelper.resolveAppName(context, fgPkg)
+        SaverPrefs.markAppPreWarningSentToday(context, fgPkg)
+        NotificationHelper.showAppLimitPreWarning(context, appName, remMin)
+      }
     }
 
     // Check app group daily quota for the active foreground app
@@ -381,8 +405,9 @@ object MonitorScheduler {
       putExtra(CountdownActivity.EXTRA_TRIGGER_REASON, reason)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
+    val launchCtx = UltraSaverAccessibilityService.instance ?: context
     try {
-      context.startActivity(warningIntent)
+      launchCtx.startActivity(warningIntent)
     } catch (_: Exception) {
       NotificationHelper.showCountdownPrompt(context, forceUltra = forceUltra)
       scheduleDelayedTrigger(context, SaverPrefs.getCountdownSeconds(context) * 1000L, forceUltra = forceUltra)
@@ -432,11 +457,12 @@ class NightIdleReceiver : BroadcastReceiver() {
       val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
       if (pm.isInteractive) return@runAsync
       if (!SaverPrefs.isNightIdleEnabled(appCtx) || SaverPrefs.isVacationMode(appCtx)) return@runAsync
-      if (SaverPrefs.wasTriggeredToday(appCtx)) return@runAsync
+      if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx) ||
+        OemBatterySaver.isUltraSaverActive(appCtx)
+      ) return@runAsync
       if (SmartConditions.getBlockingReason(appCtx, knownForegroundPkg = "") != null) return@runAsync
       val enabled = UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, true)
       if (enabled) {
-        SaverPrefs.markTriggeredToday(appCtx)
         AppLogger.log(appCtx, "Gece boşta kalma koruması tetiklendi")
         UltraSaverWidgetProvider.updateAll(appCtx)
       }

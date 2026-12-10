@@ -28,4 +28,19 @@ class OemBatterySaverTest {
       assertTrue("Keywords empty for $family", keywords.isNotEmpty())
     }
   }
+
+  @Test
+  fun turkishLocale_uppercaseIdsAndKeywordsStillMatchCorrectly() {
+    val prev = java.util.Locale.getDefault()
+    try {
+      java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+      assertEquals(OemFamily.XIAOMI, OemBatterySaver.detectOemFamily("XIAOMI", "REDMI"))
+      assertEquals(OemFamily.HUAWEI_HONOR, OemBatterySaver.detectOemFamily("HUAWEI", "HONOR"))
+      assertEquals("maximum", OemBatterySaver.normalizeKeywordText("MAXIMUM"))
+      assertEquals("maksimum", OemBatterySaver.normalizeKeywordText("MAKSİMUM"))
+      assertEquals("limit apps", OemBatterySaver.normalizeKeywordText("LIMIT APPS"))
+    } finally {
+      java.util.Locale.setDefault(prev)
+    }
+  }
 }

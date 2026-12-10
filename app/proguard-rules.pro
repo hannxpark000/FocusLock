@@ -1,13 +1,24 @@
--keep class com.hann.autoultrasaver.UltraSaverAccessibilityService { *; }
--keep class com.hann.autoultrasaver.AutoSaverTileService { *; }
--keep class com.hann.autoultrasaver.VacationTileService { *; }
--keep class com.hann.autoultrasaver.BootReceiver { *; }
--keep class com.hann.autoultrasaver.MidnightResetReceiver { *; }
--keep class com.hann.autoultrasaver.EveningSummaryReceiver { *; }
--keep class com.hann.autoultrasaver.MonitorReceiver { *; }
--keep class com.hann.autoultrasaver.DelayedTriggerReceiver { *; }
--keep class com.hann.autoultrasaver.NightIdleReceiver { *; }
--keep class com.hann.autoultrasaver.PomodoroReceiver { *; }
--keep class com.hann.autoultrasaver.AlertActionReceiver { *; }
--keep class com.hann.autoultrasaver.UltraSaverWidgetProvider { *; }
--keep class com.hann.autoultrasaver.MiniSaverWidgetProvider { *; }
+# Repackage all obfuscated classes into a single short package to shrink DEX string tables
+-repackageclasses 'o'
+
+# Strip debug/info Logcat calls in Release builds (AppLogger remains active)
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+
+# Only preserve constructors for Android-instantiated components (system overrides stay intact)
+-keep class com.hann.autoultrasaver.UltraSaverAccessibilityService { <init>(); }
+-keep class com.hann.autoultrasaver.AutoSaverTileService { <init>(); }
+-keep class com.hann.autoultrasaver.VacationTileService { <init>(); }
+-keep class com.hann.autoultrasaver.BootReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.MidnightResetReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.EveningSummaryReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.MonitorReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.DelayedTriggerReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.NightIdleReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.PomodoroReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.AlertActionReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.UltraSaverWidgetProvider { <init>(); }
+-keep class com.hann.autoultrasaver.MiniSaverWidgetProvider { <init>(); }

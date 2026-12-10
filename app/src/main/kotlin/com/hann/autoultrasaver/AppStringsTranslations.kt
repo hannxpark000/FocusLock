@@ -1,6 +1,7 @@
 package com.hann.autoultrasaver
 
 object EsStrings : AppStringsData by EnStrings {
+  override val localeTag = "es"
   override val homeTitle = "Inicio"
   override val homeSubtitle = "Resumen diario y controles rápidos"
   override val conditionsTitle = "Batería y Reglas"
@@ -93,9 +94,30 @@ object EsStrings : AppStringsData by EnStrings {
   override val switchNowBtn = "Cambiar ahora"
   override val widgetFreezeBtn = "Pausar"
   override val widgetUnfreezeBtn = "Reanudar"
+  override val statsCardTitle = "Estadísticas"
+  override val statsTabToday = "Hoy"
+  override val statsTab7Days = "7 días"
+  override val statsTab30Days = "30 días"
+  override val statsTabHourly = "Por horas"
+  override val streakFreezeTitle = "Escudo de racha"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ $n escudo(s) este mes" }
+  override val pauseMediaTitle = "Pausar con reproducción multimedia"
+  override val privacyInfoBtn = "Privacidad y permisos"
+  override val rankDialogTitle = "Sistema de rangos"
+  override val rankStarter = "Principiante"
+  override val rank1Week = "1 Semana • Novato del Enfoque"
+  override val rank1Month = "1 Mes • Maestro del Tiempo"
+  override val rank2Months = "2 Meses • Equilibrio Digital"
+  override val rank3Months = "3 Meses • Campeón del Enfoque"
+  override val rank6Months = "6 Meses • Voluntad de Hierro"
+  override val rank12Months = "12 Meses • Leyenda del Enfoque"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Siguiente: $next (faltan $rem d)" }
+  override val rankMaxReached = "¡Rango máximo alcanzado!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "Racha de $d días" }
 }
 
 object ZhStrings : AppStringsData by EnStrings {
+  override val localeTag = "zh"
   override val homeTitle = "首页"
   override val homeSubtitle = "每日概览与快捷控制"
   override val conditionsTitle = "电池与规则"
@@ -188,9 +210,30 @@ object ZhStrings : AppStringsData by EnStrings {
   override val switchNowBtn = "立即切换"
   override val widgetFreezeBtn = "暂停"
   override val widgetUnfreezeBtn = "恢复"
+  override val statsCardTitle = "数据统计"
+  override val statsTabToday = "今日"
+  override val statsTab7Days = "7天"
+  override val statsTab30Days = "30天"
+  override val statsTabHourly = "时段"
+  override val streakFreezeTitle = "连胜保护盾"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ 本月剩余 $n 次保护" }
+  override val pauseMediaTitle = "播放媒体时暂停切换"
+  override val privacyInfoBtn = "隐私与权限声明"
+  override val rankDialogTitle = "连续达标段位"
+  override val rankStarter = "新手起步"
+  override val rank1Week = "1周 • 专注新星"
+  override val rank1Month = "1个月 • 时间大师"
+  override val rank2Months = "2个月 • 数字平衡"
+  override val rank3Months = "3个月 • 专注冠军"
+  override val rank6Months = "6个月 • 钢铁意志"
+  override val rank12Months = "12个月 • 传奇专注"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "下一级: $next (还差${rem}天)" }
+  override val rankMaxReached = "已达最高段位！"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "连续 $d 天" }
 }
 
 object HiStrings : AppStringsData by EnStrings {
+  override val localeTag = "hi"
   override val homeTitle = "होम"
   override val homeSubtitle = "दैनिक सारांश और त्वरित नियंत्रण"
   override val conditionsTitle = "बैटरी और नियम"
@@ -231,9 +274,30 @@ object HiStrings : AppStringsData by EnStrings {
   override val healthOk = "ठीक"
   override val healthMissing = "अनुपस्थित"
   override val healthOptionalAdb = "वैकल्पिक (ADB)"
+  override val statsCardTitle = "आँकड़े"
+  override val statsTabToday = "आज"
+  override val statsTab7Days = "7 दिन"
+  override val statsTab30Days = "30 दिन"
+  override val statsTabHourly = "घंटेवार"
+  override val streakFreezeTitle = "स्ट्रीक सुरक्षा ढाल"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ इस माह $n सुरक्षा शेष" }
+  override val pauseMediaTitle = "मीडिया चलते समय रोकें"
+  override val privacyInfoBtn = "गोपनीयता और अनुमतियाँ"
+  override val rankDialogTitle = "स्ट्रीक रैंक सिस्टम"
+  override val rankStarter = "शुरुआती"
+  override val rank1Week = "1 सप्ताह • फ़ोकस नौसिखिया"
+  override val rank1Month = "1 माह • समय मास्टर"
+  override val rank2Months = "2 माह • डिजिटल संतुलन"
+  override val rank3Months = "3 माह • फ़ोकस चैंपियन"
+  override val rank6Months = "6 माह • दृढ़ इच्छाशक्ति"
+  override val rank12Months = "12 माह • फ़ोकस लीजेंड"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "अगला: $next ($rem दिन शेष)" }
+  override val rankMaxReached = "सर्वोच्च रैंक अनलॉक!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "$d दिन स्ट्रीक" }
 }
 
 object ArStrings : AppStringsData by EnStrings {
+  override val localeTag = "ar"
   override val homeTitle = "الرئيسية"
   override val homeSubtitle = "الملخص اليومي والتحكم السريع"
   override val conditionsTitle = "البطارية والقواعد"
@@ -276,9 +340,30 @@ object ArStrings : AppStringsData by EnStrings {
   override val healthOk = "مكتمل"
   override val healthMissing = "مفقود"
   override val healthOptionalAdb = "اختياري (ADB)"
+  override val statsCardTitle = "الإحصائيات"
+  override val statsTabToday = "اليوم"
+  override val statsTab7Days = "7 أيام"
+  override val statsTab30Days = "30 يوماً"
+  override val statsTabHourly = "ساعي"
+  override val streakFreezeTitle = "درع حماية السلسلة"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ متبقي $n حماية هذا الشهر" }
+  override val pauseMediaTitle = "إيقاف أثناء تشغيل الوسائط"
+  override val privacyInfoBtn = "الخصوصية والأذونات"
+  override val rankDialogTitle = "نظام الرتب"
+  override val rankStarter = "مبتدئ"
+  override val rank1Week = "أسبوع • مبتدئ التركيز"
+  override val rank1Month = "شهر • سيد الوقت"
+  override val rank2Months = "شهران • التوازن الرقمي"
+  override val rank3Months = "3 أشهر • بطل التركيز"
+  override val rank6Months = "6 أشهر • إرادة حديدية"
+  override val rank12Months = "12 شهراً • أسطورة التركيز"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "التالي: $next (متبقي $rem ي)" }
+  override val rankMaxReached = "تم فتح أعلى رتبة!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "سلسلة $d يوماً" }
 }
 
 object PtStrings : AppStringsData by EnStrings {
+  override val localeTag = "pt"
   override val homeTitle = "Início"
   override val homeSubtitle = "Resumo diário e controles rápidos"
   override val conditionsTitle = "Bateria e Regras"
@@ -334,9 +419,30 @@ object PtStrings : AppStringsData by EnStrings {
   override val healthOk = "OK"
   override val healthMissing = "Ausente"
   override val healthOptionalAdb = "Opcional (ADB)"
+  override val statsCardTitle = "Estatísticas"
+  override val statsTabToday = "Hoje"
+  override val statsTab7Days = "7 dias"
+  override val statsTab30Days = "30 dias"
+  override val statsTabHourly = "Por hora"
+  override val streakFreezeTitle = "Escudo de sequência"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ $n escudo(s) neste mês" }
+  override val pauseMediaTitle = "Pausar durante mídia"
+  override val privacyInfoBtn = "Privacidade e permissões"
+  override val rankDialogTitle = "Sistema de patentes"
+  override val rankStarter = "Iniciante"
+  override val rank1Week = "1 Semana • Novato do Foco"
+  override val rank1Month = "1 Mês • Mestre do Tempo"
+  override val rank2Months = "2 Meses • Equilíbrio Digital"
+  override val rank3Months = "3 Meses • Campeão do Foco"
+  override val rank6Months = "6 Meses • Vontade de Ferro"
+  override val rank12Months = "12 Meses • Lenda do Foco"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Próximo: $next (faltam $rem d)" }
+  override val rankMaxReached = "Patente máxima alcançada!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "Sequência de $d dias" }
 }
 
 object FrStrings : AppStringsData by EnStrings {
+  override val localeTag = "fr"
   override val homeTitle = "Accueil"
   override val homeSubtitle = "Résumé quotidien et contrôles"
   override val conditionsTitle = "Batterie & Règles"
@@ -392,9 +498,30 @@ object FrStrings : AppStringsData by EnStrings {
   override val healthOk = "OK"
   override val healthMissing = "Manquant"
   override val healthOptionalAdb = "Optionnel (ADB)"
+  override val statsCardTitle = "Statistiques"
+  override val statsTabToday = "Aujourd'hui"
+  override val statsTab7Days = "7 jours"
+  override val statsTab30Days = "30 jours"
+  override val statsTabHourly = "Horaire"
+  override val streakFreezeTitle = "Bouclier de série"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ $n bouclier(s) ce mois-ci" }
+  override val pauseMediaTitle = "Pause pendant la lecture média"
+  override val privacyInfoBtn = "Confidentialité & autorisations"
+  override val rankDialogTitle = "Système de rangs"
+  override val rankStarter = "Débutant"
+  override val rank1Week = "1 Semaine • Recrue Focus"
+  override val rank1Month = "1 Mois • Maître du Temps"
+  override val rank2Months = "2 Mois • Équilibre Numérique"
+  override val rank3Months = "3 Mois • Champion Focus"
+  override val rank6Months = "6 Mois • Volonté de Fer"
+  override val rank12Months = "12 Mois • Légende Focus"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Suivant : $next ($rem j restants)" }
+  override val rankMaxReached = "Rang maximum atteint !"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "Série de $d jours" }
 }
 
 object DeStrings : AppStringsData by EnStrings {
+  override val localeTag = "de"
   override val homeTitle = "Start"
   override val homeSubtitle = "Tagesübersicht & Schnellsteuerung"
   override val conditionsTitle = "Akku & Regeln"
@@ -450,9 +577,30 @@ object DeStrings : AppStringsData by EnStrings {
   override val healthOk = "OK"
   override val healthMissing = "Fehlt"
   override val healthOptionalAdb = "Optional (ADB)"
+  override val statsCardTitle = "Statistiken"
+  override val statsTabToday = "Heute"
+  override val statsTab7Days = "7 Tage"
+  override val statsTab30Days = "30 Tage"
+  override val statsTabHourly = "Stündlich"
+  override val streakFreezeTitle = "Serien-Schutzschild"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ Noch $n Schutz diesen Monat" }
+  override val pauseMediaTitle = "Bei Medienwiedergabe pausieren"
+  override val privacyInfoBtn = "Datenschutz & Berechtigungen"
+  override val rankDialogTitle = "Serien-Rangsystem"
+  override val rankStarter = "Einsteiger"
+  override val rank1Week = "1 Woche • Fokus-Neuling"
+  override val rank1Month = "1 Monat • Zeitmeister"
+  override val rank2Months = "2 Monate • Digitale Balance"
+  override val rank3Months = "3 Monate • Fokus-Champion"
+  override val rank6Months = "6 Monate • Eiserner Wille"
+  override val rank12Months = "12 Monate • Fokus-Legende"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Nächster: $next (noch $rem T.)" }
+  override val rankMaxReached = "Höchster Rang erreicht!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "$d-Tage-Serie" }
 }
 
 object RuStrings : AppStringsData by EnStrings {
+  override val localeTag = "ru"
   override val homeTitle = "Главная"
   override val homeSubtitle = "Сводка дня и быстрое управление"
   override val conditionsTitle = "Батарея и правила"
@@ -508,9 +656,30 @@ object RuStrings : AppStringsData by EnStrings {
   override val healthOk = "ОК"
   override val healthMissing = "Нет"
   override val healthOptionalAdb = "Необяз. (ADB)"
+  override val statsCardTitle = "Статистика"
+  override val statsTabToday = "Сегодня"
+  override val statsTab7Days = "7 дней"
+  override val statsTab30Days = "30 дней"
+  override val statsTabHourly = "По часам"
+  override val streakFreezeTitle = "Защита серии"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ Осталось $n защит(ы) в месяце" }
+  override val pauseMediaTitle = "Пауза при воспроизведении медиа"
+  override val privacyInfoBtn = "Конфиденциальность и права"
+  override val rankDialogTitle = "Система рангов"
+  override val rankStarter = "Новичок"
+  override val rank1Week = "1 неделя • Новичок фокуса"
+  override val rank1Month = "1 месяц • Мастер времени"
+  override val rank2Months = "2 месяца • Цифровой баланс"
+  override val rank3Months = "3 месяца • Чемпион фокуса"
+  override val rank6Months = "6 месяцев • Железная воля"
+  override val rank12Months = "12 месяцев • Легенда фокуса"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "Далее: $next (ост. $rem д)" }
+  override val rankMaxReached = "Максимальный ранг открыт!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "Серия $d дн." }
 }
 
 object JaStrings : AppStringsData by EnStrings {
+  override val localeTag = "ja"
   override val homeTitle = "ホーム"
   override val homeSubtitle = "今日の概要とクイック操作"
   override val conditionsTitle = "バッテリーと条件"
@@ -555,9 +724,30 @@ object JaStrings : AppStringsData by EnStrings {
   override val healthOk = "OK"
   override val healthMissing = "未設定"
   override val healthOptionalAdb = "任意 (ADB)"
+  override val statsCardTitle = "統計"
+  override val statsTabToday = "今日"
+  override val statsTab7Days = "7日間"
+  override val statsTab30Days = "30日間"
+  override val statsTabHourly = "時間帯"
+  override val streakFreezeTitle = "連続記録シールド"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ 今月あと${n}回保護" }
+  override val pauseMediaTitle = "メディア再生中は一時停止"
+  override val privacyInfoBtn = "プライバシーと権限"
+  override val rankDialogTitle = "連続ランクシステム"
+  override val rankStarter = "ビギナー"
+  override val rank1Week = "1週間 • 集中ルーキー"
+  override val rank1Month = "1ヶ月 • 時間マスター"
+  override val rank2Months = "2ヶ月 • デジタルバランス"
+  override val rank3Months = "3ヶ月 • 集中チャンピオン"
+  override val rank6Months = "6ヶ月 • 鉄の意志"
+  override val rank12Months = "12ヶ月 • 集中レジェンド"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "次: $next (あと${rem}日)" }
+  override val rankMaxReached = "最高ランク達成！"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "${d}日連続" }
 }
 
 object KoStrings : AppStringsData by EnStrings {
+  override val localeTag = "ko"
   override val homeTitle = "홈"
   override val homeSubtitle = "오늘의 요약 및 빠른 제어"
   override val conditionsTitle = "배터리 및 규칙"
@@ -602,4 +792,24 @@ object KoStrings : AppStringsData by EnStrings {
   override val healthOk = "정상"
   override val healthMissing = "누락됨"
   override val healthOptionalAdb = "선택 사항 (ADB)"
+  override val statsCardTitle = "통계"
+  override val statsTabToday = "오늘"
+  override val statsTab7Days = "7일"
+  override val statsTab30Days = "30일"
+  override val statsTabHourly = "시간별"
+  override val streakFreezeTitle = "연속 기록 보호"
+  override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ 이번 달 보호 ${n}회 남음" }
+  override val pauseMediaTitle = "미디어 재생 중 일시중지"
+  override val privacyInfoBtn = "개인정보 및 권한 안내"
+  override val rankDialogTitle = "연속 랭크 시스템"
+  override val rankStarter = "시작"
+  override val rank1Week = "1주 • 집중 루키"
+  override val rank1Month = "1개월 • 시간 마스터"
+  override val rank2Months = "2개월 • 디지털 밸런스"
+  override val rank3Months = "3개월 • 집중 챔피언"
+  override val rank6Months = "6개월 • 강철 의지"
+  override val rank12Months = "12개월 • 집중 레전드"
+  override val rankNextGoalFmt: (String, Int) -> String = { next, rem -> "다음: $next (${rem}일 남음)" }
+  override val rankMaxReached = "최고 랭크 달성!"
+  override val rankReqDaysFmt: (Int) -> String = { d -> "${d}일 연속" }
 }

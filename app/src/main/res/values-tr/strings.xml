@@ -9,7 +9,7 @@
     <string name="shortcut_vacation_long">Tatil / dondurma modunu aç/kapat</string>
     <string name="shortcut_normal_short">Normal Tasarruf</string>
     <string name="shortcut_normal_long">Normal pil tasarrufunu aç/kapat</string>
-    <string name="tile_main_label">Oto Ultra</string>
+    <string name="tile_main_label">FocusLock</string>
     <string name="tile_vacation_label">Dondur</string>
     <string name="widget_preview_status">Aktif</string>
     <string name="widget_preview_usage">0 dk / 1 saat</string>

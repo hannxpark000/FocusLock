@@ -20,8 +20,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,9 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.hann.autoultrasaver.ui.theme.AutoUltraSaverTheme
 import kotlinx.coroutines.delay
@@ -88,7 +92,11 @@ class CountdownActivity : ComponentActivity() {
         amoledDark = amoledDark,
         accentIndex = accentIndex
       ) {
-        CompositionLocalProvider(LocalAppStrings provides s) {
+        val layoutDir = if (s.localeTag == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
+        CompositionLocalProvider(
+          LocalAppStrings provides s,
+          LocalLayoutDirection provides layoutDir
+        ) {
           Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color(0xFF064E3B)
@@ -229,6 +237,7 @@ private fun CountdownWarningScreen(
     modifier = Modifier
       .fillMaxSize()
       .systemBarsPadding()
+      .verticalScroll(rememberScrollState())
       .padding(28.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center

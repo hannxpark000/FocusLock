@@ -30,7 +30,22 @@ class BootReceiver : BroadcastReceiver() {
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }
+        Intent.ACTION_POWER_CONNECTED -> {
+          if (UltraSaverAccessibilityService.instance != null) return@runAsync
+          if (SaverPrefs.isAutoDisableNormalOnCharge(appCtx) &&
+            UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx) &&
+            !OemBatterySaver.isUltraSaverActive(appCtx)
+          ) {
+            UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
+          }
+          if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
+            MonitorScheduler.evaluateAndScheduleNext(appCtx)
+          } else {
+            UltraSaverWidgetProvider.updateAll(appCtx)
+          }
+        }
         Intent.ACTION_POWER_DISCONNECTED -> {
+          if (UltraSaverAccessibilityService.instance != null) return@runAsync
           SaverPrefs.clearChargeGuardSent(appCtx)
           if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
             MonitorScheduler.evaluateAndScheduleNext(appCtx)

@@ -39,5 +39,45 @@ class AppStringsTest {
     assertEquals("ホーム", AppStrings.forMode(11, enLocale).homeTitle)
     assertEquals("홈", AppStrings.forMode(12, enLocale).homeTitle)
     assertEquals(13, AppStrings.supportedLanguages.size)
+
+    // Verify localeTag matches each supported language for localized date formatting
+    assertEquals("tr", AppStrings.forMode(1, enLocale).localeTag)
+    assertEquals("en", AppStrings.forMode(2, trLocale).localeTag)
+    assertEquals("es", AppStrings.forMode(3, enLocale).localeTag)
+    assertEquals("zh", AppStrings.forMode(4, enLocale).localeTag)
+    assertEquals("hi", AppStrings.forMode(5, enLocale).localeTag)
+    assertEquals("ar", AppStrings.forMode(6, enLocale).localeTag)
+    assertEquals("pt", AppStrings.forMode(7, enLocale).localeTag)
+    assertEquals("fr", AppStrings.forMode(8, enLocale).localeTag)
+    assertEquals("de", AppStrings.forMode(9, enLocale).localeTag)
+    assertEquals("ru", AppStrings.forMode(10, enLocale).localeTag)
+    assertEquals("ja", AppStrings.forMode(11, enLocale).localeTag)
+    assertEquals("ko", AppStrings.forMode(12, enLocale).localeTag)
+  }
+
+  @Test
+  fun timeFormatStringsProduceConsistentAsciiClockLabelsAcrossLocales() {
+    val prev = Locale.getDefault()
+    try {
+      Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+      for (s in listOf(TrStrings, EnStrings)) {
+        assertTrue(s.autoReturnSubFmt(0).contains("00:00"))
+        assertTrue(s.activeWindowSubFmt(8, 23).contains("08:00–23:00"))
+        assertTrue(s.blockScheduleFmt(8, 23).contains("08:00–23:00"))
+        assertTrue(s.nightIdleSubFmt(23, 20).contains("23:00"))
+        assertTrue(s.eveningSummarySubFmt(21).contains("21:30"))
+        assertTrue(s.breakWindowSubFmt(12, 13).contains("12:00–13:00"))
+        assertTrue(s.blockBreakFmt(12, 13).contains("12:00–13:00"))
+      }
+      // All 12 explicit languages have non-blank localized Rank & Stats labels
+      for (mode in 1..12) {
+        val s = AppStrings.forMode(mode)
+        assertTrue("rankDialogTitle blank for mode $mode", s.rankDialogTitle.isNotBlank())
+        assertTrue("statsCardTitle blank for mode $mode", s.statsCardTitle.isNotBlank())
+        assertTrue("catTapQuotes empty for mode $mode", s.catTapQuotes.isNotEmpty())
+      }
+    } finally {
+      Locale.setDefault(prev)
+    }
   }
 }

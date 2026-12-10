@@ -33,11 +33,9 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
     fun isServiceEnabled(context: Context): Boolean {
       if (instance != null) return true
-      var boundIds = ""
       try {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val bound = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        boundIds = bound.joinToString(",") { it.id }
         if (bound.any {
             it.id.contains(context.packageName, ignoreCase = true) ||
               it.resolveInfo?.serviceInfo?.packageName == context.packageName
@@ -45,13 +43,12 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           return true
         }
       } catch (e: Exception) {
-        android.util.Log.e("OtoUltra", "am check failed", e)
+        Log.e("OtoUltra", "am check failed", e)
       }
       val enabledServices = Settings.Secure.getString(
         context.contentResolver,
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
       )
-      Log.d("OtoUltra", "isServiceEnabled check: inst=${instance != null}, bound=[$boundIds]")
       if (enabledServices == null) return false
       return enabledServices.split(':').any { entry ->
         entry.trim().contains(context.packageName, ignoreCase = true)
@@ -130,16 +127,19 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     }
 
     fun setNormalBatterySaver(context: Context, enable: Boolean): Boolean {
+      if (!enable &&
+        OemBatterySaver.currentOemFamily() == OemFamily.SAMSUNG &&
+        OemBatterySaver.isUltraSaverActive(context)
+      ) {
+        // Avoid writing low_power=0 underneath Samsung minimal_battery_use=1
+        disableUltraBatterySaver(context)
+        return true
+      }
       if (hasSecureSettingsPermission(context)) {
         return try {
           Settings.Global.putInt(context.contentResolver, "low_power", if (enable) 1 else 0)
           if (enable && SaverPrefs.isDndOnSaverEnabled(context)) {
             setDndEnabled(context, true)
-          }
-          TrackerStateHolder.update {
-            it.copy(
-              statusMessage = if (enable) "Normal Pil Tasarrufu açıldı!" else "Normal Pil Tasarrufu kapatıldı."
-            )
           }
           true
         } catch (_: Exception) {
@@ -147,8 +147,9 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         }
       }
       if (enable) {
+        val launchCtx = instance ?: context
         try {
-          context.startActivity(
+          launchCtx.startActivity(
             Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
           )
         } catch (_: Exception) {
@@ -166,14 +167,14 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     }
 
     fun triggerUltraBatterySaver(context: Context) {
-      launchSuperPowerSettings(context, SaverPrefs.ACTION_ENABLE, "Ultra Pil Tasarrufu ekranı açılıyor...")
+      launchSuperPowerSettings(context, SaverPrefs.ACTION_ENABLE)
     }
 
     fun disableUltraBatterySaver(context: Context) {
-      launchSuperPowerSettings(context, SaverPrefs.ACTION_DISABLE, "Normal moda dönülüyor...")
+      launchSuperPowerSettings(context, SaverPrefs.ACTION_DISABLE)
     }
 
-    private fun launchSuperPowerSettings(context: Context, action: String, message: String) {
+    private fun launchSuperPowerSettings(context: Context, action: String) {
       val oem = OemBatterySaver.currentOemFamily()
       ensureAccessibilityEnabled(context)
       if (!isServiceEnabled(context)) {
@@ -181,13 +182,17 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           val ok = setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
           if (ok) return
         }
-        TrackerStateHolder.update {
-          it.copy(statusMessage = "Hata: Erişilebilirlik servisi açık değil!")
+        val s = AppStrings.fromContext(context)
+        val featureName = OemBatterySaver.ultraFeatureLabel(oem, english = s.isEnglish)
+        val toastMsg = if (s.isEnglish) {
+          "Enable Accessibility service for $featureName."
+        } else {
+          "$featureName için Erişilebilirlik servisini açmalısınız."
         }
         Handler(Looper.getMainLooper()).post {
           Toast.makeText(
             context.applicationContext,
-            "${OemBatterySaver.ultraFeatureLabel(oem)} için Erişilebilirlik servisini açmalısınız.",
+            toastMsg,
             Toast.LENGTH_LONG
           ).show()
         }
@@ -195,13 +200,13 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       }
       instance?.resetClickState()
       SaverPrefs.setPendingAction(context, action)
-      TrackerStateHolder.update { it.copy(statusMessage = message) }
+      val launchCtx = instance ?: context
       val intents = OemBatterySaver.buildUltraSaverIntents(oem)
       var launched = false
       for (candidate in intents) {
         candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {
-          context.startActivity(candidate)
+          launchCtx.startActivity(candidate)
           if (action == SaverPrefs.ACTION_ENABLE && SaverPrefs.isDndOnSaverEnabled(context)) {
             setDndEnabled(context, true)
           }
@@ -212,16 +217,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       }
       if (!launched) {
         SaverPrefs.setPendingAction(context, SaverPrefs.ACTION_NONE)
-        if (hasSecureSettingsPermission(context) &&
+        if (hasSecureSettingsPermission(context)) {
           setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
-        ) {
-          TrackerStateHolder.update {
-            it.copy(statusMessage = "Ultra ekranı bulunamadı, Normal Pil Tasarrufu uygulandı.")
-          }
-        } else {
-          TrackerStateHolder.update {
-            it.copy(statusMessage = "${OemBatterySaver.ultraFeatureLabel(oem)} ekranı açılamadı.")
-          }
         }
       }
     }
@@ -264,11 +261,16 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         Intent.ACTION_POWER_CONNECTED -> {
           BackgroundWork.run {
             if (SaverPrefs.isAutoDisableNormalOnCharge(appCtx) &&
-              isNormalBatterySaverActive(appCtx)
+              isNormalBatterySaverActive(appCtx) &&
+              !OemBatterySaver.isUltraSaverActive(appCtx)
             ) {
               setNormalBatterySaver(appCtx, false)
             }
-            UltraSaverWidgetProvider.updateAll(appCtx)
+            if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
+              MonitorScheduler.evaluateAndScheduleNext(appCtx)
+            } else {
+              UltraSaverWidgetProvider.updateAll(appCtx)
+            }
           }
         }
       }
@@ -345,14 +347,6 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       switchClickedAt = now
       serviceHandler.removeCallbacks(followUpRunnable)
       SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
-      TrackerStateHolder.update {
-        it.copy(
-          statusMessage = if (action == SaverPrefs.ACTION_ENABLE)
-            "${OemBatterySaver.ultraFeatureLabel(oem)} etkinleştirildi!"
-          else
-            "Normal moda dönüldü!"
-        )
-      }
       return
     }
 
@@ -369,20 +363,12 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       val clicked = clickNodeOrParent(targetSwitch)
       if (clicked) {
         switchClickedAt = now
-        if (!wantChecked) {
-          // Turning OFF usually doesn't show a confirmation dialog
+        if (!wantChecked && oem == OemFamily.SAMSUNG) {
+          // Turning OFF on One UI immediately exits power saving without a confirm dialog
           SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
-        } else if (oem == OemFamily.SAMSUNG) {
+        } else if (wantChecked && oem == OemFamily.SAMSUNG) {
           serviceHandler.removeCallbacks(followUpRunnable)
           serviceHandler.postDelayed(followUpRunnable, 650L)
-        }
-        TrackerStateHolder.update {
-          it.copy(
-            statusMessage = if (wantChecked)
-              "Anahtara basıldı, onay bekleniyor..."
-            else
-              "${OemBatterySaver.ultraFeatureLabel(oem)} kapatılıyor..."
-          )
         }
       }
     } else if (oem == OemFamily.SAMSUNG && wantChecked) {
@@ -392,37 +378,26 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         switchClickedAt = now
         serviceHandler.removeCallbacks(followUpRunnable)
         serviceHandler.postDelayed(followUpRunnable, 850L)
-        TrackerStateHolder.update {
-          it.copy(statusMessage = "Maksimum Güç Tasarrufu seçiliyor...")
-        }
       } else {
         serviceHandler.removeCallbacks(followUpRunnable)
         SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
-        TrackerStateHolder.update {
-          it.copy(statusMessage = "Maksimum Güç Tasarrufu etkinleştirildi!")
-        }
       }
     } else {
       SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
-      TrackerStateHolder.update {
-        it.copy(
-          statusMessage = if (wantChecked)
-            "${OemBatterySaver.ultraFeatureLabel(oem)} zaten açık."
-          else
-            "Zaten normal modda."
-        )
-      }
     }
   }
 
   override fun onInterrupt() = Unit
 
   private fun findSamsungMaximumModeRow(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-    val candidates = (root.findAccessibilityNodeInfosByText("Maksimum") ?: emptyList()) +
-      (root.findAccessibilityNodeInfosByText("Maximum") ?: emptyList())
+    val searchTerms = listOf("Maksimum", "Maximum", "Máximo", "Maximal", "Максимальное", "最大", "최대", "أقصى", "अधिकतम")
+    val acceptedExact = setOf("maksimum", "maximum", "máximo", "maximal", "максимальное", "最大", "최대", "أقصى", "अधिकतम")
+    val candidates = searchTerms.flatMap { term ->
+      root.findAccessibilityNodeInfosByText(term) ?: emptyList()
+    }
     for (textNode in candidates) {
-      val txt = textNode.text?.toString()?.trim()?.lowercase() ?: continue
-      if (txt != "maksimum" && txt != "maximum") continue
+      val txt = OemBatterySaver.normalizeKeywordText(textNode.text?.toString()?.trim() ?: "")
+      if (txt !in acceptedExact) continue
       var row: AccessibilityNodeInfo? = textNode.parent
       while (row != null && !(row.isClickable && row.isEnabled)) {
         row = row.parent
@@ -450,9 +425,14 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
   private fun findUltraSaverSwitch(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
     if (OemBatterySaver.currentOemFamily() == OemFamily.SAMSUNG) {
-      val seslSwitches = root.findAccessibilityNodeInfosByViewId("com.samsung.android.lool:id/sesl_switchbar_switch")
-      val seslSwitch = seslSwitches?.firstOrNull { it.isCheckable }
-      if (seslSwitch != null) return seslSwitch
+      val seslIds = listOf(
+        "com.samsung.android.lool:id/sesl_switchbar_switch",
+        "com.samsung.android.sm:id/sesl_switchbar_switch"
+      )
+      for (vid in seslIds) {
+        val seslSwitch = root.findAccessibilityNodeInfosByViewId(vid)?.firstOrNull { it.isCheckable }
+        if (seslSwitch != null) return seslSwitch
+      }
     }
     val keywords = OemBatterySaver.ultraSwitchKeywords()
     val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -460,10 +440,12 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     while (queue.isNotEmpty()) {
       val node = queue.removeFirst()
       if (node.isCheckable) {
-        val ownText = "${node.contentDescription ?: ""} ${node.text ?: ""}".lowercase()
-        val parentText = "${node.parent?.contentDescription ?: ""} ${node.parent?.text ?: ""} " +
-          "${node.parent?.parent?.contentDescription ?: ""} ${node.parent?.parent?.text ?: ""}"
-        val combined = "$ownText ${parentText.lowercase()}"
+        val ownText = OemBatterySaver.normalizeKeywordText("${node.contentDescription ?: ""} ${node.text ?: ""}")
+        val parentText = OemBatterySaver.normalizeKeywordText(
+          "${node.parent?.contentDescription ?: ""} ${node.parent?.text ?: ""} " +
+            "${node.parent?.parent?.contentDescription ?: ""} ${node.parent?.parent?.text ?: ""}"
+        )
+        val combined = "$ownText $parentText"
         if (keywords.any { combined.contains(it) }) {
           return node
         }
@@ -501,7 +483,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     if (maxDepth < 0) return false
     for (i in 0 until node.childCount) {
       val child = node.getChild(i) ?: continue
-      val txt = "${child.text ?: ""} ${child.contentDescription ?: ""}".lowercase()
+      val txt = OemBatterySaver.normalizeKeywordText("${child.text ?: ""} ${child.contentDescription ?: ""}")
       if (keywords.any { txt.contains(it) }) return true
       if (maxDepth > 0 && hasMatchingDescendantText(child, keywords, maxDepth - 1)) return true
     }
@@ -516,14 +498,15 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     }
     if (!allowTextFallback) return null
     val keywords = listOf(
-      "tamam", "etkinleştir", "aç", "kapat", "çık", "sınırla", "devam", "kabul",
-      "ok", "turn on", "enable", "turn off", "limit", "continue", "done"
+      "tamam", "etkinleştir", "uygula", "aç", "kapat", "çık", "sınırla", "devam", "kabul",
+      "ok", "apply", "turn on", "enable", "turn off", "limit", "continue", "done",
+      "aceptar", "aplicar", "activar", "anwenden", "appliquer", "применить", "确定", "適用", "적용"
     )
     val queue = ArrayDeque<AccessibilityNodeInfo>()
     queue.add(root)
     while (queue.isNotEmpty()) {
       val node = queue.removeFirst()
-      val txt = node.text?.toString()?.trim()?.lowercase() ?: ""
+      val txt = OemBatterySaver.normalizeKeywordText(node.text?.toString()?.trim() ?: "")
       if (node.isClickable && node.isEnabled && keywords.any { txt == it }) {
         return node
       }
