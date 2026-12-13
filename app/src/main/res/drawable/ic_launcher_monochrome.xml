@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Lock Shackle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42,48 L42,37 A12,12 0 0,1 66,37 L66,48"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5" />
+    <!-- Shield-Lock Body with Focus Lens Cutout -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M37,46 L71,46 Q76,46 76,51 L76,63 C76,73 65,79 54,83 C43,79 32,73 32,63 L32,51 Q32,46 37,46 Z M54,53 A10.5,10.5 0 1,0 54,74 A10.5,10.5 0 1,0 54,53 Z" />
+    <!-- Focus Energy Spark -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M55.2,56.5 L49.5,64.2 L53.8,64.2 L52.8,70.5 L58.5,62.8 L54.2,62.8 Z" />
+</vector>

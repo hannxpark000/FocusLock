@@ -11,14 +11,18 @@ import com.hann.autoultrasaver.BackgroundWork.runAsync
 
 object NotificationHelper {
   private const val ALERT_CHANNEL_ID = "ultra_saver_alerts"
+  private const val CALENDAR_CHANNEL_ID = "calendar_full_screen_alerts"
   private const val PRE_WARNING_ID = 2001
   const val COUNTDOWN_ID = 2002
   private const val WEEKLY_SUMMARY_ID = 2003
+  const val CALENDAR_REMINDER_ID = 2010
 
   const val ACTION_SNOOZE_15 = "com.hann.autoultrasaver.SNOOZE_15"
   const val ACTION_TRIGGER_NOW = "com.hann.autoultrasaver.TRIGGER_NOW"
   const val ACTION_TOGGLE_VACATION = "com.hann.autoultrasaver.TOGGLE_VACATION"
   const val ACTION_TOGGLE_POMODORO = "com.hann.autoultrasaver.TOGGLE_POMODORO"
+  const val ACTION_CAL_SNOOZE_5 = "com.hann.autoultrasaver.CAL_SNOOZE_5"
+  const val ACTION_CAL_DISMISS = "com.hann.autoultrasaver.CAL_DISMISS"
   const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   private fun ensureChannel(context: Context) {
@@ -119,11 +123,20 @@ object NotificationHelper {
         .putExtra(EXTRA_FORCE_ULTRA, forceUltra),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
+    val openCountdownIntent = PendingIntent.getActivity(
+      context,
+      20,
+      Intent(context, CountdownActivity::class.java)
+        .putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, forceUltra)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     val builder = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
       .setContentTitle(s.notifCountdownTitleFmt(modeLabel))
       .setContentText(s.notifCountdownBodyFmt(countdownSec, modeLabel))
+      .setContentIntent(openCountdownIntent)
       .setAutoCancel(true)
     if (SaverPrefs.canSnoozeToday(context)) {
       builder.addAction(0, s.snoozeBtnFmt(snoozeStep), snoozeIntent)
@@ -248,6 +261,95 @@ object NotificationHelper {
       .build()
     safeNotify(context, WEEKLY_SUMMARY_ID + 5, notification)
   }
+
+  private fun ensureCalendarChannel(context: Context) {
+    val s = AppStrings.fromContext(context)
+    val nm = context.getSystemService(NotificationManager::class.java)
+    if (nm.getNotificationChannel(CALENDAR_CHANNEL_ID) == null) {
+      val channel = NotificationChannel(
+        CALENDAR_CHANNEL_ID,
+        s.calRemChannelName,
+        NotificationManager.IMPORTANCE_HIGH
+      ).apply {
+        description = s.calRemChannelDesc
+        lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        setSound(null, null)
+        enableVibration(false)
+      }
+      nm.createNotificationChannel(channel)
+    }
+  }
+
+  fun showCalendarReminderFullScreen(context: Context, reminder: ScheduledCalendarReminder) {
+    ensureCalendarChannel(context)
+    val s = AppStrings.fromContext(context)
+    val fullScreenIntent = PendingIntent.getActivity(
+      context,
+      31,
+      CalendarReminderHelper.buildActivityIntent(context, reminder, previewMode = false),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val snooze5Intent = PendingIntent.getBroadcast(
+      context,
+      32,
+      Intent(context, AlertActionReceiver::class.java).apply {
+        action = ACTION_CAL_SNOOZE_5
+        putExtra(CalendarReminderHelper.EXTRA_EVENT_ID, reminder.eventId)
+        putExtra(CalendarReminderHelper.EXTRA_INSTANCE_KEY, reminder.instanceKey)
+        putExtra(CalendarReminderHelper.EXTRA_TITLE, reminder.title)
+        putExtra(CalendarReminderHelper.EXTRA_LOCATION, reminder.location)
+        putExtra(CalendarReminderHelper.EXTRA_CALENDAR_NAME, reminder.calendarName)
+        putExtra(CalendarReminderHelper.EXTRA_CALENDAR_COLOR, reminder.calendarColor)
+        putExtra(CalendarReminderHelper.EXTRA_EVENT_START_MS, reminder.eventStartMs)
+      },
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val dismissIntent = PendingIntent.getBroadcast(
+      context,
+      33,
+      Intent(context, AlertActionReceiver::class.java).apply {
+        action = ACTION_CAL_DISMISS
+        putExtra(CalendarReminderHelper.EXTRA_INSTANCE_KEY, reminder.instanceKey)
+      },
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    val timeLabel = CalendarReminderHelper.formatShortTime(reminder.eventStartMs)
+    val statusLabel = CalendarReminderHelper.formatRemainingOrElapsedLabel(
+      reminder.eventStartMs,
+      System.currentTimeMillis(),
+      s
+    )
+    val body = buildString {
+      append(timeLabel)
+      append(" • ")
+      append(statusLabel)
+      if (reminder.location.isNotBlank()) {
+        append(" • ")
+        append(reminder.location)
+      }
+    }
+
+    val notification = NotificationCompat.Builder(context, CALENDAR_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+      .setContentTitle(reminder.title)
+      .setContentText(body)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setAutoCancel(true)
+      .setContentIntent(fullScreenIntent)
+      .setFullScreenIntent(fullScreenIntent, true)
+      .addAction(0, s.calRemSnooze5m, snooze5Intent)
+      .addAction(0, s.calRemDoneBtn, dismissIntent)
+      .build()
+
+    safeNotify(context, CALENDAR_REMINDER_ID, notification)
+  }
+
+  fun cancelCalendarReminder(context: Context) {
+    context.getSystemService(NotificationManager::class.java).cancel(CALENDAR_REMINDER_ID)
+  }
 }
 
 class AlertActionReceiver : BroadcastReceiver() {
@@ -298,6 +400,25 @@ class AlertActionReceiver : BroadcastReceiver() {
             MonitorScheduler.startPomodoro(appCtx, 25)
           }
           UltraSaverWidgetProvider.updateAll(appCtx)
+        }
+        NotificationHelper.ACTION_CAL_SNOOZE_5 -> {
+          val instanceKey = intent.getStringExtra(CalendarReminderHelper.EXTRA_INSTANCE_KEY) ?: return@runAsync
+          val reminder = ScheduledCalendarReminder(
+            eventId = intent.getLongExtra(CalendarReminderHelper.EXTRA_EVENT_ID, -1L),
+            instanceKey = instanceKey,
+            title = intent.getStringExtra(CalendarReminderHelper.EXTRA_TITLE) ?: "",
+            location = intent.getStringExtra(CalendarReminderHelper.EXTRA_LOCATION) ?: "",
+            calendarName = intent.getStringExtra(CalendarReminderHelper.EXTRA_CALENDAR_NAME) ?: "Calendar",
+            calendarColor = intent.getIntExtra(CalendarReminderHelper.EXTRA_CALENDAR_COLOR, 0xFF3B82F6.toInt()),
+            eventStartMs = intent.getLongExtra(CalendarReminderHelper.EXTRA_EVENT_START_MS, System.currentTimeMillis()),
+            triggerAtMs = System.currentTimeMillis(),
+            isSnoozed = true
+          )
+          CalendarReminderHelper.snoozeReminder(appCtx, reminder, 5)
+        }
+        NotificationHelper.ACTION_CAL_DISMISS -> {
+          val instanceKey = intent.getStringExtra(CalendarReminderHelper.EXTRA_INSTANCE_KEY) ?: return@runAsync
+          CalendarReminderHelper.dismissReminder(appCtx, instanceKey)
         }
       }
     }

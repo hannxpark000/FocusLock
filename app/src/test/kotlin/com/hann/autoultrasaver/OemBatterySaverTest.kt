@@ -53,4 +53,14 @@ class OemBatterySaverTest {
       assertTrue("EN hint empty for $family", en.contains("FocusLock"))
     }
   }
+
+  @Test
+  fun batteryOptimizationHint_returnsNonBlankLocalizedGuidanceForAllOems() {
+    for (family in OemFamily.entries) {
+      val tr = OemBatterySaver.batteryOptimizationHint(family, english = false)
+      val en = OemBatterySaver.batteryOptimizationHint(family, english = true)
+      assertTrue("TR battery hint blank for $family", tr.isNotBlank())
+      assertTrue("EN battery hint blank for $family", en.isNotBlank())
+    }
+  }
 }

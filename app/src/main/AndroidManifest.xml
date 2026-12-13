@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -61,6 +63,14 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:showOnLockScreen="false" />
+
+        <activity
+            android:name=".CalendarReminderActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <service
             android:name=".UltraSaverAccessibilityService"
@@ -139,6 +149,10 @@
 
         <receiver
             android:name=".AlertActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".CalendarReminderReceiver"
             android:exported="false" />
 
         <receiver

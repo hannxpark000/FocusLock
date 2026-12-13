@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -27,79 +28,167 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     var instance: UltraSaverAccessibilityService? = null
       private set
 
+    private val rebindLock = Any()
+    @Volatile
+    private var lastRebindAttemptElapsedMs = 0L
+
     fun hasSecureSettingsPermission(context: Context): Boolean =
       context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
         PackageManager.PERMISSION_GRANTED
 
-    fun isServiceEnabled(context: Context): Boolean {
-      if (instance != null) return true
-      try {
+    internal fun matchesPackageEntry(entry: String, packageName: String): Boolean {
+      val trimmed = entry.trim()
+      if (trimmed.isEmpty()) return false
+      val slashIdx = trimmed.indexOf('/')
+      val entryPkg = if (slashIdx > 0) trimmed.substring(0, slashIdx) else trimmed
+      return entryPkg.equals(packageName, ignoreCase = true)
+    }
+
+    internal fun isServiceBoundInSystem(context: Context): Boolean {
+      return try {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val bound = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        if (bound.any {
-            it.id.contains(context.packageName, ignoreCase = true) ||
-              it.resolveInfo?.serviceInfo?.packageName == context.packageName
-          }) {
-          return true
+        bound.any {
+          it.resolveInfo?.serviceInfo?.packageName == context.packageName ||
+            it.id.startsWith("${context.packageName}/", ignoreCase = true)
         }
       } catch (e: Exception) {
         Log.e("OtoUltra", "am check failed", e)
+        false
       }
+    }
+
+    internal fun isServiceListedInSecureSettings(context: Context): Boolean {
+      val globallyEnabled = try {
+        Settings.Secure.getInt(
+          context.contentResolver,
+          Settings.Secure.ACCESSIBILITY_ENABLED,
+          0
+        ) == 1
+      } catch (_: Exception) {
+        false
+      }
+      if (!globallyEnabled) return false
       val enabledServices = Settings.Secure.getString(
         context.contentResolver,
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-      )
-      if (enabledServices == null) return false
+      ) ?: return false
       return enabledServices.split(':').any { entry ->
-        entry.trim().contains(context.packageName, ignoreCase = true)
+        matchesPackageEntry(entry, context.packageName)
       }
+    }
+
+    internal data class ServiceUpdatePlan(
+      val alreadyListed: Boolean,
+      val withoutUs: String,
+      val restored: String
+    )
+
+    internal fun planAccessibilityServicesUpdate(
+      current: String,
+      component: String,
+      packageName: String
+    ): ServiceUpdatePlan {
+      val entries = current.split(':').map { it.trim() }.filter { it.isNotEmpty() }
+      val alreadyListed = entries.any {
+        it.equals(component, ignoreCase = true) || matchesPackageEntry(it, packageName)
+      }
+      val withoutUs = entries.filterNot {
+        it.equals(component, ignoreCase = true) || matchesPackageEntry(it, packageName)
+      }.joinToString(":")
+      val restored = if (withoutUs.isBlank()) component else "$withoutUs:$component"
+      return ServiceUpdatePlan(
+        alreadyListed = alreadyListed,
+        withoutUs = withoutUs,
+        restored = restored
+      )
+    }
+
+    fun isServiceEnabled(context: Context): Boolean {
+      if (instance != null || isServiceBoundInSystem(context)) return true
+      return isServiceListedInSecureSettings(context)
     }
 
     /**
      * If WRITE_SECURE_SETTINGS is granted (via ADB), automatically re-enables our
      * AccessibilityService if HyperOS turned it off during Ultra Battery Saver.
+     * Never cycles/toggles an already-bound service.
      */
-    fun ensureAccessibilityEnabled(context: Context): Boolean {
-      if (instance != null) return true
+    fun ensureAccessibilityEnabled(
+      context: Context,
+      forceRebindIfListed: Boolean = false
+    ): Boolean {
+      if (instance != null || isServiceBoundInSystem(context)) return true
       if (!hasSecureSettingsPermission(context)) return isServiceEnabled(context)
-      return try {
-        val cr = context.contentResolver
-        val component = ComponentName(context, UltraSaverAccessibilityService::class.java).flattenToString()
-        val current = Settings.Secure.getString(
-          cr,
-          Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: ""
-        val entries = current.split(':').map { it.trim() }.filter { it.isNotEmpty() }
-        val alreadyListed = entries.any {
-          it.equals(component, ignoreCase = true) || it.contains(context.packageName, ignoreCase = true)
-        }
-        if (alreadyListed) {
-          // Service is listed but crashed/unbound (e.g. after HyperOS Ultra Saver): cycle it to force rebind
-          val withoutUs = entries.filterNot {
-            it.equals(component, ignoreCase = true) || it.contains(context.packageName, ignoreCase = true)
-          }.joinToString(":")
-          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withoutUs)
+      return synchronized(rebindLock) {
+        if (instance != null || isServiceBoundInSystem(context)) return@synchronized true
+        try {
+          val cr = context.contentResolver
+          val component = ComponentName(context, UltraSaverAccessibilityService::class.java).flattenToString()
+          val current = Settings.Secure.getString(
+            cr,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+          ) ?: ""
+          val globallyEnabled = Settings.Secure.getInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+          val plan = planAccessibilityServicesUpdate(current, component, context.packageName)
+
+          if (plan.alreadyListed) {
+            if (!globallyEnabled) {
+              Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }
+            // Give the system a brief window to finish an in-flight bind on cold start
+            if (!forceRebindIfListed && Looper.myLooper() != Looper.getMainLooper()) {
+              repeat(4) {
+                if (instance != null || isServiceBoundInSystem(context)) return@synchronized true
+                try { Thread.sleep(100L) } catch (_: InterruptedException) {}
+              }
+            }
+            if (instance != null || isServiceBoundInSystem(context)) {
+              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = true) }
+              return@synchronized true
+            }
+            // Never wipe/cycle ENABLED_ACCESSIBILITY_SERVICES during passive checks (onResume,
+            // BootReceiver, MonitorScheduler) when the service is already listed in Settings.
+            if (!forceRebindIfListed) {
+              val listed = isServiceListedInSecureSettings(context)
+              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = listed) }
+              return@synchronized listed
+            }
+            val now = SystemClock.elapsedRealtime()
+            val cooldownPassed = lastRebindAttemptElapsedMs == 0L || (now - lastRebindAttemptElapsedMs) >= 15_000L
+            if (!cooldownPassed) {
+              val listed = isServiceListedInSecureSettings(context)
+              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = listed) }
+              return@synchronized listed
+            }
+            // Service is listed in Settings but genuinely unbound/dead when actively needed (e.g. after HyperOS Ultra Saver): cycle once
+            lastRebindAttemptElapsedMs = now
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, plan.withoutUs)
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+              try { Thread.sleep(150L) } catch (_: InterruptedException) {}
+            }
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, plan.restored)
+            Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+          } else {
+            Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, plan.restored)
+            if (!globallyEnabled) {
+              Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }
+          }
+
           if (Looper.myLooper() != Looper.getMainLooper()) {
-            try { Thread.sleep(150L) } catch (_: InterruptedException) {}
+            repeat(6) {
+              if (instance != null || isServiceBoundInSystem(context)) return@repeat
+              try { Thread.sleep(100L) } catch (_: InterruptedException) {}
+            }
           }
-          val restored = if (withoutUs.isBlank()) component else "$withoutUs:$component"
-          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, restored)
-        } else {
-          val updated = if (current.isBlank()) component else "$current:$component"
-          Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, updated)
+          val enabled = instance != null || isServiceEnabled(context)
+          TrackerStateHolder.update { it.copy(isAccessibilityEnabled = enabled) }
+          enabled
+        } catch (e: Exception) {
+          Log.e("OtoUltra", "ensureAccessibilityEnabled failed", e)
+          false
         }
-        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-          repeat(6) {
-            if (instance != null) return@repeat
-            try { Thread.sleep(100L) } catch (_: InterruptedException) {}
-          }
-        }
-        TrackerStateHolder.update { it.copy(isAccessibilityEnabled = true) }
-        true
-      } catch (e: Exception) {
-        Log.e("OtoUltra", "ensureAccessibilityEnabled failed", e)
-        false
       }
     }
 
@@ -192,7 +281,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
     private fun launchSuperPowerSettings(context: Context, action: String) {
       val oem = OemBatterySaver.currentOemFamily()
-      ensureAccessibilityEnabled(context)
+      ensureAccessibilityEnabled(context, forceRebindIfListed = true)
       if (!isServiceEnabled(context)) {
         if (oem != OemFamily.XIAOMI && hasSecureSettingsPermission(context)) {
           val ok = setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
@@ -244,12 +333,15 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
   @Volatile
   private var switchClickedAt = 0L
+  @Volatile
+  private var samsungReToggleCount = 0
   private var screenReceiverRegistered = false
   private val serviceHandler = Handler(Looper.getMainLooper())
   private val followUpRunnable = Runnable { processActiveWindow() }
 
   fun resetClickState() {
     switchClickedAt = 0L
+    samsungReToggleCount = 0
   }
 
   fun scheduleWindowProcess() {
@@ -268,6 +360,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           MonitorScheduler.scheduleNightIdleCheck(appCtx)
           BackgroundWork.run {
             SaverPrefs.recordChargingScreenTick(appCtx, false)
+            SaverPrefs.resetContinuousSession(appCtx)
           }
         }
         Intent.ACTION_USER_PRESENT -> {
@@ -388,7 +481,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
   private fun cleanupService() {
     instance = null
     serviceHandler.removeCallbacks(followUpRunnable)
-    TrackerStateHolder.update { it.copy(isAccessibilityEnabled = false) }
+    TrackerStateHolder.update { it.copy(isAccessibilityEnabled = isServiceEnabled(this)) }
     if (screenReceiverRegistered) {
       try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
       screenReceiverRegistered = false
@@ -411,8 +504,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     val clickedRecently = switchClickedAt > 0L && (now - switchClickedAt) < 15_000L
     // 1. Check dialog positive button immediately; text-based fallback only after switch click
     val confirmNode = findConfirmButton(root, allowTextFallback = clickedRecently)
-    if (confirmNode != null) {
-      confirmNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    if (confirmNode != null && confirmNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
       switchClickedAt = now
       serviceHandler.removeCallbacks(followUpRunnable)
       SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
@@ -443,12 +535,31 @@ class UltraSaverAccessibilityService : AccessibilityService() {
         }
       }
     } else if (oem == OemFamily.SAMSUNG && wantChecked) {
-      // On One UI, Standart/Maksimum radio buttons are enabled after main switch is ON
+      if (OemBatterySaver.isUltraSaverActive(this)) {
+        serviceHandler.removeCallbacks(followUpRunnable)
+        SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
+        return
+      }
+      // On One UI, Standart/Maksimum radio buttons are enabled after main switch is ON.
       val maxModeRow = findSamsungMaximumModeRow(root)
       if (maxModeRow != null && maxModeRow.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
         switchClickedAt = now
         serviceHandler.removeCallbacks(followUpRunnable)
-        serviceHandler.postDelayed(followUpRunnable, 850L)
+        serviceHandler.postDelayed(followUpRunnable, 650L)
+      } else if (samsungReToggleCount < 1) {
+        // On One UI 9+, selecting Maksimum while the switch is already ON updates the radio
+        // without setting minimal_battery_use=1 until the switch is cycled OFF -> ON.
+        val innerCheck = findInnerCheckable(targetSwitch)
+        val clickedOff = clickNodeOrParent(targetSwitch) || (innerCheck != null && clickNodeOrParent(innerCheck))
+        if (clickedOff) {
+          samsungReToggleCount += 1
+          switchClickedAt = now
+          serviceHandler.removeCallbacks(followUpRunnable)
+          serviceHandler.postDelayed(followUpRunnable, 650L)
+        } else {
+          serviceHandler.removeCallbacks(followUpRunnable)
+          SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)
+        }
       } else {
         serviceHandler.removeCallbacks(followUpRunnable)
         SaverPrefs.setPendingAction(this, SaverPrefs.ACTION_NONE)

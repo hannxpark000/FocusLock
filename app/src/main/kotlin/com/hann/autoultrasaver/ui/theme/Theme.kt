@@ -1,5 +1,6 @@
 package com.hann.autoultrasaver.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -8,8 +9,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 private val AccentColors = listOf(
   Color(0xFF059669), // Emerald
@@ -60,11 +65,14 @@ fun AutoUltraSaverTheme(
   val themedScheme = if (isMaterialYou) {
     baseScheme
   } else {
+    val lightOnContainer = lerp(accent, Color.Black, 0.38f)
     baseScheme.copy(
       primary = accent,
       onPrimary = Color.White,
-      secondaryContainer = accent.copy(alpha = if (darkTheme) 0.24f else 0.16f),
-      onSecondaryContainer = if (darkTheme) Color.White else accent
+      primaryContainer = accent.copy(alpha = if (darkTheme) 0.28f else 0.14f),
+      onPrimaryContainer = if (darkTheme) Color.White else lightOnContainer,
+      secondaryContainer = accent.copy(alpha = if (darkTheme) 0.24f else 0.14f),
+      onSecondaryContainer = if (darkTheme) Color.White else lightOnContainer
     )
   }
   val finalScheme = when {
@@ -73,9 +81,10 @@ fun AutoUltraSaverTheme(
       surface = Color(0xFF0A0D10),
       surfaceVariant = Color(0xFF14181E),
       surfaceContainer = Color(0xFF080A0C),
+      surfaceContainerHigh = Color(0xFF12161C),
       surfaceContainerLowest = Color.Black,
       surfaceTint = Color.Transparent,
-      outlineVariant = Color.White.copy(alpha = 0.08f),
+      outlineVariant = Color.White.copy(alpha = 0.13f),
       primary = effectiveAccent
     )
     darkTheme -> themedScheme.copy(
@@ -83,9 +92,10 @@ fun AutoUltraSaverTheme(
       surface = Color(0xFF0E1217),
       surfaceVariant = Color(0xFF171C24),
       surfaceContainer = Color(0xFF0B0E12),
+      surfaceContainerHigh = Color(0xFF151B23),
       surfaceContainerLowest = Color(0xFF07090B),
       surfaceTint = Color.Transparent,
-      outlineVariant = Color.White.copy(alpha = 0.08f),
+      outlineVariant = Color.White.copy(alpha = 0.11f),
       primary = effectiveAccent
     )
     else -> themedScheme.copy(
@@ -93,11 +103,22 @@ fun AutoUltraSaverTheme(
       surface = Color.White,
       surfaceVariant = Color(0xFFEEF2F6),
       surfaceContainer = Color(0xFFF1F5F9),
+      surfaceContainerHigh = Color(0xFFE9EFF5),
       surfaceContainerLowest = Color(0xFFF6F8FA),
       surfaceTint = Color.Transparent,
-      outlineVariant = Color.Black.copy(alpha = 0.09f),
+      outlineVariant = Color.Black.copy(alpha = 0.10f),
       primary = effectiveAccent
     )
+  }
+
+  val view = LocalView.current
+  if (!view.isInEditMode) {
+    SideEffect {
+      val window = (view.context as? Activity)?.window ?: return@SideEffect
+      val controller = WindowCompat.getInsetsController(window, view)
+      controller.isAppearanceLightStatusBars = !darkTheme
+      controller.isAppearanceLightNavigationBars = !darkTheme
+    }
   }
 
   MaterialTheme(

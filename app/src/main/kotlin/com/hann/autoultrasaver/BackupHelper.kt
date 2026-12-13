@@ -47,6 +47,10 @@ object BackupHelper {
       put("countdownVibrateEnabled", SaverPrefs.isCountdownVibrateEnabled(context))
       put("holdToSnooze", SaverPrefs.isHoldToSnooze(context))
       put("useCircularGauge", SaverPrefs.isCircularGauge(context))
+      put("heroStyle", SaverPrefs.getHeroStyle(context))
+      put("cardStyle", SaverPrefs.getCardStyle(context))
+      put("sessionLimitEnabled", SaverPrefs.isSessionLimitEnabled(context))
+      put("sessionLimitMinutes", SaverPrefs.getSessionLimitMinutes(context))
       put("amoledDarkMode", SaverPrefs.isAmoledDarkMode(context))
       put("accentColorIndex", SaverPrefs.getAccentColorIndex(context))
       put("appLanguage", SaverPrefs.getAppLanguage(context))
@@ -209,6 +213,10 @@ object BackupHelper {
     optBooleanSafe(json, "countdownVibrateEnabled")?.let { SaverPrefs.setCountdownVibrateEnabled(context, it) }
     optBooleanSafe(json, "holdToSnooze")?.let { SaverPrefs.setHoldToSnooze(context, it) }
     optBooleanSafe(json, "useCircularGauge")?.let { SaverPrefs.setCircularGauge(context, it) }
+    optIntSafe(json, "heroStyle")?.let { SaverPrefs.setHeroStyle(context, it) }
+    optIntSafe(json, "cardStyle")?.let { SaverPrefs.setCardStyle(context, it) }
+    optBooleanSafe(json, "sessionLimitEnabled")?.let { SaverPrefs.setSessionLimitEnabled(context, it) }
+    optIntSafe(json, "sessionLimitMinutes")?.let { SaverPrefs.setSessionLimitMinutes(context, it) }
     optBooleanSafe(json, "amoledDarkMode")?.let { SaverPrefs.setAmoledDarkMode(context, it) }
     optIntSafe(json, "accentColorIndex")?.let { SaverPrefs.setAccentColorIndex(context, it) }
     optIntSafe(json, "appLanguage")?.let { SaverPrefs.setAppLanguage(context, it) }

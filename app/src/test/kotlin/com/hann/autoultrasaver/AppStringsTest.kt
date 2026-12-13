@@ -87,9 +87,24 @@ class AppStringsTest {
         assertTrue("oemDiagTitle blank for mode $mode", s.oemDiagTitle.isNotBlank())
         assertTrue("focusLockBiometric blank for mode $mode", s.focusLockBiometric.isNotBlank())
         assertTrue("morningSummaryTitle blank for mode $mode", s.morningSummaryTitle.isNotBlank())
-        assertTrue("whatsNew 2.17 missing for mode $mode", s.whatsNewBodyForVersion("2.17").isNotBlank())
+        assertTrue("whatsNew 2.18 missing for mode $mode", s.whatsNewBodyForVersion("2.18").isNotBlank())
+        assertTrue("sessionLimitTitleFmt missing min for mode $mode", s.sessionLimitTitleFmt(30).contains("30"))
+        assertTrue("countdownReasonSessionLimitFmt missing min for mode $mode", s.countdownReasonSessionLimitFmt(30).contains("30"))
+        assertTrue("focusScoreLabel blank for mode $mode", s.focusScoreLabel.isNotBlank())
+        assertTrue("heroStyleSegmented blank for mode $mode", s.heroStyleSegmented.isNotBlank())
+        assertTrue("cardStyleGlass blank for mode $mode", s.cardStyleGlass.isNotBlank())
+        assertTrue("batteryAutoCardTitle blank for mode $mode", s.batteryAutoCardTitle.isNotBlank())
+        assertTrue("condPauseCardTitle blank for mode $mode", s.condPauseCardTitle.isNotBlank())
+        assertTrue("condProtectionCardTitle blank for mode $mode", s.condProtectionCardTitle.isNotBlank())
+        assertTrue("scheduleResetTitle blank for mode $mode", s.scheduleResetTitle.isNotBlank())
+        assertTrue("appearanceTitle blank for mode $mode", s.appearanceTitle.isNotBlank())
+        assertTrue("settingsBackupCardTitle blank for mode $mode", s.settingsBackupCardTitle.isNotBlank())
+        assertTrue("settingsHelpCardTitle blank for mode $mode", s.settingsHelpCardTitle.isNotBlank())
         if (mode != 2) {
           assertTrue("monthlyTrendLabel not translated for mode $mode", s.monthlyTrendLabel != EnStrings.monthlyTrendLabel)
+          assertTrue("focusScoreLabel not translated for mode $mode", s.focusScoreLabel != EnStrings.focusScoreLabel)
+          assertTrue("heroStyleSegmented not translated for mode $mode", s.heroStyleSegmented != EnStrings.heroStyleSegmented)
+          assertTrue("cardStyleGlass not translated for mode $mode", s.cardStyleGlass != EnStrings.cardStyleGlass)
         }
       }
     } finally {

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import com.hann.autoultrasaver.BackgroundWork.runAsync
 import java.util.Calendar
 
@@ -197,6 +198,17 @@ object MonitorScheduler {
     if (pi != null) am.cancel(pi)
   }
 
+  fun rescheduleVacationExpiryIfActive(context: Context) {
+    if (!SaverPrefs.isVacationMode(context)) return
+    val untilMs = SaverPrefs.getVacationUntilMs(context)
+    if (untilMs <= 0L) return
+    if (untilMs > System.currentTimeMillis()) {
+      scheduleVacationExpiry(context, untilMs)
+    } else {
+      SaverPrefs.setVacationMode(context, false)
+    }
+  }
+
   fun evaluateAndScheduleNext(context: Context) {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isInteractive) {
@@ -244,6 +256,18 @@ object MonitorScheduler {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isInteractive) return Long.MAX_VALUE
 
+    if (SaverPrefs.isPendingMidnightDisable(context)) {
+      val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+      if (km?.isKeyguardLocked != true) {
+        SaverPrefs.setPendingMidnightDisable(context, false)
+        if (OemBatterySaver.isUltraSaverActive(context)) {
+          UltraSaverAccessibilityService.disableUltraBatterySaver(context)
+        } else if (UltraSaverAccessibilityService.isNormalBatterySaverActive(context)) {
+          UltraSaverAccessibilityService.setNormalBatterySaver(context, false)
+        }
+      }
+    }
+
     SmartConditions.applyWifiProfileRuleIfNeeded(context)
 
     val saverMode = SaverPrefs.getSaverMode(context)
@@ -259,8 +283,9 @@ object MonitorScheduler {
     val snapshot = if (hasAccess) UsageStatsHelper.getTodaySnapshot(context) else TodaySnapshot(0L, null)
     val todaySec = snapshot.totalSeconds
     val triggeredToday = SaverPrefs.wasTriggeredToday(context)
+    val nowMs = System.currentTimeMillis()
     val snoozedUntil = SaverPrefs.getSnoozedUntilMs(context)
-    val isSnoozed = snoozedUntil > System.currentTimeMillis()
+    val isSnoozed = snoozedUntil > nowMs
     val battery = SmartConditions.readBatterySnapshot(context)
     val chargingSec = SaverPrefs.recordChargingScreenTick(context, battery.isCharging && pm.isInteractive)
     val blockReason = SmartConditions.getBlockingReason(
@@ -268,6 +293,14 @@ object MonitorScheduler {
       knownForegroundPkg = snapshot.foregroundPackage,
       batterySnapshot = battery
     )
+    val nextContinuousSec = SmartConditions.computeContinuousSessionSeconds(
+      prevSec = SaverPrefs.getContinuousSessionSeconds(context),
+      lastCheckMs = SaverPrefs.getContinuousSessionLastCheckMs(context),
+      nowMs = nowMs,
+      isInteractive = pm.isInteractive,
+      isBlocked = blockReason != null || SaverPrefs.isVacationMode(context) || isSnoozed || triggeredToday
+    )
+    SaverPrefs.setContinuousSessionState(context, nextContinuousSec, nowMs)
 
     TrackerStateHolder.update {
       it.copy(
@@ -390,6 +423,32 @@ object MonitorScheduler {
       }
     }
 
+    // Check continuous screen-on session guard (anti-doomscroll)
+    val sessionLimitEnabled = SaverPrefs.isSessionLimitEnabled(context)
+    val sessionLimitMin = SaverPrefs.getSessionLimitMinutes(context)
+    if (sessionLimitEnabled &&
+      blockReason == null &&
+      !OemBatterySaver.isUltraSaverActive(context) &&
+      nextContinuousSec >= sessionLimitMin * 60L
+    ) {
+      SaverPrefs.resetContinuousSession(context)
+      val s = AppStrings.fromContext(context)
+      val reason = s.countdownReasonSessionLimitFmt(sessionLimitMin)
+      AppLogger.log(context, reason)
+      if (saverMode == 1) {
+        if (!UltraSaverAccessibilityService.isNormalBatterySaverActive(context)) {
+          UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
+        }
+      } else {
+        launchCountdownOrFallback(
+          context = context,
+          forceUltra = saverMode == 2,
+          reason = reason
+        )
+      }
+      return 60L
+    }
+
     val remainingSec = (targetSec - todaySec).coerceAtLeast(0L)
     if (SaverPrefs.isMilestoneAlertsEnabled(context)) {
       if (todaySec >= (targetSec * 3) / 4 && remainingSec > 300L && !SaverPrefs.was75MilestoneSentToday(context)) {
@@ -427,23 +486,36 @@ object MonitorScheduler {
       return 60L
     }
 
+    if (sessionLimitEnabled && blockReason == null) {
+      val sessionRemainingSec = (sessionLimitMin * 60L - nextContinuousSec).coerceAtLeast(60L)
+      return minOf(remainingSec, sessionRemainingSec)
+    }
     return remainingSec
   }
 
   private fun launchCountdownOrFallback(context: Context, forceUltra: Boolean, reason: String) {
     if (CountdownActivity.isActive) return
-    val warningIntent = Intent(context, CountdownActivity::class.java).apply {
-      putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, forceUltra)
-      putExtra(CountdownActivity.EXTRA_TRIGGER_REASON, reason)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+    val unlocked = km?.isKeyguardLocked != true
+    val canLaunchFromBg = unlocked && (
+      UltraSaverAccessibilityService.instance != null ||
+        Settings.canDrawOverlays(context)
+      )
+    if (canLaunchFromBg) {
+      val warningIntent = Intent(context, CountdownActivity::class.java).apply {
+        putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, forceUltra)
+        putExtra(CountdownActivity.EXTRA_TRIGGER_REASON, reason)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      }
+      val launchCtx = UltraSaverAccessibilityService.instance ?: context
+      try {
+        launchCtx.startActivity(warningIntent)
+        return
+      } catch (_: Exception) {
+      }
     }
-    val launchCtx = UltraSaverAccessibilityService.instance ?: context
-    try {
-      launchCtx.startActivity(warningIntent)
-    } catch (_: Exception) {
-      NotificationHelper.showCountdownPrompt(context, forceUltra = forceUltra)
-      scheduleDelayedTrigger(context, SaverPrefs.getCountdownSeconds(context) * 1000L, forceUltra = forceUltra)
-    }
+    NotificationHelper.showCountdownPrompt(context, forceUltra = forceUltra)
+    scheduleDelayedTrigger(context, SaverPrefs.getCountdownSeconds(context) * 1000L, forceUltra = forceUltra)
   }
 }
 

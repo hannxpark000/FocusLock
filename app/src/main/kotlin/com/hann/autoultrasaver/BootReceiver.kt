@@ -25,6 +25,8 @@ class BootReceiver : BroadcastReceiver() {
           MidnightScheduler.scheduleNextMidnight(appCtx)
           MidnightScheduler.scheduleEveningSummary(appCtx)
           MonitorScheduler.reschedulePomodoroIfActive(appCtx)
+          MonitorScheduler.rescheduleVacationExpiryIfActive(appCtx)
+          CalendarReminderHelper.scheduleNextReminder(appCtx)
           if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
             MonitorScheduler.scheduleNextCheck(appCtx, 15_000L)
           }

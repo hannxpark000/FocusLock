@@ -10,6 +10,21 @@ data class RankTier(
   val emoji: String
 )
 
+data class RankVisualSpec(
+  val level: Int,
+  val primaryArgb: Long,
+  val secondaryArgb: Long,
+  val glowArgb: Long,
+  val frameStartArgb: Long,
+  val frameEndArgb: Long,
+  val darkBgStartArgb: Long,
+  val darkBgEndArgb: Long,
+  val lightBgStartArgb: Long,
+  val lightBgEndArgb: Long,
+  val lightTitleArgb: Long,
+  val badgeCode: String
+)
+
 object StreakRankHelper {
   val tiers: List<RankTier> = listOf(
     RankTier(level = 1, minDays = 7, emoji = "🥉"),   // 1 hafta
@@ -43,6 +58,107 @@ object StreakRankHelper {
     5 -> s.rank6Months
     6 -> s.rank12Months
     else -> s.rankStarter
+  }
+
+  fun visualSpec(level: Int): RankVisualSpec = when (level) {
+    1 -> RankVisualSpec( // 1 Week • Bronze
+      level = 1,
+      primaryArgb = 0xFFD97706L,
+      secondaryArgb = 0xFFF59E0BL,
+      glowArgb = 0xFFFBBF24L,
+      frameStartArgb = 0xFFCD7F32L,
+      frameEndArgb = 0xFFFDE68AL,
+      darkBgStartArgb = 0xFF2B1B0EL,
+      darkBgEndArgb = 0xFF141118L,
+      lightBgStartArgb = 0xFFFFF7EDL,
+      lightBgEndArgb = 0xFFFEF3C7L,
+      lightTitleArgb = 0xFF9A3412L,
+      badgeCode = "I"
+    )
+    2 -> RankVisualSpec( // 1 Month • Silver
+      level = 2,
+      primaryArgb = 0xFF64748BL,
+      secondaryArgb = 0xFFCBD5E1L,
+      glowArgb = 0xFFE2E8F0L,
+      frameStartArgb = 0xFF64748BL,
+      frameEndArgb = 0xFFF8FAFC,
+      darkBgStartArgb = 0xFF1E293BL,
+      darkBgEndArgb = 0xFF0F172AL,
+      lightBgStartArgb = 0xFFF8FAFC,
+      lightBgEndArgb = 0xFFE2E8F0L,
+      lightTitleArgb = 0xFF334155L,
+      badgeCode = "II"
+    )
+    3 -> RankVisualSpec( // 2 Months • Imperial Gold
+      level = 3,
+      primaryArgb = 0xFFD97706L,
+      secondaryArgb = 0xFFFACC15L,
+      glowArgb = 0xFFFEF08AL,
+      frameStartArgb = 0xFFB45309L,
+      frameEndArgb = 0xFFFEF08AL,
+      darkBgStartArgb = 0xFF2D2006L,
+      darkBgEndArgb = 0xFF14110FL,
+      lightBgStartArgb = 0xFFFFFBEBL,
+      lightBgEndArgb = 0xFFFEF08AL,
+      lightTitleArgb = 0xFF92400EL,
+      badgeCode = "III"
+    )
+    4 -> RankVisualSpec( // 3 Months • Astral Diamond
+      level = 4,
+      primaryArgb = 0xFF0284C7L,
+      secondaryArgb = 0xFF38BDF8L,
+      glowArgb = 0xFF67E8F9L,
+      frameStartArgb = 0xFF0284C7L,
+      frameEndArgb = 0xFFA5F3FCL,
+      darkBgStartArgb = 0xFF0C2438L,
+      darkBgEndArgb = 0xFF0B1324L,
+      lightBgStartArgb = 0xFFF0F9FFL,
+      lightBgEndArgb = 0xFFCFFAFEL,
+      lightTitleArgb = 0xFF075985L,
+      badgeCode = "IV"
+    )
+    5 -> RankVisualSpec( // 6 Months • Royal Amethyst & Gold
+      level = 5,
+      primaryArgb = 0xFF9333EAL,
+      secondaryArgb = 0xFFF472B6L,
+      glowArgb = 0xFFFDE047L,
+      frameStartArgb = 0xFF7E22CEL,
+      frameEndArgb = 0xFFFDE047L,
+      darkBgStartArgb = 0xFF28123EL,
+      darkBgEndArgb = 0xFF130D24L,
+      lightBgStartArgb = 0xFFFAF5FFL,
+      lightBgEndArgb = 0xFFF3E8FFL,
+      lightTitleArgb = 0xFF6B21A8L,
+      badgeCode = "V"
+    )
+    6 -> RankVisualSpec( // 12 Months • Celestial Emerald-Gold
+      level = 6,
+      primaryArgb = 0xFF059669L,
+      secondaryArgb = 0xFFFACC15L,
+      glowArgb = 0xFF6EE7B7L,
+      frameStartArgb = 0xFF059669L,
+      frameEndArgb = 0xFFFEF08AL,
+      darkBgStartArgb = 0xFF063327L,
+      darkBgEndArgb = 0xFF0B191EL,
+      lightBgStartArgb = 0xFFECFDF5L,
+      lightBgEndArgb = 0xFFFEF9C3L,
+      lightTitleArgb = 0xFF065F46L,
+      badgeCode = "VI"
+    )
+    else -> RankVisualSpec( // Starter
+      level = 0,
+      primaryArgb = 0xFF10B981L,
+      secondaryArgb = 0xFF34D399L,
+      glowArgb = 0xFFA7F3D0L,
+      frameStartArgb = 0xFF10B981L,
+      frameEndArgb = 0xFF6EE7B7L,
+      darkBgStartArgb = 0xFF0B241CL,
+      darkBgEndArgb = 0xFF0F172AL,
+      lightBgStartArgb = 0xFFECFDF5L,
+      lightBgEndArgb = 0xFFD1FAE5L,
+      lightTitleArgb = 0xFF065F46L,
+      badgeCode = "★"
+    )
   }
 
   /**
@@ -150,5 +266,41 @@ object StreakRankHelper {
     } catch (_: Exception) {
       null
     }
+  }
+
+  /**
+   * Computes a 0..100 Daily Focus Score from usage ratio, unlock discipline,
+   * average session length, and active streak momentum.
+   */
+  fun computeFocusScore(
+    elapsedSeconds: Long,
+    targetSeconds: Long,
+    unlockCount: Int,
+    avgSessionMinutes: Int,
+    streakDays: Int
+  ): Int {
+    if (targetSeconds <= 0L) return 100
+    val ratio = (elapsedSeconds.coerceAtLeast(0L).toFloat() / targetSeconds.toFloat()).coerceAtLeast(0f)
+    val usagePoints = when {
+      ratio <= 0.5f -> 55f
+      ratio <= 1.0f -> 55f - ((ratio - 0.5f) / 0.5f) * 25f
+      ratio <= 1.5f -> 30f - ((ratio - 1.0f) / 0.5f) * 25f
+      else -> 0f
+    }
+    val safeUnlocks = unlockCount.coerceAtLeast(0)
+    val unlockPoints = when {
+      safeUnlocks <= 15 -> 25f
+      safeUnlocks <= 45 -> 25f - ((safeUnlocks - 15) / 30f) * 15f
+      safeUnlocks <= 80 -> 10f - ((safeUnlocks - 45) / 35f) * 10f
+      else -> 0f
+    }
+    val sessionPoints = when {
+      avgSessionMinutes <= 0 -> 8f
+      avgSessionMinutes <= 5 -> 10f
+      avgSessionMinutes <= 15 -> 6f
+      else -> 2f
+    }
+    val streakPoints = streakDays.coerceIn(0, 10).toFloat()
+    return kotlin.math.round(usagePoints + unlockPoints + sessionPoints + streakPoints).toInt().coerceIn(0, 100)
   }
 }

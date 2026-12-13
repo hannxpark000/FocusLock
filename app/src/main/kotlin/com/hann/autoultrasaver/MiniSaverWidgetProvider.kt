@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.hann.autoultrasaver.BackgroundWork.runAsync
 
@@ -22,6 +24,18 @@ class MiniSaverWidgetProvider : AppWidgetProvider() {
     val idsCopy = appWidgetIds.copyOf()
     runAsync {
       updateWidgets(appCtx, appWidgetManager, idsCopy, knownTodaySeconds = null)
+    }
+  }
+
+  override fun onAppWidgetOptionsChanged(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    appWidgetId: Int,
+    newOptions: Bundle
+  ) {
+    val appCtx = context.applicationContext
+    runAsync {
+      updateWidgets(appCtx, appWidgetManager, intArrayOf(appWidgetId), knownTodaySeconds = null)
     }
   }
 
@@ -82,23 +96,32 @@ class MiniSaverWidgetProvider : AppWidgetProvider() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
 
-      val bgRes = when (SaverPrefs.getWidgetTheme(context)) {
-        1 -> R.drawable.widget_bg_amoled
-        2 -> R.drawable.widget_bg_glass
-        else -> R.drawable.widget_bg
-      }
+      val style = WidgetStyleHelper.themeSpec(SaverPrefs.getWidgetTheme(context))
+      val badge = WidgetStyleHelper.badgeSpec(
+        isVacation = isVacation,
+        triggeredToday = triggeredToday,
+        isSnoozed = isSnoozed,
+        autoEnabled = autoEnabled
+      )
+      val overRed = 0xFFFCA5A5.toInt()
 
       for (widgetId in widgetIds) {
         val views = RemoteViews(context.packageName, R.layout.widget_mini_saver)
-        views.setInt(R.id.mini_widget_root, "setBackgroundResource", bgRes)
+        views.setInt(R.id.mini_widget_root, "setBackgroundResource", style.bgRes)
         views.setTextViewText(R.id.mini_widget_usage, usageStr)
-        views.setTextColor(
-          R.id.mini_widget_usage,
-          if (isOverLimit) Color.parseColor("#FFFCA5A5") else Color.WHITE
-        )
+        views.setTextColor(R.id.mini_widget_usage, if (isOverLimit) overRed else Color.WHITE)
+
         views.setTextViewText(R.id.mini_widget_badge, badgeStr)
+        views.setInt(R.id.mini_widget_badge, "setBackgroundResource", badge.bgRes)
+        views.setTextColor(R.id.mini_widget_badge, badge.textColor)
+
+        views.setViewVisibility(R.id.mini_widget_progress, if (isOverLimit) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.mini_widget_progress_over, if (isOverLimit) View.VISIBLE else View.GONE)
         views.setProgressBar(R.id.mini_widget_progress, 100, progressPct, false)
+        views.setProgressBar(R.id.mini_widget_progress_over, 100, 100, false)
+
         views.setTextViewText(R.id.mini_widget_status, statusStr)
+        views.setTextColor(R.id.mini_widget_status, if (isOverLimit) overRed else style.statusColor)
         views.setOnClickPendingIntent(R.id.mini_widget_root, openIntent)
         manager.updateAppWidget(widgetId, views)
       }
@@ -107,15 +130,19 @@ class MiniSaverWidgetProvider : AppWidgetProvider() {
     private fun formatCompact(sec: Long, s: AppStringsData): String {
       val h = sec / 3600
       val m = (sec % 3600) / 60
-      return if (h > 0) "$h${s.hrUnit} $m${s.minUnit}" else "$m ${s.minUnit}"
+      val hrShort = s.hrUnit.take(1)
+      val minShort = s.minUnit.take(1)
+      return if (h > 0) "$h$hrShort $m$minShort" else "$m ${s.minUnit}"
     }
 
     private fun formatTargetCompact(minutes: Int, s: AppStringsData): String {
       val h = minutes / 60
       val m = minutes % 60
+      val hrShort = s.hrUnit.take(1)
+      val minShort = s.minUnit.take(1)
       return when {
-        h > 0 && m == 0 -> "$h ${s.hrFullUnit}"
-        h > 0 -> "$h${s.hrUnit} $m${s.minUnit}"
+        h > 0 && m == 0 -> "$h$hrShort"
+        h > 0 -> "$h$hrShort $m$minShort"
         else -> "$m ${s.minUnit}"
       }
     }

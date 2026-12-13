@@ -120,8 +120,8 @@ class MidnightResetReceiver : BroadcastReceiver() {
             SaverPrefs.setPendingMidnightDisable(appCtx, true)
           } else {
             SaverPrefs.setPendingMidnightDisable(appCtx, false)
+            UltraSaverAccessibilityService.disableUltraBatterySaver(appCtx)
           }
-          UltraSaverAccessibilityService.disableUltraBatterySaver(appCtx)
         } else {
           SaverPrefs.setPendingMidnightDisable(appCtx, false)
           if (UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx)) {

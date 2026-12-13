@@ -264,4 +264,55 @@ class SmartConditionsTest {
     assertEquals(3000L, UsageStatsHelper.computePaceAdjustedSeconds(1800L, -90))
     assertEquals(0L, UsageStatsHelper.computePaceAdjustedSeconds(0L, 40))
   }
+
+  @Test
+  fun continuousSessionAccumulatesAcrossInteractiveChecksAndResetsOnGapOrBlock() {
+    val t0 = 1_000_000L
+    // Initial check with no prior timestamp keeps prevSec=0
+    assertEquals(0L, SmartConditions.computeContinuousSessionSeconds(0L, 0L, t0, isInteractive = true, isBlocked = false))
+    // 2 minutes later -> 120s
+    assertEquals(120L, SmartConditions.computeContinuousSessionSeconds(0L, t0, t0 + 120_000L, isInteractive = true, isBlocked = false))
+    // 3 minutes later -> 300s
+    assertEquals(300L, SmartConditions.computeContinuousSessionSeconds(120L, t0 + 120_000L, t0 + 300_000L, isInteractive = true, isBlocked = false))
+    // Screen off -> resets to 0
+    assertEquals(0L, SmartConditions.computeContinuousSessionSeconds(300L, t0 + 300_000L, t0 + 360_000L, isInteractive = false, isBlocked = false))
+    // Blocked condition (charging/exempt/vacation) -> resets to 0
+    assertEquals(0L, SmartConditions.computeContinuousSessionSeconds(300L, t0 + 300_000L, t0 + 360_000L, isInteractive = true, isBlocked = true))
+    // Moderate alarm batching delay (6.5 min <= 10 min maxGapMs) -> accumulates 390s
+    assertEquals(690L, SmartConditions.computeContinuousSessionSeconds(300L, t0, t0 + 390_000L, isInteractive = true, isBlocked = false))
+    // Gap > maxGapMs (10 min) -> resets to 0
+    assertEquals(0L, SmartConditions.computeContinuousSessionSeconds(300L, t0, t0 + 600_001L, isInteractive = true, isBlocked = false))
+    // Clock skew (nowMs < lastCheckMs) preserves safe prevSec
+    assertEquals(300L, SmartConditions.computeContinuousSessionSeconds(300L, t0 + 10_000L, t0, isInteractive = true, isBlocked = false))
+  }
+
+  @Test
+  fun focusScoreReflectsUsageUnlocksSessionAndStreakBoundaries() {
+    // Optimal discipline -> 100
+    assertEquals(100, StreakRankHelper.computeFocusScore(elapsedSeconds = 1200L, targetSeconds = 3600L, unlockCount = 8, avgSessionMinutes = 4, streakDays = 10))
+    // Heavy overuse + many unlocks + long sessions + 0 streak -> 2 (only sessionPoints=2)
+    assertEquals(2, StreakRankHelper.computeFocusScore(elapsedSeconds = 6000L, targetSeconds = 3600L, unlockCount = 90, avgSessionMinutes = 25, streakDays = 0))
+    // Mid-range usage (75% of target, 30 unlocks, 10m avg, 5d streak)
+    val mid = StreakRankHelper.computeFocusScore(elapsedSeconds = 2700L, targetSeconds = 3600L, unlockCount = 30, avgSessionMinutes = 10, streakDays = 5)
+    assertTrue("Expected mid score in 60..80, got $mid", mid in 60..80)
+    // Zero targetSeconds safely returns 100
+    assertEquals(100, StreakRankHelper.computeFocusScore(elapsedSeconds = 1000L, targetSeconds = 0L, unlockCount = 20, avgSessionMinutes = 5, streakDays = 0))
+  }
+
+  @Test
+  fun rankVisualSpecsAndCatMoodCoverAllTiers() {
+    val specs = (0..6).map { StreakRankHelper.visualSpec(it) }
+    assertEquals(7, specs.map { it.level }.distinct().size)
+    assertEquals(7, specs.map { it.badgeCode }.distinct().size)
+    assertTrue(specs.all { it.primaryArgb != 0L && it.frameStartArgb != 0L && it.frameEndArgb != 0L && it.lightTitleArgb != 0L })
+    // Out-of-range level falls back safely to starter spec (level 0)
+    assertEquals(0, StreakRankHelper.visualSpec(-1).level)
+    assertEquals(0, StreakRankHelper.visualSpec(99).level)
+
+    assertEquals(CatMood.HAPPY, CatMood.fromUsageRatio(0f))
+    assertEquals(CatMood.HAPPY, CatMood.fromUsageRatio(0.69f))
+    assertEquals(CatMood.ALERT, CatMood.fromUsageRatio(0.70f))
+    assertEquals(CatMood.ALERT, CatMood.fromUsageRatio(0.99f))
+    assertEquals(CatMood.SLEEPY, CatMood.fromUsageRatio(1.00f))
+  }
 }

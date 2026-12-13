@@ -278,6 +278,64 @@ object OemBatterySaver {
     }
   }
 
+  fun batteryOptimizationHint(
+    family: OemFamily = currentOemFamily(),
+    english: Boolean = false
+  ): String {
+    return if (english) {
+      when (family) {
+        OemFamily.SAMSUNG -> "Samsung: Set Battery to 'Unrestricted' and add FocusLock to 'Never auto sleeping apps'."
+        OemFamily.XIAOMI -> "HyperOS/MIUI: Set Battery saver to 'No restrictions' and enable 'Autostart'."
+        OemFamily.OPLUS -> "ColorOS/OxygenOS: Allow background activity and 'Auto launch'."
+        OemFamily.HUAWEI_HONOR -> "EMUI/MagicOS: Set App launch to Manual and allow background running."
+        OemFamily.PIXEL_AOSP -> "Set Battery usage to 'Unrestricted' so the service is not stopped in Doze."
+      }
+    } else {
+      when (family) {
+        OemFamily.SAMSUNG -> "Samsung: Pil ayarını 'Kısıtlanmamış' yapın ve FocusLock'u 'Hiçbir zaman uyutulmayan uygulamalar' listesine ekleyin."
+        OemFamily.XIAOMI -> "HyperOS/MIUI: Pil tasarrufunu 'Kısıtlama yok' yapın ve 'Otomatik başlatma' iznini açın."
+        OemFamily.OPLUS -> "ColorOS/OxygenOS: Arka plan etkinliğine ve 'Otomatik başlatma'ya izin verin."
+        OemFamily.HUAWEI_HONOR -> "EMUI/MagicOS: Uygulama başlatmayı Elle yönetin ve arka planda çalışmaya izin verin."
+        OemFamily.PIXEL_AOSP -> "Servisin Doze modunda durdurulmaması için Pil kullanımını 'Kısıtlanmamış' yapın."
+      }
+    }
+  }
+
+  fun requestBatteryOptimizationExemption(
+    context: Context,
+    isPlayBuild: Boolean = UpdateChecker.isPlayBuild
+  ) {
+    if (!isPlayBuild) {
+      try {
+        context.startActivity(
+          Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}")
+          ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return
+      } catch (_: Exception) {
+      }
+    }
+    try {
+      context.startActivity(
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+      return
+    } catch (_: Exception) {
+    }
+    try {
+      context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+          data = Uri.fromParts("package", context.packageName, null)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      )
+    } catch (_: Exception) {
+    }
+  }
+
   fun openBackgroundSettings(context: Context) {
     val intents = buildAutostartIntents(currentOemFamily(), context.packageName)
     for (intent in intents) {

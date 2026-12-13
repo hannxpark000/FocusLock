@@ -14,29 +14,60 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.hann.autoultrasaver.ui.theme.AutoUltraSaverTheme
@@ -100,7 +131,7 @@ class CountdownActivity : ComponentActivity() {
         ) {
           Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF064E3B)
+            color = MaterialTheme.colorScheme.background
           ) {
             CountdownWarningScreen(
               modeTitle = modeTitle,
@@ -135,15 +166,17 @@ class CountdownActivity : ComponentActivity() {
                 return@CountdownWarningScreen
               }
               if (!actionHandled.compareAndSet(false, true)) return@CountdownWarningScreen
-              NotificationHelper.cancelCountdown(appCtx)
-              MonitorScheduler.cancelDelayedTrigger(appCtx)
-              SaverPrefs.markTriggeredToday(appCtx)
-              if (forceUltra) {
-                UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
-              } else {
-                UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
+              BackgroundWork.run {
+                NotificationHelper.cancelCountdown(appCtx)
+                MonitorScheduler.cancelDelayedTrigger(appCtx)
+                SaverPrefs.markTriggeredToday(appCtx)
+                if (forceUltra) {
+                  UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
+                } else {
+                  UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
+                }
+                UltraSaverWidgetProvider.updateAll(appCtx)
               }
-              BackgroundWork.run { UltraSaverWidgetProvider.updateAll(appCtx) }
               finish()
             }
           )
@@ -223,7 +256,7 @@ private fun CountdownWarningScreen(
   var secondsLeft by remember { mutableIntStateOf(totalSeconds) }
   var showFocusChallenge by remember { mutableStateOf(false) }
   val s = LocalAppStrings.current
-  val context = androidx.compose.ui.platform.LocalContext.current
+  val context = LocalContext.current
 
   LaunchedEffect(showFocusChallenge) {
     while (secondsLeft > 0 && !showFocusChallenge) {
@@ -235,94 +268,263 @@ private fun CountdownWarningScreen(
     }
   }
 
-  Column(
+  val baseAccent = MaterialTheme.colorScheme.primary
+  val isUrgent = secondsLeft <= 3
+  val accentColor by animateColorAsState(
+    targetValue = if (isUrgent) Color(0xFFEF4444) else baseAccent,
+    animationSpec = tween(320),
+    label = "countdown_accent"
+  )
+  val endAccent = MaterialTheme.colorScheme.tertiary
+
+  val isLifecycleActive = rememberIsLifecycleActive() && !showFocusChallenge
+  val pulseState: State<Float> = if (isLifecycleActive) {
+    val pulseTransition = rememberInfiniteTransition(label = "countdown_pulse")
+    pulseTransition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = if (isUrgent) 700 else 1250, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "countdown_pulse_val"
+    )
+  } else {
+    remember { mutableFloatStateOf(0.35f) }
+  }
+
+  val cardEntrance = remember { Animatable(0f) }
+  LaunchedEffect(Unit) {
+    cardEntrance.animateTo(
+      1f,
+      animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+    )
+  }
+
+  val bgColor = MaterialTheme.colorScheme.background
+
+  Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-          listOf(
-            Color(0xFF064E3B).copy(alpha = 0.24f),
-            MaterialTheme.colorScheme.background,
-            MaterialTheme.colorScheme.background
-          )
-        )
-      )
-      .systemBarsPadding()
-      .verticalScroll(rememberScrollState())
-      .padding(28.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center
+      .background(bgColor)
   ) {
-    OutlinedCard(
-      shape = RoundedCornerShape(28.dp),
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      Column(
-        modifier = Modifier.padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-      ) {
-        Text(
-          text = modeTitle,
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.Bold
-        )
-        Text(
-          text = reasonText,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center
-        )
-        if (customMessage.isNotBlank()) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-          ) {
-            Text(
-              text = customMessage,
-              style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-              textAlign = TextAlign.Center,
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            )
+    // Lifecycle-gated ambient warning glow (cached brush + GPU transform, zero per-frame allocations)
+    val glowColor = if (isUrgent) Color(0xFFEF4444) else baseAccent
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+          val pulse = pulseState.value
+          val s = 0.94f + pulse * 0.14f
+          scaleX = s
+          scaleY = s
+          transformOrigin = TransformOrigin(0.5f, 0.34f)
+          alpha = (if (isUrgent) 0.65f else 0.45f) + pulse * (if (isUrgent) 0.35f else 0.30f)
+        }
+        .drawWithCache {
+          val brush = Brush.radialGradient(
+            colors = listOf(
+              glowColor.copy(alpha = 0.34f),
+              glowColor.copy(alpha = 0.09f),
+              Color.Transparent
+            ),
+            center = Offset(size.width * 0.5f, size.height * 0.34f),
+            radius = size.maxDimension * 0.54f
+          )
+          onDrawBehind {
+            drawRect(brush = brush)
           }
         }
+    )
 
-        val targetFraction = secondsLeft.toFloat() / totalSeconds.coerceAtLeast(1).toFloat()
-        val animatedFraction by animateFloatAsState(
-          targetValue = targetFraction,
-          animationSpec = tween(400),
-          label = "countdown_ring"
-        )
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
-          CircularProgressIndicator(
-            progress = { animatedFraction },
-            strokeWidth = 10.dp,
-            strokeCap = StrokeCap.Round,
-            color = Color(0xFF059669),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.fillMaxSize()
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .systemBarsPadding()
+        .verticalScroll(rememberScrollState())
+        .padding(24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center
+    ) {
+      OutlinedCard(
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.32f)),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .graphicsLayer {
+            val e = cardEntrance.value
+            alpha = e
+            scaleX = 0.94f + 0.06f * e
+            scaleY = 0.94f + 0.06f * e
+          }
+      ) {
+        Column(
+          modifier = Modifier.padding(26.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+          Surface(
+            shape = CircleShape,
+            color = accentColor.copy(alpha = 0.14f),
+            modifier = Modifier.size(44.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Rounded.Notifications,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(22.dp)
+              )
+            }
+          }
+          Text(
+            text = modeTitle,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
           )
           Text(
-            text = "$secondsLeft",
-            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF059669)
+            text = reasonText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
           )
-        }
+          if (customMessage.isNotBlank()) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+            ) {
+              Text(
+                text = customMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+              )
+            }
+          }
 
-        LinearProgressIndicator(
-          progress = { animatedFraction },
-          color = Color(0xFF059669),
-          strokeCap = StrokeCap.Round,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
-        )
+          val targetFraction = secondsLeft.toFloat() / totalSeconds.coerceAtLeast(1).toFloat()
+          val animatedFractionState = animateFloatAsState(
+            targetValue = targetFraction,
+            animationSpec = tween(420, easing = FastOutSlowInEasing),
+            label = "countdown_ring"
+          )
+
+          val density = LocalDensity.current
+          val trackStroke = remember(density) { Stroke(width = with(density) { 10.dp.toPx() }, cap = StrokeCap.Round) }
+          val haloStroke = remember(density) { Stroke(width = with(density) { 18.dp.toPx() }, cap = StrokeCap.Round) }
+          val innerStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
+          val trackColor = MaterialTheme.colorScheme.surfaceVariant
+          val arcBrush = remember(accentColor, endAccent) {
+            Brush.sweepGradient(listOf(accentColor, endAccent, accentColor))
+          }
+
+          Box(contentAlignment = Alignment.Center, modifier = Modifier.size(156.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+              val pulse = pulseState.value
+              val pad = haloStroke.width / 2f + 4.dp.toPx()
+              val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+              val topLeft = Offset(pad, pad)
+              val cx = size.width / 2f
+              val cy = size.height / 2f
+
+              // Outer pulsing halo
+              drawCircle(
+                color = accentColor.copy(alpha = 0.08f + pulse * 0.12f),
+                radius = (size.minDimension / 2f) * (0.90f + pulse * 0.09f),
+                center = Offset(cx, cy)
+              )
+              // Track
+              drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = trackStroke
+              )
+              // Inner hairline ring
+              val innerPad = pad + 11.dp.toPx()
+              drawArc(
+                color = trackColor.copy(alpha = 0.55f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(innerPad, innerPad),
+                size = Size(size.width - innerPad * 2f, size.height - innerPad * 2f),
+                style = innerStroke
+              )
+              val sweep = 360f * animatedFractionState.value.coerceIn(0f, 1f)
+              // Soft glow under active arc
+              drawArc(
+                color = accentColor.copy(alpha = 0.16f + pulse * 0.14f),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = haloStroke
+              )
+              // Active arc
+              drawArc(
+                brush = arcBrush,
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = trackStroke
+              )
+              // Luminous orb at arc tip
+              if (sweep > 4f) {
+                val rad = Math.toRadians((-90f + sweep).toDouble())
+                val r = arcSize.width / 2f
+                val tipX = cx + (kotlin.math.cos(rad) * r).toFloat()
+                val tipY = cy + (kotlin.math.sin(rad) * r).toFloat()
+                drawCircle(
+                  color = accentColor.copy(alpha = 0.35f + pulse * 0.25f),
+                  radius = 9.dp.toPx(),
+                  center = Offset(tipX, tipY)
+                )
+                drawCircle(
+                  color = Color.White.copy(alpha = 0.92f),
+                  radius = 4.dp.toPx(),
+                  center = Offset(tipX, tipY)
+                )
+              }
+            }
+            AnimatedContent(
+              targetState = secondsLeft,
+              transitionSpec = {
+                (fadeIn(tween(140)) + scaleIn(initialScale = 1.18f, animationSpec = tween(180))) togetherWith
+                  (fadeOut(tween(100)) + scaleOut(targetScale = 0.86f, animationSpec = tween(120)))
+              },
+              label = "countdown_number"
+            ) { sec ->
+              Text(
+                text = "$sec",
+                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = accentColor
+              )
+            }
+          }
+
+          LinearProgressIndicator(
+            progress = { animatedFractionState.value },
+            color = accentColor,
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(6.dp)
+              .clip(RoundedCornerShape(3.dp))
+          )
 
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -334,6 +536,7 @@ private fun CountdownWarningScreen(
               color = MaterialTheme.colorScheme.surfaceVariant,
               modifier = Modifier
                 .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(
                   onClick = {},
@@ -355,12 +558,18 @@ private fun CountdownWarningScreen(
                   }
                 )
             ) {
-              Text(
-                text = s.holdToSnoozeBtnFmt(snoozeMinutes),
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
+              Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
-              )
+              ) {
+                Text(
+                  text = s.holdToSnoozeBtnFmt(snoozeMinutes),
+                  style = MaterialTheme.typography.labelLarge,
+                  textAlign = TextAlign.Center,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
             }
           } else {
             OutlinedButton(
@@ -382,7 +591,7 @@ private fun CountdownWarningScreen(
               },
               enabled = canSnooze,
               shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.weight(1f)
+              modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
               Text(
                 text = when {
@@ -390,20 +599,25 @@ private fun CountdownWarningScreen(
                   canSnooze -> s.snoozeBtnFmt(snoozeMinutes)
                   else -> s.quotaReachedBtn
                 },
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
               )
             }
           }
           Button(
             onClick = onTriggerNow,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-            modifier = Modifier.weight(1f)
+            colors = ButtonDefaults.buttonColors(
+              containerColor = accentColor,
+              contentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
           ) {
-            Text(s.switchNowBtn)
+            Text(s.switchNowBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
+    }
     }
   }
 
@@ -431,12 +645,54 @@ fun FocusLockChallengeDialog(
   val s = LocalAppStrings.current
   val (a, b) = remember { Random.nextInt(12, 49) to Random.nextInt(11, 39) }
   var input by remember { mutableStateOf("") }
+  var wrongTick by remember { mutableIntStateOf(0) }
+  val shakeOffset = remember { Animatable(0f) }
+
+  LaunchedEffect(wrongTick) {
+    if (wrongTick > 0) {
+      val offsets = listOf(-18f, 18f, -12f, 12f, -6f, 0f)
+      for (x in offsets) {
+        shakeOffset.animateTo(x, animationSpec = tween(42))
+      }
+    }
+  }
+
+  val submit = {
+    val ok = if (mode == 2) input == expectedPin else input.toIntOrNull() == (a + b)
+    if (ok) {
+      onUnlocked()
+    } else {
+      wrongTick += 1
+      Toast.makeText(context, s.focusWrongAnswer, Toast.LENGTH_SHORT).show()
+      input = ""
+    }
+  }
 
   AlertDialog(
+    shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(s.focusUnlockTitle) },
+    icon = {
+      Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        modifier = Modifier.size(44.dp)
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Rounded.Lock,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+          )
+        }
+      }
+    },
+    title = { Text(s.focusUnlockTitle, fontWeight = FontWeight.Bold) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.graphicsLayer { translationX = shakeOffset.value }
+      ) {
         Text(
           text = if (mode == 2) s.focusPinPrompt else s.focusMathPromptFmt(a, b),
           style = MaterialTheme.typography.bodyMedium
@@ -444,23 +700,23 @@ fun FocusLockChallengeDialog(
         OutlinedTextField(
           value = input,
           onValueChange = { if (it.length <= 6) input = it.filter { ch -> ch.isDigit() } },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+          keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = ImeAction.Done
+          ),
+          keyboardActions = KeyboardActions(onDone = { submit() }),
           singleLine = true,
+          shape = RoundedCornerShape(14.dp),
           modifier = Modifier.fillMaxWidth()
         )
       }
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
     confirmButton = {
-      Button(onClick = {
-        val ok = if (mode == 2) input == expectedPin else input.toIntOrNull() == (a + b)
-        if (ok) {
-          onUnlocked()
-        } else {
-          Toast.makeText(context, s.focusWrongAnswer, Toast.LENGTH_SHORT).show()
-          input = ""
-        }
-      }) {
+      Button(
+        shape = RoundedCornerShape(12.dp),
+        onClick = submit
+      ) {
         Text(s.unlockBtn)
       }
     }

@@ -14,6 +14,11 @@
     <string name="widget_preview_status">Aktif</string>
     <string name="widget_preview_usage">0 dk / 1 saat</string>
     <string name="widget_preview_usage_mini">0 dk / 1 sa</string>
+    <string name="widget_preview_remaining">1 sa kaldı</string>
+    <string name="widget_preview_pomodoro">▶ 25 dk</string>
+    <string name="widget_preview_meta">🔥 5 · ★ 88</string>
     <string name="widget_preview_freeze">Dondur</string>
     <string name="widget_preview_snooze">15 dk Ertele</string>
+    <string name="widget_ultra_description">Günlük ekran süresi, seri, odak skoru ve hızlı Pomodoro, dondurma ve erteleme kontrolleri.</string>
+    <string name="widget_mini_description">Kompakt günlük ekran süresi, durum rozeti ve kalan süre veya tahmini bitiş.</string>
 </resources>

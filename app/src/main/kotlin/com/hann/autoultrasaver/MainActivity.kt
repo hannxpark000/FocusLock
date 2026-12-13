@@ -281,6 +281,14 @@ class MainActivity : ComponentActivity() {
       val rolloverBonus = SaverPrefs.getRolloverBonusMinutes(ctx)
       val btAllowedDevices = SaverPrefs.getBtAllowedDevices(ctx)
       val appLimits = SaverPrefs.getAppLimits(ctx)
+      val calEnabled = SaverPrefs.isCalendarReminderEnabled(ctx)
+      val calLeadMinutes = SaverPrefs.getCalendarReminderLeadMinutes(ctx)
+      val calSelectedIds = SaverPrefs.getCalendarSelectedIds(ctx)
+      val calSoundEnabled = SaverPrefs.isCalendarReminderSoundEnabled(ctx)
+      val calVibrateEnabled = SaverPrefs.isCalendarReminderVibrateEnabled(ctx)
+      if (rescheduleAlarms) {
+        CalendarReminderHelper.scheduleNextReminder(ctx)
+      }
       val appGroupLimits = SaverPrefs.getAppGroupLimits(ctx)
       val nightIdleEnabled = SaverPrefs.isNightIdleEnabled(ctx)
       val nightIdleStart = SaverPrefs.getNightIdleStartHour(ctx)
@@ -465,6 +473,11 @@ class MainActivity : ComponentActivity() {
           chargeGuardPercent = chargeGuardPct,
           todayBonusMinutes = todayBonusMin,
           appLimits = appLimits,
+          calendarReminderEnabled = calEnabled,
+          calendarReminderLeadMinutes = calLeadMinutes,
+          calendarSelectedIds = calSelectedIds,
+          calendarReminderSoundEnabled = calSoundEnabled,
+          calendarReminderVibrateEnabled = calVibrateEnabled,
           hasInitialSync = true
         )
       }
@@ -2445,6 +2458,12 @@ private fun SettingsSection(
     s.feedbackBtn.contains(sq, ignoreCase = true) ||
     s.guideNotesBtn.contains(sq, ignoreCase = true) ||
     s.whatsNewBtn.contains(sq, ignoreCase = true)
+  val showCalendarCard = sq.isEmpty() ||
+    s.calRemCardTitle.contains(sq, ignoreCase = true) ||
+    s.calRemEnableTitle.contains(sq, ignoreCase = true) ||
+    s.calRemLeadTitle.contains(sq, ignoreCase = true) ||
+    s.calRemPickCalendarsTitle.contains(sq, ignoreCase = true) ||
+    s.calRemPreviewBtn.contains(sq, ignoreCase = true)
 
   var expandedSettingsList by rememberSaveable { mutableStateOf(listOf(0, 2)) }
   val expandedSettings = expandedSettingsList.toSet()
@@ -2660,6 +2679,302 @@ private fun SettingsSection(
   }
 
   // Appearance Card
+  // Takvim Tam Ekran Hatırlatıcı
+  if (showCalendarCard) add {
+    var hasCalPerm by remember { mutableStateOf(CalendarReminderHelper.hasCalendarPermission(context)) }
+    var canFsi by remember { mutableStateOf(CalendarReminderHelper.canUseFullScreenIntent(context)) }
+    var calResumeTick by remember { mutableIntStateOf(0) }
+    var showCalPickerDialog by remember { mutableStateOf(false) }
+    var availableCalendars by remember { mutableStateOf<List<CalendarAccountInfo>>(emptyList()) }
+    var nextCalReminder by remember { mutableStateOf<ScheduledCalendarReminder?>(null) }
+
+    val calLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(calLifecycleOwner) {
+      val obs = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME) calResumeTick += 1
+      }
+      calLifecycleOwner.lifecycle.addObserver(obs)
+      onDispose { calLifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    val calPermLauncher = rememberLauncherForActivityResult(
+      ActivityResultContracts.RequestPermission()
+    ) { granted ->
+      hasCalPerm = granted
+      if (granted) {
+        SaverPrefs.setCalendarReminderEnabled(context, true)
+        onSettingsChanged()
+      }
+    }
+
+    LaunchedEffect(
+      state.calendarReminderEnabled,
+      state.calendarReminderLeadMinutes,
+      state.calendarSelectedIds,
+      hasCalPerm,
+      calResumeTick
+    ) {
+      hasCalPerm = CalendarReminderHelper.hasCalendarPermission(context)
+      canFsi = CalendarReminderHelper.canUseFullScreenIntent(context)
+      if (hasCalPerm && state.calendarReminderEnabled) {
+        nextCalReminder = withContext(Dispatchers.IO) {
+          CalendarReminderHelper.findNextReminder(context)
+        }
+      } else {
+        nextCalReminder = null
+      }
+    }
+
+    ExpandableCategoryCard(
+      title = s.calRemCardTitle,
+      icon = Icons.Rounded.Notifications,
+      badgeText = if (state.calendarReminderEnabled) s.statusActive else null,
+      highlighted = sq.isNotEmpty(),
+      expanded = sq.isNotEmpty() || expandedSettings.contains(4),
+      onToggle = { toggleSettingCard(4) }
+    ) {
+      SettingToggleRow(
+        title = s.calRemEnableTitle,
+        subtitle = s.calRemEnableSub,
+        checked = state.calendarReminderEnabled
+      ) { enabled ->
+        if (enabled && !CalendarReminderHelper.hasCalendarPermission(context)) {
+          calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+        } else {
+          SaverPrefs.setCalendarReminderEnabled(context, enabled)
+          if (!enabled) {
+            CalendarReminderHelper.cancelScheduledReminder(context)
+            NotificationHelper.cancelCalendarReminder(context)
+          }
+          onSettingsChanged()
+        }
+      }
+
+      if (!hasCalPerm) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = s.calRemPermMissing,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+          )
+          FilledTonalButton(
+            onClick = { calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+          ) {
+            Text(s.calRemPermGrantBtn, maxLines = 1)
+          }
+        }
+      }
+
+      if (!canFsi) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = s.calRemFsiMissing,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+          )
+          FilledTonalButton(
+            onClick = { CalendarReminderHelper.openFullScreenIntentSettings(context) },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+          ) {
+            Text(s.calRemFsiGrantBtn, maxLines = 1)
+          }
+        }
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      Text(
+        text = s.calRemLeadTitle,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium
+      )
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+          -1 to s.calRemLeadCalendar,
+          0 to s.calRemLeadAtEvent,
+          5 to "5m",
+          10 to "10m",
+          15 to "15m"
+        ).forEach { (leadVal, lbl) ->
+          val chipLabel = when (leadVal) {
+            5, 10, 15 -> "${leadVal}${if (s.isEnglish) "m" else " dk"}"
+            else -> lbl
+          }
+          CompactChoiceChip(
+            label = chipLabel,
+            selected = state.calendarReminderLeadMinutes == leadVal,
+            onClick = {
+              SaverPrefs.setCalendarReminderLeadMinutes(context, leadVal)
+              onSettingsChanged()
+            },
+            modifier = Modifier.weight(1f)
+          )
+        }
+      }
+
+      if (hasCalPerm) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+              availableCalendars = CalendarReminderHelper.loadAvailableCalendars(context)
+              showCalPickerDialog = true
+            }
+            .padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(s.calRemPickCalendarsTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+              text = if (state.calendarSelectedIds.isEmpty()) {
+                s.calRemPickCalendarsAllSub
+              } else {
+                s.calRemPickCalendarsCountFmt(state.calendarSelectedIds.size)
+              },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          FilledTonalButton(
+            onClick = {
+              availableCalendars = CalendarReminderHelper.loadAvailableCalendars(context)
+              showCalPickerDialog = true
+            },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+          ) {
+            Text(s.choose)
+          }
+        }
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      SettingToggleRow(s.calRemSoundTitle, "", state.calendarReminderSoundEnabled) {
+        SaverPrefs.setCalendarReminderSoundEnabled(context, it)
+      }
+      SettingToggleRow(s.calRemVibrateTitle, "", state.calendarReminderVibrateEnabled) {
+        SaverPrefs.setCalendarReminderVibrateEnabled(context, it)
+      }
+
+      if (state.calendarReminderEnabled && hasCalPerm) {
+        val nextText = nextCalReminder?.let {
+          s.calRemNextFmt(it.title, CalendarReminderHelper.formatShortTime(it.triggerAtMs))
+        } ?: s.calRemNoUpcoming
+        Text(
+          text = nextText,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary
+        )
+      }
+
+      OutlinedButton(
+        onClick = { CalendarReminderHelper.launchPreview(context) },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(s.calRemPreviewBtn, maxLines = 1)
+      }
+    }
+
+    if (showCalPickerDialog) {
+      var tempSelected by remember(state.calendarSelectedIds) { mutableStateOf(state.calendarSelectedIds) }
+      AlertDialog(
+        onDismissRequest = { showCalPickerDialog = false },
+        title = { Text(s.calRemPickCalendarsTitle) },
+        text = {
+          if (availableCalendars.isEmpty()) {
+            Text(s.calRemNoCalendarsFound, style = MaterialTheme.typography.bodyMedium)
+          } else {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              availableCalendars.forEach { cal ->
+                val idStr = cal.id.toString()
+                val checked = tempSelected.contains(idStr)
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                      tempSelected = if (checked) tempSelected - idStr else tempSelected + idStr
+                    }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Checkbox(
+                    checked = checked,
+                    onCheckedChange = { isChecked ->
+                      tempSelected = if (isChecked) tempSelected + idStr else tempSelected - idStr
+                    }
+                  )
+                  Box(
+                    modifier = Modifier
+                      .size(10.dp)
+                      .clip(CircleShape)
+                      .background(Color(cal.color))
+                  )
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(cal.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (cal.accountName.isNotBlank()) {
+                      Text(cal.accountName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                  }
+                  if (cal.isGoogle) {
+                    Surface(
+                      color = MaterialTheme.colorScheme.primaryContainer,
+                      shape = RoundedCornerShape(6.dp)
+                    ) {
+                      Text(
+                        text = s.calRemGoogleBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        confirmButton = {
+          TextButton(onClick = {
+            SaverPrefs.setCalendarSelectedIds(context, tempSelected)
+            showCalPickerDialog = false
+            onSettingsChanged()
+          }) {
+            Text(s.ok)
+          }
+        },
+        dismissButton = {
+          TextButton(onClick = { showCalPickerDialog = false }) {
+            Text(s.cancel)
+          }
+        }
+      )
+    }
+  }
+
   if (showAppearanceCard) add {
   ExpandableCategoryCard(
     title = s.appearanceTitle,

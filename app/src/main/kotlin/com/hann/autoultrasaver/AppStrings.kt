@@ -464,6 +464,62 @@ interface AppStringsData {
   val freezeUntilMorningChip: String
   val freezeUntilFmt: (String) -> String
   val catNameHint: String
+  val sessionLimitTitleFmt: (Int) -> String
+  val sessionLimitSub: String
+  val countdownReasonSessionLimitFmt: (Int) -> String
+  val focusScoreLabel: String
+  val quickActionsTitle: String
+  val quickActionSaverOn: String
+  val quickActionSaverOff: String
+  val quickActionFreeze: String
+  val quickActionUnfreeze: String
+  val quickActionFocus25: String
+  val quickActionTriggerNow: String
+  val heroStyleTitle: String
+  val heroStyleBar: String
+  val heroStyleRing: String
+  val heroStyleSegmented: String
+  val cardStyleTitle: String
+  val cardStyleOutlined: String
+  val cardStyleSoft: String
+  val cardStyleGlass: String
+  val calRemCardTitle: String
+  val calRemEnableTitle: String
+  val calRemEnableSub: String
+  val calRemPermMissing: String
+  val calRemPermGrantBtn: String
+  val calRemFsiMissing: String
+  val calRemFsiGrantBtn: String
+  val calRemLeadTitle: String
+  val calRemLeadCalendar: String
+  val calRemLeadAtEvent: String
+  val calRemLeadMinFmt: (Int) -> String
+  val calRemPickCalendarsTitle: String
+  val calRemPickCalendarsAllSub: String
+  val calRemPickCalendarsCountFmt: (Int) -> String
+  val calRemNoCalendarsFound: String
+  val calRemGoogleBadge: String
+  val calRemSoundTitle: String
+  val calRemVibrateTitle: String
+  val calRemNextFmt: (String, String) -> String
+  val calRemNoUpcoming: String
+  val calRemPreviewBtn: String
+  val calRemPreviewBadge: String
+  val calRemChannelName: String
+  val calRemChannelDesc: String
+  val calRemStartsInMinFmt: (Long) -> String
+  val calRemStartsInHoursMinFmt: (Long, Long) -> String
+  val calRemStartingNow: String
+  val calRemElapsedMinFmt: (Long) -> String
+  val calRemSnoozeLabel: String
+  val calRemSnooze5m: String
+  val calRemSnooze15m: String
+  val calRemSnooze1h: String
+  val calRemSnoozedToastFmt: (Int) -> String
+  val calRemDoneBtn: String
+  val calRemSampleTitle: String
+  val calRemSampleLocation: String
+  val calRemSampleCalendar: String
 }
 
 object TrStrings : AppStringsData {
@@ -592,7 +648,7 @@ object TrStrings : AppStringsData {
   override val normalSaverOnToast = "Normal Pil Tasarrufu açıldı"
   override val normalSaverOffToast = "Normal Pil Tasarrufu kapatıldı"
   override val openingBatteryScreenToast = "Pil tasarrufu ekranı açılıyor..."
-  override val batteryAutoCardTitle = "Pil Seviyesine Göre Otomasyon"
+  override val batteryAutoCardTitle = "Pil Kuralları"
   override val normalBelowTitle: (Int) -> String = { p -> "Normal Tasarruf (%$p altı)" }
   override val normalBelowSub = "Pil bu seviyenin altına düşünce otomatik Normal Tasarruf aç"
   override val ultraBelowTitle: (Int) -> String = { p -> "Ultra Mod (%$p altı)" }
@@ -617,7 +673,7 @@ object TrStrings : AppStringsData {
   override val noExemptApps = "Seçili uygulama yok"
   override val exemptAppsCountFmt: (Int) -> String = { n -> "$n uygulama seçili" }
   override val choose = "Seç"
-  override val scheduleResetTitle = "Zamanlama & Sıfırlama"
+  override val scheduleResetTitle = "Zamanlama & Bildirimler"
   override val autoReturnTitle = "Normal Moda Otomatik Dön"
   override val autoReturnSubFmt: (Int) -> String = { h -> String.format(Locale.US, "Saat %02d:00 olduğunda normal moda geri dön", h) }
   override val weekendLimitTitle = "Hafta Sonu Farklı Limit"
@@ -641,7 +697,7 @@ object TrStrings : AppStringsData {
   override val soundSub = "Geri sayım açılırken kısa bip sesi"
   override val holdToSnoozeTitle = "Basılı Tutarak Ertele"
   override val holdToSnoozeSub = "Yanlışlıkla ertelemeyi önler"
-  override val appearanceTitle = "Görünüm & Tema"
+  override val appearanceTitle = "Görünüm & Dil"
   override val languageTitle = "Uygulama Dili"
   override val langSystem = "Sistem"
   override val themeModeTitle = "Tema Modu"
@@ -720,7 +776,7 @@ object TrStrings : AppStringsData {
   override val guide1Title = "1. Alt Gezinme Çubuğu & Kartlar"
   override val guide1Body = "Ekranın altındaki çubuktan Ana Sayfa, Pil & Koşullar ve Ayarlar arasında tek dokunuşla geçin; kategori kartlarına tıklayarak açıp kapatabilir veya arama çubuğuyla ayar bulabilirsiniz."
   override val guide2Title = "2. Arka Plan Güvenilirliği"
-  override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Sistem, Tanılama & Yardım altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
+  override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Gelişmiş & Tanılama altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
   override val guide3Title = "3. Hızlı Kutucuklar & Widget"
   override val guide3Body = "Kontrol Merkezi'ne 'FocusLock' ve 'Dondur' kutucuklarını, ana ekrana 4x2 (Pomodoro tuşlu) veya 2x1 Mini Widget'ı ekleyebilir; Odak Sayacı (15/25/45/60 dk), Katı/Biyometrik Kilit, PNG Odak Kartı ve Şarj Koruma Uyarısı'ndan yararlanabilirsiniz."
   override val understood = "Anladım"
@@ -823,6 +879,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.18" -> "• Google Takvim'den etkinlik/hatırlatıcı çekip kilit ekranında gösteren Samsung Reminder tarzı tam ekran hatırlatıcı\n• Yeni Kalkan-Kilit Adaptive İkon, 2D anime tam animasyonlu kedi maskotu (Samira) ve 120 Hz GPU katmanlı UI animasyonları\n• Ana Sayfa, Pil & Koşullar ve Ayarlar sekmelerinde sadeleştirilmiş kategori düzeni, QuickActionDock, Odak Skoru ve Kesintisiz Oturum Limiti\n• Yenilenen 2x1 / 4x2 widget tasarımı, Samsung One UI 9.0 Maksimum mod geçişi ve kalıcı erişilebilirlik izni düzeltmeleri"
       "2.17" -> "• Gece 00:00 sıfırlamasında HyperOS Ultra Modu'nun erişilebilirlik servisini kapatma/çökertme sorunu giderildi\n• Kilit ekranı arkasında kalan gece kapatma işlemi artık kilit açıldığında otomatik tamamlanıyor\n• Erişilebilirlik bağlantısı ve iç içe anahtar (Switch) algılama güvenilirliği artırıldı"
       "2.16" -> "• Katı Odak Kilidi, Biyometrik Kilit (Parmak İzi/Yüz) ve seçilebilir sıcaklık eşiği (38–45°C)\n• 30 günlük etkileşimli eğilim grafiği, PNG Odak Kartı paylaşımı ve tempo duyarlı tahmin\n• Widget'ta tek dokunuşla 25 dk Pomodoro, 15/25/45/60 dk odak ve Sabah Günaydın özeti\n• Rütbe atlama kutlaması, akıllı kedi baloncuğu, hızlı hedef çipleri ve arama vurgulama"
       "2.15" -> "• 120 Hz animasyonlu Seri Rank Sistemi & canlı tepkili kedi maskotu\n• Aylık 2 haklı Seri Koruma Kalkanı ve Medya/Video oynatılırken duraklatma\n• Tek sekmeli İstatistikler kartı, tablet 2 sütunlu Bento düzeni & %80 uygulama limit uyarısı\n• Samsung One UI Maksimum Güç Tasarrufu, R8 ve pil/UI kararlılık düzeltmeleri"
@@ -856,12 +913,12 @@ object TrStrings : AppStringsData {
   override val chargeGuardNotifBodyFmt: (Int) -> String = { p -> "Pil %$p seviyesine ulaştı. Pil sağlığını korumak için şarjdan çıkarabilirsin." }
   override val extendToday30Btn = "+30 dk Bugün"
   override val todayBonusFmt: (Int) -> String = { m -> "Bugünlük ek süre: +$m dk" }
-  override val condProtectionCardTitle = "Genel Koruma & DND"
-  override val condPauseCardTitle = "Akıllı Duraklatma Koşulları"
+  override val condProtectionCardTitle = "Ek Koruma & Ağ"
+  override val condPauseCardTitle = "Akıllı Duraklatma"
   override val condAppsContextCardTitle = "Uygulama, Grup & Wi-Fi Kuralları"
   override val condTimeWindowsCardTitle = "Mola & Gece Koruması"
-  override val settingsBackupCardTitle = "Yedekleme & Güncelleme"
-  override val settingsHelpCardTitle = "Sistem, Tanılama & Yardım"
+  override val settingsBackupCardTitle = "Yedekleme & Veri"
+  override val settingsHelpCardTitle = "Gelişmiş & Tanılama"
   override val rankDialogTitle = "Seri Rank Sistemi"
   override val rankStarter = "Başlangıç"
   override val rank1Week = "1 Hafta • Odak Çaylağı"
@@ -902,7 +959,7 @@ object TrStrings : AppStringsData {
     "Ekran süren kontrol altında, devam! ✨",
     "Her gün yeni bir rütbeye bir adım daha 🏆"
   )
-  override val catSleepyQuote = "Uykum geldi… Telefonu bırakıp dinlenme zamanı! 😴🐾"
+  override val catSleepyQuote = "Uykum geldi… Telefonu bırakıp dinlenme zamanı! 😴"
   override val tempThreshTitleFmt: (Int) -> String = { c -> "Sıcaklık Koruması (${c}°C+)" }
   override val tempThreshSubFmt: (Int) -> String = { c -> "Pil ${c}°C üstüne çıkarsa süreyi beklemeden geç" }
   override val focusLockStrict = "Katı Kilit"
@@ -936,6 +993,62 @@ object TrStrings : AppStringsData {
   override val freezeUntilMorningChip = "Yarın 08:00"
   override val freezeUntilFmt: (String) -> String = { t -> "$t'e kadar donduruldu" }
   override val catNameHint = "Maskot adı (örn. Mırnav)"
+  override val sessionLimitTitleFmt: (Int) -> String = { m -> "Kesintisiz oturum sınırı ($m dk)" }
+  override val sessionLimitSub = "Tek oturuşta uzun ekran kullanımında mola sayacını başlatır"
+  override val countdownReasonSessionLimitFmt: (Int) -> String = { m -> "$m dk kesintisiz ekran kullanımı aşıldı" }
+  override val focusScoreLabel = "Odak Skoru"
+  override val quickActionsTitle = "Hızlı Aksiyonlar"
+  override val quickActionSaverOn = "Tasarruf Açık"
+  override val quickActionSaverOff = "Tasarruf"
+  override val quickActionFreeze = "Dondur"
+  override val quickActionUnfreeze = "Donduruldu"
+  override val quickActionFocus25 = "25 dk Odak"
+  override val quickActionTriggerNow = "Başlat"
+  override val heroStyleTitle = "Sayaç görünümü"
+  override val heroStyleBar = "Çubuk"
+  override val heroStyleRing = "Halka"
+  override val heroStyleSegmented = "Bölümlü"
+  override val cardStyleTitle = "Kart yüzeyi"
+  override val cardStyleOutlined = "Çerçeveli"
+  override val cardStyleSoft = "Yumuşak"
+  override val cardStyleGlass = "Cam"
+  override val calRemCardTitle = "Takvim Tam Ekran Hatırlatıcı"
+  override val calRemEnableTitle = "Google Takvim tam ekran uyarısı"
+  override val calRemEnableSub = "Etkinlik saati geldiğinde kilit ekranında bile tam ekran hatırlatma gösterir"
+  override val calRemPermMissing = "Takvim okuma izni gerekli"
+  override val calRemPermGrantBtn = "İzin Ver"
+  override val calRemFsiMissing = "Android 14+ tam ekran bildirim izni kapalı"
+  override val calRemFsiGrantBtn = "Tam Ekran İzni"
+  override val calRemLeadTitle = "Hatırlatma zamanı"
+  override val calRemLeadCalendar = "Takvim"
+  override val calRemLeadAtEvent = "Anında"
+  override val calRemLeadMinFmt: (Int) -> String = { m -> "$m dk önce" }
+  override val calRemPickCalendarsTitle = "İzlenecek takvimler"
+  override val calRemPickCalendarsAllSub = "Tüm Google takvimleri izleniyor"
+  override val calRemPickCalendarsCountFmt: (Int) -> String = { n -> "$n takvim seçili" }
+  override val calRemNoCalendarsFound = "Cihazda senkronize takvim bulunamadı"
+  override val calRemGoogleBadge = "Google"
+  override val calRemSoundTitle = "Hatırlatma sesi"
+  override val calRemVibrateTitle = "Titreşim"
+  override val calRemNextFmt: (String, String) -> String = { title, time -> "Sıradaki: $title • $time" }
+  override val calRemNoUpcoming = "Önümüzdeki 48 saatte yaklaşan hatırlatma yok"
+  override val calRemPreviewBtn = "Önizle / Test Et"
+  override val calRemPreviewBadge = "ÖNİZLEME MODU"
+  override val calRemChannelName = "Takvim Tam Ekran Hatırlatıcı"
+  override val calRemChannelDesc = "Yaklaşan Google Takvim etkinlikleri için tam ekran hatırlatma uyarısı"
+  override val calRemStartsInMinFmt: (Long) -> String = { m -> "$m dk sonra" }
+  override val calRemStartsInHoursMinFmt: (Long, Long) -> String = { h, m -> if (m > 0L) "$h sa $m dk sonra" else "$h sa sonra" }
+  override val calRemStartingNow = "Şimdi başlıyor"
+  override val calRemElapsedMinFmt: (Long) -> String = { m -> "$m dk geçti" }
+  override val calRemSnoozeLabel = "Ertele"
+  override val calRemSnooze5m = "5 dk"
+  override val calRemSnooze15m = "15 dk"
+  override val calRemSnooze1h = "1 saat"
+  override val calRemSnoozedToastFmt: (Int) -> String = { m -> if (m >= 60) "${m / 60} saat ertelendi" else "$m dk ertelendi" }
+  override val calRemDoneBtn = "Tamamlandı / Kapat"
+  override val calRemSampleTitle = "Ürün Tasarım Toplantısı"
+  override val calRemSampleLocation = "Google Meet • Toplantı Odası B"
+  override val calRemSampleCalendar = "Google Takvim"
 }
 
 object EnStrings : AppStringsData {
@@ -1064,7 +1177,7 @@ object EnStrings : AppStringsData {
   override val normalSaverOnToast = "Standard Battery Saver enabled"
   override val normalSaverOffToast = "Standard Battery Saver disabled"
   override val openingBatteryScreenToast = "Opening battery saver settings..."
-  override val batteryAutoCardTitle = "Battery Level Automation"
+  override val batteryAutoCardTitle = "Battery Rules"
   override val normalBelowTitle: (Int) -> String = { p -> "Standard Saver (below $p%)" }
   override val normalBelowSub = "Automatically turn on Standard Battery Saver below this level"
   override val ultraBelowTitle: (Int) -> String = { p -> "Ultra Mode (below $p%)" }
@@ -1089,7 +1202,7 @@ object EnStrings : AppStringsData {
   override val noExemptApps = "No apps selected"
   override val exemptAppsCountFmt: (Int) -> String = { n -> "$n app(s) selected" }
   override val choose = "Choose"
-  override val scheduleResetTitle = "Schedule & Reset"
+  override val scheduleResetTitle = "Schedule & Notifications"
   override val autoReturnTitle = "Auto Return to Normal Mode"
   override val autoReturnSubFmt: (Int) -> String = { h -> String.format(Locale.US, "Return to normal mode at %02d:00", h) }
   override val weekendLimitTitle = "Weekend Custom Limit"
@@ -1113,7 +1226,7 @@ object EnStrings : AppStringsData {
   override val soundSub = "Short beep when countdown opens"
   override val holdToSnoozeTitle = "Hold to Snooze"
   override val holdToSnoozeSub = "Prevents accidental snoozing"
-  override val appearanceTitle = "Appearance & Theme"
+  override val appearanceTitle = "Appearance & Language"
   override val languageTitle = "App Language"
   override val langSystem = "System"
   override val themeModeTitle = "Theme Mode"
@@ -1192,7 +1305,7 @@ object EnStrings : AppStringsData {
   override val guide1Title = "1. Bottom Bar & Category Cards"
   override val guide1Body = "Use the bottom bar to switch between Home, Battery & Rules, and Settings in one tap; tap any category card to expand/collapse it or use the search bar."
   override val guide2Title = "2. Background Reliability"
-  override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → System, Diagnostics & Help ($oem)." }
+  override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → Advanced & Diagnostics ($oem)." }
   override val guide3Title = "3. Quick Tiles & Widgets"
   override val guide3Body = "Add the 'FocusLock' and 'Freeze Mode' Quick Settings tiles or the 4x2 (with Pomodoro toggle) / 2x1 Mini Widget, and try Focus Timer (15/25/45/60m), Strict/Biometric Lock, Shareable PNG Card & Charge Guard."
   override val understood = "Got it"
@@ -1295,6 +1408,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.18" -> "• Google Calendar full-screen lockscreen reminders (Samsung Reminder style) via CalendarContract\n• New Shield-Lock Adaptive Icon, 2D anime fully animated cat mascot (Samira), and 120 Hz GPU-layered UI animations\n• Simplified Home, Conditions & Settings categories, QuickActionDock, Focus Score & Continuous Session Limit\n• Redesigned 2x1 / 4x2 widgets, Samsung One UI 9.0 Maximum mode switch fix & persistent accessibility recovery"
       "2.17" -> "• Fixed HyperOS Ultra Mode disabling/crashing accessibility service during 00:00 midnight reset\n• Pending midnight disable behind lockscreen now retries automatically on device unlock\n• Improved async accessibility binding and nested Switch detection on SuperPowerSettings"
       "2.16" -> "• Strict & Biometric Focus Lock plus selectable temperature guard (38–45°C)\n• Interactive 30-day trend bars, shareable PNG Focus Card & pace-aware ETA\n• Widget 1-tap 25m Pomodoro, 15/25/45/60m focus timer & Morning Focus Briefing\n• Rank-up celebration, smart mascot bubble, quick target chips & search highlighting"
       "2.15" -> "• 120 Hz animated Streak Rank System & reactive interactive cat mascot\n• Monthly Streak Freeze Shield (2x/mo) & Pause During Media Playback\n• Unified tabbed Statistics card, tablet 2-column Bento layout & 80% app quota alert\n• Samsung One UI Maximum Power Saving, R8 & stability fixes"
@@ -1328,12 +1442,12 @@ object EnStrings : AppStringsData {
   override val chargeGuardNotifBodyFmt: (Int) -> String = { p -> "Battery reached $p%. Unplug to help preserve battery health." }
   override val extendToday30Btn = "+30m Today"
   override val todayBonusFmt: (Int) -> String = { m -> "Today's extension: +$m min" }
-  override val condProtectionCardTitle = "Protection & DND"
-  override val condPauseCardTitle = "Smart Pause Conditions"
+  override val condProtectionCardTitle = "Extra Protection & Network"
+  override val condPauseCardTitle = "Smart Pause"
   override val condAppsContextCardTitle = "App, Group & Wi-Fi Rules"
   override val condTimeWindowsCardTitle = "Break & Night Idle Windows"
-  override val settingsBackupCardTitle = "Backup & Updates"
-  override val settingsHelpCardTitle = "System, Diagnostics & Help"
+  override val settingsBackupCardTitle = "Backup & Data"
+  override val settingsHelpCardTitle = "Advanced & Diagnostics"
   override val rankDialogTitle = "Streak Rank System"
   override val rankStarter = "Starter"
   override val rank1Week = "1 Week • Focus Rookie"
@@ -1374,7 +1488,7 @@ object EnStrings : AppStringsData {
     "Screen time under control — keep it up! ✨",
     "One more day closer to the next rank! 🏆"
   )
-  override val catSleepyQuote = "Getting sleepy… Time to put the phone down! 😴🐾"
+  override val catSleepyQuote = "Getting sleepy… Time to put the phone down! 😴"
   override val tempThreshTitleFmt: (Int) -> String = { c -> "Temperature Guard (${c}°C+)" }
   override val tempThreshSubFmt: (Int) -> String = { c -> "Switch immediately if battery temperature exceeds ${c}°C" }
   override val focusLockStrict = "Strict"
@@ -1408,6 +1522,62 @@ object EnStrings : AppStringsData {
   override val freezeUntilMorningChip = "08:00 AM"
   override val freezeUntilFmt: (String) -> String = { t -> "Paused until $t" }
   override val catNameHint = "Mascot name (e.g. Whiskers)"
+  override val sessionLimitTitleFmt: (Int) -> String = { m -> "Continuous session limit ($m min)" }
+  override val sessionLimitSub = "Triggers countdown after uninterrupted screen-on use"
+  override val countdownReasonSessionLimitFmt: (Int) -> String = { m -> "$m min continuous session limit reached" }
+  override val focusScoreLabel = "Focus Score"
+  override val quickActionsTitle = "Quick Actions"
+  override val quickActionSaverOn = "Saver On"
+  override val quickActionSaverOff = "Saver"
+  override val quickActionFreeze = "Freeze"
+  override val quickActionUnfreeze = "Frozen"
+  override val quickActionFocus25 = "25m Focus"
+  override val quickActionTriggerNow = "Trigger"
+  override val heroStyleTitle = "Gauge style"
+  override val heroStyleBar = "Bar"
+  override val heroStyleRing = "Ring"
+  override val heroStyleSegmented = "Segmented"
+  override val cardStyleTitle = "Card style"
+  override val cardStyleOutlined = "Outlined"
+  override val cardStyleSoft = "Soft"
+  override val cardStyleGlass = "Glass"
+  override val calRemCardTitle = "Calendar Full-Screen Reminder"
+  override val calRemEnableTitle = "Google Calendar full-screen alert"
+  override val calRemEnableSub = "Shows a full-screen reminder even on lock screen when an event is due"
+  override val calRemPermMissing = "Calendar read permission required"
+  override val calRemPermGrantBtn = "Grant"
+  override val calRemFsiMissing = "Android 14+ full-screen intent permission is off"
+  override val calRemFsiGrantBtn = "Allow Full Screen"
+  override val calRemLeadTitle = "Reminder timing"
+  override val calRemLeadCalendar = "Calendar"
+  override val calRemLeadAtEvent = "At start"
+  override val calRemLeadMinFmt: (Int) -> String = { m -> "$m min before" }
+  override val calRemPickCalendarsTitle = "Monitored calendars"
+  override val calRemPickCalendarsAllSub = "Monitoring all Google calendars"
+  override val calRemPickCalendarsCountFmt: (Int) -> String = { n -> "$n calendars selected" }
+  override val calRemNoCalendarsFound = "No synced calendars found on device"
+  override val calRemGoogleBadge = "Google"
+  override val calRemSoundTitle = "Reminder sound"
+  override val calRemVibrateTitle = "Vibration"
+  override val calRemNextFmt: (String, String) -> String = { title, time -> "Next: $title • $time" }
+  override val calRemNoUpcoming = "No upcoming reminders in the next 48h"
+  override val calRemPreviewBtn = "Preview / Test"
+  override val calRemPreviewBadge = "PREVIEW MODE"
+  override val calRemChannelName = "Calendar Full-Screen Reminder"
+  override val calRemChannelDesc = "Full-screen reminder alerts for upcoming Google Calendar events"
+  override val calRemStartsInMinFmt: (Long) -> String = { m -> "In $m min" }
+  override val calRemStartsInHoursMinFmt: (Long, Long) -> String = { h, m -> if (m > 0L) "In ${h}h ${m}m" else "In ${h}h" }
+  override val calRemStartingNow = "Starting now"
+  override val calRemElapsedMinFmt: (Long) -> String = { m -> "$m min ago" }
+  override val calRemSnoozeLabel = "Snooze"
+  override val calRemSnooze5m = "5 min"
+  override val calRemSnooze15m = "15 min"
+  override val calRemSnooze1h = "1 hour"
+  override val calRemSnoozedToastFmt: (Int) -> String = { m -> if (m >= 60) "Snoozed for ${m / 60}h" else "Snoozed for $m min" }
+  override val calRemDoneBtn = "Done / Dismiss"
+  override val calRemSampleTitle = "Product Design Sync"
+  override val calRemSampleLocation = "Google Meet • Room B"
+  override val calRemSampleCalendar = "Google Calendar"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }

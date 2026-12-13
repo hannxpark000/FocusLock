@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_ultra_description"
     android:initialLayout="@layout/widget_ultra_saver"
     android:minWidth="220dp"
     android:minHeight="110dp"

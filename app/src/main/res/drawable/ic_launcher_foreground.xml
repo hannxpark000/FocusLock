@@ -4,36 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer Focus / Timer Arc (270 deg, open bottom-left) -->
+    <!-- Lock Shackle (Bright Mint) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,26 A28,28 0 1,1 29.8,68"
-        android:strokeColor="#A7F3D0"
+        android:pathData="M42,48 L42,37 A12,12 0 0,1 66,37 L66,48"
+        android:strokeColor="#FF6EE7B7"
         android:strokeLineCap="round"
-        android:strokeWidth="4.2" />
-    <!-- Accent progress dot at arc start -->
+        android:strokeWidth="5.5" />
+    <!-- Shield-Lock Body with Focus Lens Cutout -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M54,26m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
-    <!-- Padlock shackle -->
+        android:fillType="evenOdd"
+        android:pathData="M37,46 L71,46 Q76,46 76,51 L76,63 C76,73 65,79 54,83 C43,79 32,73 32,63 L32,51 Q32,46 37,46 Z M54,53 A10.5,10.5 0 1,0 54,74 A10.5,10.5 0 1,0 54,53 Z" />
+    <!-- Focus Energy Spark (Gold) -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M45,51 L45,44 A9,9 0 0,1 63,44 L63,51"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="4.2" />
-    <!-- Padlock body -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M43,50 L65,50 C67.8,50 70,52.2 70,55 L70,68 C70,70.8 67.8,73 65,73 L43,73 C40.2,73 38,70.8 38,68 L38,55 C38,52.2 40.2,50 43,50 Z" />
-    <!-- Focus keyhole (emerald focus dot + short stem) -->
-    <path
-        android:fillColor="#FF064E3B"
-        android:pathData="M54,58.5m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,60.5 L54,66.5"
-        android:strokeColor="#FF064E3B"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.8" />
+        android:fillColor="#FFFBBF24"
+        android:pathData="M55.2,56.5 L49.5,64.2 L53.8,64.2 L52.8,70.5 L58.5,62.8 L54.2,62.8 Z" />
 </vector>

@@ -10,8 +10,8 @@ android {
     applicationId = "com.hann.autoultrasaver"
     minSdk = 29
     targetSdk = 36
-    versionCode = 20
-    versionName = "2.17"
+    versionCode = 21
+    versionName = "2.18"
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }

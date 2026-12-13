@@ -14,6 +14,11 @@
     <string name="widget_preview_status">Active</string>
     <string name="widget_preview_usage">0m / 1 hr</string>
     <string name="widget_preview_usage_mini">0m / 1h</string>
+    <string name="widget_preview_remaining">1 hr left</string>
+    <string name="widget_preview_pomodoro">▶ 25m</string>
+    <string name="widget_preview_meta">🔥 5 · ★ 88</string>
     <string name="widget_preview_freeze">Pause</string>
     <string name="widget_preview_snooze">Snooze 15m</string>
+    <string name="widget_ultra_description">Daily screen time, streak, focus score, and quick Pomodoro, freeze, and snooze controls.</string>
+    <string name="widget_mini_description">Compact daily screen time, status badge, and remaining time or estimated limit.</string>
 </resources>

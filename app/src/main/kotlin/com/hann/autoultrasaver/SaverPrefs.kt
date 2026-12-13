@@ -124,6 +124,10 @@ data class TrackerUiState(
   val countdownVibrateEnabled: Boolean = true,
   val holdToSnooze: Boolean = false,
   val useCircularGauge: Boolean = false,
+  val heroStyle: Int = 0, // 0: Classic Bar, 1: Radial Ring, 2: Segmented Horizon
+  val cardStyle: Int = 0, // 0: Outlined, 1: Soft Tinted, 2: Glass
+  val sessionLimitEnabled: Boolean = false,
+  val sessionLimitMinutes: Int = 30,
   val themeMode: Int = 0, // 0: System, 1: Light, 2: Dark
   val appLanguage: Int = 0, // 0: System, 1: TR, 2: EN, 3: ES, 4: ZH, 5: HI, 6: AR, 7: PT, 8: FR, 9: DE, 10: RU, 11: JA, 12: KO
   val amoledDarkMode: Boolean = false,
@@ -139,6 +143,11 @@ data class TrackerUiState(
   val snoozedUntilMs: Long = 0L,
   val hasUsageAccess: Boolean = false,
   val hasSecureSettings: Boolean = false,
+  val calendarReminderEnabled: Boolean = false,
+  val calendarReminderLeadMinutes: Int = -1, // -1: Calendar Reminders, 0: At start, 5, 10, 15
+  val calendarSelectedIds: Set<String> = emptySet(),
+  val calendarReminderSoundEnabled: Boolean = true,
+  val calendarReminderVibrateEnabled: Boolean = true,
   val isAccessibilityEnabled: Boolean = false,
   val triggeredToday: Boolean = false,
   val blockReason: String? = null,
@@ -272,6 +281,20 @@ object SaverPrefs {
   private const val KEY_STREAK_DATE = "streak_date"
   private const val KEY_LAST_CELEBRATED_RANK_LEVEL = "last_celebrated_rank_level"
   private const val KEY_PENDING_MIDNIGHT_DISABLE = "pending_midnight_ultra_disable"
+  private const val KEY_HERO_STYLE = "hero_style"
+  private const val KEY_CARD_STYLE = "card_style"
+  private const val KEY_SESSION_LIMIT_ENABLED = "session_limit_enabled"
+  private const val KEY_SESSION_LIMIT_MINUTES = "session_limit_minutes"
+  private const val KEY_CONTINUOUS_SESSION_SEC = "continuous_session_sec"
+  private const val KEY_CONTINUOUS_SESSION_LAST_MS = "continuous_session_last_ms"
+  private const val KEY_CALENDAR_REMINDER_ENABLED = "calendar_reminder_enabled"
+  private const val KEY_CALENDAR_REMINDER_LEAD_MIN = "calendar_reminder_lead_min"
+  private const val KEY_CALENDAR_SELECTED_IDS = "calendar_selected_ids"
+  private const val KEY_CALENDAR_SOUND_ENABLED = "calendar_sound_enabled"
+  private const val KEY_CALENDAR_VIBRATE_ENABLED = "calendar_vibrate_enabled"
+  private const val KEY_CALENDAR_DISMISSED_KEYS = "calendar_dismissed_keys"
+  private const val KEY_CALENDAR_FIRED_TRIGGERS = "calendar_fired_triggers"
+  private const val KEY_CALENDAR_SNOOZE_DATA = "calendar_snooze_data"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -873,11 +896,79 @@ object SaverPrefs {
   }
 
   fun isCircularGauge(context: Context): Boolean =
-    prefs(context).getBoolean(KEY_CIRCULAR_GAUGE, false)
+    getHeroStyle(context) == 1
 
   fun setCircularGauge(context: Context, enabled: Boolean) {
-    prefs(context).edit().putBoolean(KEY_CIRCULAR_GAUGE, enabled).apply()
-    TrackerStateHolder.update { it.copy(useCircularGauge = enabled) }
+    setHeroStyle(context, if (enabled) 1 else 0)
+  }
+
+  fun getHeroStyle(context: Context): Int {
+    val p = prefs(context)
+    return if (p.contains(KEY_HERO_STYLE)) {
+      p.getInt(KEY_HERO_STYLE, 0).coerceIn(0, 2)
+    } else if (p.getBoolean(KEY_CIRCULAR_GAUGE, false)) {
+      1
+    } else {
+      0
+    }
+  }
+
+  fun setHeroStyle(context: Context, style: Int) {
+    val clamped = style.coerceIn(0, 2)
+    prefs(context).edit()
+      .putInt(KEY_HERO_STYLE, clamped)
+      .putBoolean(KEY_CIRCULAR_GAUGE, clamped == 1)
+      .apply()
+    TrackerStateHolder.update { it.copy(heroStyle = clamped, useCircularGauge = clamped == 1) }
+  }
+
+  fun getCardStyle(context: Context): Int =
+    prefs(context).getInt(KEY_CARD_STYLE, 0).coerceIn(0, 2)
+
+  fun setCardStyle(context: Context, style: Int) {
+    val clamped = style.coerceIn(0, 2)
+    prefs(context).edit().putInt(KEY_CARD_STYLE, clamped).apply()
+    TrackerStateHolder.update { it.copy(cardStyle = clamped) }
+  }
+
+  fun isSessionLimitEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SESSION_LIMIT_ENABLED, false)
+
+  fun setSessionLimitEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SESSION_LIMIT_ENABLED, enabled).apply()
+    if (!enabled) {
+      resetContinuousSession(context)
+    }
+    TrackerStateHolder.update { it.copy(sessionLimitEnabled = enabled) }
+  }
+
+  fun getSessionLimitMinutes(context: Context): Int =
+    prefs(context).getInt(KEY_SESSION_LIMIT_MINUTES, 30).coerceIn(10, 90)
+
+  fun setSessionLimitMinutes(context: Context, minutes: Int) {
+    val clamped = minutes.coerceIn(10, 90)
+    prefs(context).edit().putInt(KEY_SESSION_LIMIT_MINUTES, clamped).apply()
+    TrackerStateHolder.update { it.copy(sessionLimitMinutes = clamped) }
+  }
+
+  fun getContinuousSessionSeconds(context: Context): Long =
+    prefs(context).getLong(KEY_CONTINUOUS_SESSION_SEC, 0L).coerceAtLeast(0L)
+
+  fun getContinuousSessionLastCheckMs(context: Context): Long =
+    prefs(context).getLong(KEY_CONTINUOUS_SESSION_LAST_MS, 0L).coerceAtLeast(0L)
+
+  fun setContinuousSessionState(context: Context, seconds: Long, lastCheckMs: Long) {
+    prefs(context).edit()
+      .putLong(KEY_CONTINUOUS_SESSION_SEC, seconds.coerceAtLeast(0L))
+      .putLong(KEY_CONTINUOUS_SESSION_LAST_MS, lastCheckMs.coerceAtLeast(0L))
+      .apply()
+  }
+
+  fun resetContinuousSession(context: Context) {
+    prefs(context).edit()
+      .putLong(KEY_CONTINUOUS_SESSION_SEC, 0L)
+      .putLong(KEY_CONTINUOUS_SESSION_LAST_MS, 0L)
+      .apply()
   }
 
   fun getThemeMode(context: Context): Int =
@@ -1588,5 +1679,163 @@ object SaverPrefs {
 
   fun dismissRankCelebration() {
     TrackerStateHolder.update { it.copy(pendingRankCelebrationLevel = null) }
+  }
+
+  fun isCalendarReminderEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CALENDAR_REMINDER_ENABLED, false)
+
+  fun setCalendarReminderEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CALENDAR_REMINDER_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderEnabled = enabled) }
+  }
+
+  fun getCalendarReminderLeadMinutes(context: Context): Int =
+    prefs(context).getInt(KEY_CALENDAR_REMINDER_LEAD_MIN, -1)
+
+  fun setCalendarReminderLeadMinutes(context: Context, minutes: Int) {
+    val valid = if (minutes in listOf(-1, 0, 5, 10, 15)) minutes else -1
+    prefs(context).edit().putInt(KEY_CALENDAR_REMINDER_LEAD_MIN, valid).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderLeadMinutes = valid) }
+  }
+
+  fun getCalendarSelectedIds(context: Context): Set<String> =
+    prefs(context).getStringSet(KEY_CALENDAR_SELECTED_IDS, emptySet())?.toSet() ?: emptySet()
+
+  fun setCalendarSelectedIds(context: Context, ids: Set<String>) {
+    prefs(context).edit().putStringSet(KEY_CALENDAR_SELECTED_IDS, ids.toSet()).apply()
+    TrackerStateHolder.update { it.copy(calendarSelectedIds = ids.toSet()) }
+  }
+
+  fun isCalendarReminderSoundEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CALENDAR_SOUND_ENABLED, true)
+
+  fun setCalendarReminderSoundEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CALENDAR_SOUND_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderSoundEnabled = enabled) }
+  }
+
+  fun isCalendarReminderVibrateEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CALENDAR_VIBRATE_ENABLED, true)
+
+  fun setCalendarReminderVibrateEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CALENDAR_VIBRATE_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderVibrateEnabled = enabled) }
+  }
+
+  fun getDismissedCalendarKeys(context: Context, nowMs: Long = System.currentTimeMillis()): Set<String> {
+    val raw = prefs(context).getStringSet(KEY_CALENDAR_DISMISSED_KEYS, emptySet()) ?: emptySet()
+    val cutoff = nowMs - 48L * 3600_000L
+    val valid = mutableSetOf<String>()
+    val kept = mutableSetOf<String>()
+    for (entry in raw) {
+      val sep = entry.lastIndexOf('|')
+      if (sep > 0) {
+        val ts = entry.substring(sep + 1).toLongOrNull() ?: 0L
+        if (ts >= cutoff) {
+          valid.add(entry.substring(0, sep))
+          kept.add(entry)
+        }
+      }
+    }
+    if (kept.size != raw.size) {
+      prefs(context).edit().putStringSet(KEY_CALENDAR_DISMISSED_KEYS, kept).apply()
+    }
+    return valid
+  }
+
+  fun markCalendarReminderDismissed(context: Context, instanceKey: String, nowMs: Long = System.currentTimeMillis()) {
+    if (instanceKey.isBlank()) return
+    val raw = prefs(context).getStringSet(KEY_CALENDAR_DISMISSED_KEYS, emptySet()) ?: emptySet()
+    val cutoff = nowMs - 48L * 3600_000L
+    val updated = raw.filterTo(mutableSetOf()) { entry ->
+      val sep = entry.lastIndexOf('|')
+      val ts = if (sep > 0) entry.substring(sep + 1).toLongOrNull() ?: 0L else 0L
+      ts >= cutoff && !entry.startsWith("$instanceKey|")
+    }
+    updated.add("$instanceKey|$nowMs")
+    prefs(context).edit().putStringSet(KEY_CALENDAR_DISMISSED_KEYS, updated).apply()
+  }
+
+  fun getFiredCalendarTriggerKeys(context: Context, nowMs: Long = System.currentTimeMillis()): Set<String> {
+    val raw = prefs(context).getStringSet(KEY_CALENDAR_FIRED_TRIGGERS, emptySet()) ?: emptySet()
+    val cutoff = nowMs - 15L * 60_000L
+    val valid = mutableSetOf<String>()
+    val kept = mutableSetOf<String>()
+    for (entry in raw) {
+      val sep = entry.lastIndexOf('|')
+      if (sep > 0) {
+        val ts = entry.substring(sep + 1).toLongOrNull() ?: 0L
+        if (ts >= cutoff) {
+          valid.add(entry.substring(0, sep))
+          kept.add(entry)
+        }
+      }
+    }
+    if (kept.size != raw.size) {
+      prefs(context).edit().putStringSet(KEY_CALENDAR_FIRED_TRIGGERS, kept).apply()
+    }
+    return valid
+  }
+
+  fun markCalendarReminderFired(
+    context: Context,
+    instanceKey: String,
+    triggerAtMs: Long,
+    nowMs: Long = System.currentTimeMillis()
+  ) {
+    if (instanceKey.isBlank()) return
+    val triggerKey = "$instanceKey|$triggerAtMs"
+    val raw = prefs(context).getStringSet(KEY_CALENDAR_FIRED_TRIGGERS, emptySet()) ?: emptySet()
+    val cutoff = nowMs - 15L * 60_000L
+    val updated = raw.filterTo(mutableSetOf()) { entry ->
+      val sep = entry.lastIndexOf('|')
+      val ts = if (sep > 0) entry.substring(sep + 1).toLongOrNull() ?: 0L else 0L
+      ts >= cutoff && !entry.startsWith("$triggerKey|")
+    }
+    updated.add("$triggerKey|$nowMs")
+    prefs(context).edit().putStringSet(KEY_CALENDAR_FIRED_TRIGGERS, updated).apply()
+  }
+
+  fun saveSnoozedCalendarReminder(context: Context, reminder: ScheduledCalendarReminder) {
+    val encoded = listOf(
+      reminder.eventId.toString(),
+      reminder.instanceKey.replace("\n", " ").replace("\t", " "),
+      reminder.title.replace("\n", " ").replace("\t", " "),
+      reminder.location.replace("\n", " ").replace("\t", " "),
+      reminder.calendarName.replace("\n", " ").replace("\t", " "),
+      reminder.calendarColor.toString(),
+      reminder.eventStartMs.toString(),
+      reminder.triggerAtMs.toString()
+    ).joinToString("\t")
+    prefs(context).edit().putString(KEY_CALENDAR_SNOOZE_DATA, encoded).apply()
+  }
+
+  fun getSnoozedCalendarReminder(context: Context): ScheduledCalendarReminder? {
+    val raw = prefs(context).getString(KEY_CALENDAR_SNOOZE_DATA, null) ?: return null
+    val parts = raw.split("\t")
+    if (parts.size < 8) return null
+    val eventId = parts[0].toLongOrNull() ?: return null
+    val instanceKey = parts[1]
+    val title = parts[2]
+    val location = parts[3]
+    val calendarName = parts[4]
+    val calendarColor = parts[5].toIntOrNull() ?: 0xFF3B82F6.toInt()
+    val eventStartMs = parts[6].toLongOrNull() ?: return null
+    val triggerAtMs = parts[7].toLongOrNull() ?: return null
+    return ScheduledCalendarReminder(
+      eventId = eventId,
+      instanceKey = instanceKey,
+      title = title,
+      location = location,
+      calendarName = calendarName,
+      calendarColor = calendarColor,
+      eventStartMs = eventStartMs,
+      triggerAtMs = triggerAtMs,
+      isSnoozed = true
+    )
+  }
+
+  fun clearSnoozedCalendarReminder(context: Context) {
+    prefs(context).edit().remove(KEY_CALENDAR_SNOOZE_DATA).apply()
   }
 }

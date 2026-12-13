@@ -10,11 +10,33 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.graphics.drawable.toBitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,16 +83,16 @@ internal fun FeedbackDialog(onDismiss: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilterChip(
+          CompactChoiceChip(
+            label = s.feedbackTypeBug,
             selected = type == FeedbackType.BUG,
             onClick = { type = FeedbackType.BUG },
-            label = { Text(s.feedbackTypeBug, maxLines = 1) },
             modifier = Modifier.weight(1f)
           )
-          FilterChip(
+          CompactChoiceChip(
+            label = s.feedbackTypeFeature,
             selected = type == FeedbackType.FEATURE,
             onClick = { type = FeedbackType.FEATURE },
-            label = { Text(s.feedbackTypeFeature, maxLines = 1) },
             modifier = Modifier.weight(1f)
           )
         }
@@ -274,7 +296,20 @@ internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Un
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(s.simulatorTitle) },
+    title = {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          modifier = Modifier.size(34.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+          }
+        }
+        Text(s.simulatorTitle, fontWeight = FontWeight.Bold)
+      }
+    },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -351,19 +386,57 @@ internal fun AppUsageDetailDialog(
     }
   }
   val maxMin = (trendData.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+  val barRise = remember(days, trendData.size) { Animatable(0f) }
+  LaunchedEffect(days, trendData) {
+    if (trendData.isNotEmpty()) {
+      barRise.snapTo(0.05f)
+      barRise.animateTo(
+        1f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+      )
+    }
+  }
+  var selectedBarIdx by remember(days, trendData.size) { mutableIntStateOf(-1) }
 
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    title = {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = accentColor.copy(alpha = 0.14f),
+          border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+          modifier = Modifier.size(38.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            AppIconImage(packageName = app.packageName, modifier = Modifier.size(28.dp))
+          }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = app.appName,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "${formatFriendlyDuration(app.seconds, s)} • ${s.appDetailShareFmt(sharePct)}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-          text = "${formatFriendlyDuration(app.seconds, s)} • ${s.appDetailShareFmt(sharePct)}",
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.SemiBold,
-          color = accentColor
-        )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text(if (days == 7) s.appDetailLast7Days else s.appDetailLast30Days, style = MaterialTheme.typography.labelLarge)
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -371,32 +444,68 @@ internal fun AppUsageDetailDialog(
             CompactChoiceChip(label = if (s.isEnglish) "30d" else "30g", selected = days == 30, onClick = { days = 30 })
           }
         }
-        if (trendData.isNotEmpty()) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .then(if (days > 7) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-              .height(96.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom
-          ) {
-            trendData.forEach { (label, mins) ->
-              val frac = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
-              Column(
-                modifier = if (days > 7) Modifier.width(30.dp) else Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom
-              ) {
-                Text("${mins}${s.minUnit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Box(
-                  modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .height((56f * frac).dp)
-                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                    .background(accentColor)
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        AnimatedContent(
+          targetState = days to trendData,
+          transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+          label = "app_detail_chart"
+        ) { (currentDays, data) ->
+          if (data.isEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+              CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = accentColor)
+            }
+          } else {
+            val tertiaryColor = MaterialTheme.colorScheme.tertiary
+            val selectedBarBrush = remember(tertiaryColor) {
+              Brush.verticalGradient(listOf(tertiaryColor, tertiaryColor.copy(alpha = 0.55f)))
+            }
+            val normalBarBrush = remember(accentColor) {
+              Brush.verticalGradient(listOf(accentColor, accentColor.copy(alpha = 0.55f)))
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .then(if (currentDays > 7) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .height(104.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.Bottom
+            ) {
+              data.forEachIndexed { idx, (label, mins) ->
+                val frac = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f)
+                val isSelected = selectedBarIdx == idx
+                val barColor = if (isSelected) tertiaryColor else accentColor
+                Column(
+                  modifier = (if (currentDays > 7) Modifier.width(30.dp) else Modifier.weight(1f))
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { selectedBarIdx = if (isSelected) -1 else idx },
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.Bottom
+                ) {
+                  Text(
+                    "${mins}${s.minUnit}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) barColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                  )
+                  Box(
+                    modifier = Modifier
+                      .fillMaxWidth(if (isSelected) 0.68f else 0.55f)
+                      .height((60f * frac).dp)
+                      .graphicsLayer {
+                        scaleY = barRise.value
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                      }
+                      .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                      .background(if (isSelected) selectedBarBrush else normalBarBrush)
+                  )
+                  Spacer(Modifier.height(3.dp))
+                  Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1
+                  )
+                }
               }
             }
           }
@@ -769,18 +878,64 @@ internal fun AllAppsUsageDialog(onDismiss: () -> Unit) {
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(s.allAppsUsageTitle) },
+    title = {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          modifier = Modifier.size(34.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+          }
+        }
+        Text(s.allAppsUsageTitle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (apps.isNotEmpty()) {
+          Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+          ) {
+            Text(
+              text = "${apps.size}",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+          }
+        }
+      }
+    },
     text = {
+      val maxSec = (apps.firstOrNull()?.seconds ?: 1L).coerceAtLeast(1L)
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text(s.searchAppHint) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+        OutlinedTextField(value = query, onValueChange = { query = it }, placeholder = { Text(s.searchAppHint) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           items(filtered, key = { it.packageName }) { app ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-              Row(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
-                Text(app.appName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val frac = (app.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.03f, 1f)
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
+                  Text(app.appName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(formatFriendlyDuration(app.seconds, s), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
               }
-              Text(formatFriendlyDuration(app.seconds, s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(3.dp)
+                  .clip(RoundedCornerShape(2.dp))
+                  .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+              ) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(frac)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                )
+              }
             }
           }
         }
@@ -816,7 +971,20 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(s.appHealthTitle) },
+    title = {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+          modifier = Modifier.size(34.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+          }
+        }
+        Text(s.appHealthTitle, fontWeight = FontWeight.Bold)
+      }
+    },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -873,11 +1041,7 @@ internal fun SystemHealthDialog(state: TrackerUiState, onRequestReset: () -> Uni
           label = s.healthBatteryOpt,
           ok = batteryExempt,
           onClick = if (!batteryExempt) {
-            {
-              try {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-              } catch (_: Exception) {}
-            }
+            { OemBatterySaver.requestBatteryOptimizationExemption(context) }
           } else null
         )
         HealthRow(
@@ -953,15 +1117,37 @@ internal fun OnboardingDialog(
       )
     },
     text = {
+      val animatedStepProgress by animateFloatAsState(
+        targetValue = (step + 1) / 4f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "onboarding_prog"
+      )
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        LinearProgressIndicator(
-          progress = { (step + 1) / 4f },
-          modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-        )
-        when (step) {
+        Box(modifier = Modifier.fillMaxWidth().height(6.dp)) {
+          LinearProgressIndicator(
+            progress = { animatedStepProgress },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp))
+          )
+          ShimmerBarOverlay(
+            shimmerColor = Color.White,
+            fraction = animatedStepProgress,
+            cornerRadius = 3.dp,
+            modifier = Modifier.fillMaxSize()
+          )
+        }
+        AnimatedContent(
+          targetState = step,
+          transitionSpec = {
+            (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { if (targetState >= initialState) it / 4 else -it / 4 }) togetherWith
+              (fadeOut(tween(150)) + slideOutHorizontally(tween(200)) { if (targetState >= initialState) -it / 4 else it / 4 })
+          },
+          label = "onboarding_step"
+        ) { currentStep ->
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (currentStep) {
           0 -> {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -1014,22 +1200,15 @@ internal fun OnboardingDialog(
             HealthRow(s.healthBatteryOpt, batteryOptOk)
             if (!batteryOptOk) {
               OutlinedButton(
-                onClick = {
-                  try {
-                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                  } catch (_: Exception) {
-                    try {
-                      context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                          data = Uri.fromParts("package", context.packageName, null)
-                        }
-                      )
-                    } catch (_: Exception) {}
-                  }
-                },
+                onClick = { OemBatterySaver.requestBatteryOptimizationExemption(context) },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
               ) { Text(s.healthFixBtn) }
+              Text(
+                text = OemBatterySaver.batteryOptimizationHint(english = s.isEnglish),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
             }
           }
           else -> {
@@ -1044,6 +1223,8 @@ internal fun OnboardingDialog(
                 )
               }
             }
+          }
+        }
           }
         }
       }
@@ -1148,9 +1329,10 @@ internal fun HealthRow(
   Row(
     modifier = Modifier
       .fillMaxWidth()
+      .then(if (onClick != null) Modifier.heightIn(min = 44.dp) else Modifier)
       .clip(RoundedCornerShape(8.dp))
       .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-      .padding(vertical = 4.dp),
+      .padding(horizontal = 4.dp, vertical = 6.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically
   ) {
@@ -1264,60 +1446,119 @@ internal fun RankTiersDialog(
   val context = LocalContext.current
   val s = LocalAppStrings.current
   val current = StreakRankHelper.currentTier(streakDays)
+  val currentLevel = current?.level ?: 0
+  val currentSpec = remember(currentLevel) { StreakRankHelper.visualSpec(currentLevel) }
+  val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val heroBgBrush = remember(currentLevel, isDarkSurface) {
+    Brush.linearGradient(
+      listOf(
+        Color(if (isDarkSurface) currentSpec.darkBgStartArgb else currentSpec.lightBgStartArgb),
+        Color(if (isDarkSurface) currentSpec.darkBgEndArgb else currentSpec.lightBgEndArgb)
+      )
+    )
+  }
+  val heroBorderBrush = remember(currentLevel) {
+    Brush.linearGradient(listOf(Color(currentSpec.frameStartArgb), Color(currentSpec.frameEndArgb)))
+  }
   var tapCount by remember { mutableIntStateOf(0) }
+  val headerScale = remember { Animatable(0.95f) }
+  LaunchedEffect(Unit) {
+    headerScale.animateTo(1f, animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow))
+  }
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
     onDismissRequest = onDismiss,
-    title = { Text(s.rankDialogTitle) },
+    title = {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        RankEmblemBadge(rankLevel = currentLevel, size = 28.dp)
+        Text(s.rankDialogTitle, fontWeight = FontWeight.Bold)
+      }
+    },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-          RankCatMascot(
-            rankLevel = current?.level ?: 0,
-            accentColor = accentColor,
-            modifier = Modifier
-              .clip(RoundedCornerShape(16.dp))
-              .clickable {
-                tapCount += 1
-                val msg = if (mood == CatMood.SLEEPY) s.catSleepyQuote
-                else s.catTapQuotes[(tapCount - 1) % s.catTapQuotes.size]
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-              },
-            size = 64.dp,
-            mood = mood,
-            tapTrigger = tapCount
-          )
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (catName.isNotBlank()) {
-              Text(
-                text = "🐾 $catName",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-              )
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = RoundedCornerShape(18.dp),
+          color = Color.Transparent,
+          border = BorderStroke(1.3.dp, heroBorderBrush),
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+              scaleX = headerScale.value
+              scaleY = headerScale.value
             }
-            Text(
-              text = "${current?.emoji ?: "🌱"} ${StreakRankHelper.tierName(current?.level ?: 0, s)}",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = accentColor
+        ) {
+          Box(modifier = Modifier.fillMaxWidth().background(heroBgBrush)) {
+            RankShimmerSweep(
+              shimmerColor = Color(currentSpec.glowArgb),
+              cornerRadius = 18.dp,
+              modifier = Modifier.matchParentSize()
             )
-            Text(
-              text = s.streakDaysFmt(streakDays),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
+            RankSparkleAura(
+              sparkleColor = if (isDarkSurface) Color(currentSpec.glowArgb) else Color(currentSpec.lightTitleArgb),
+              rankLevel = currentLevel,
+              cornerRadius = 18.dp,
+              modifier = Modifier.matchParentSize()
             )
-            if (streakFreezeEnabled) {
-              Text(
-                text = s.streakFreezeLeftFmt(freezesLeft),
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
-                fontWeight = FontWeight.Medium
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              RankCatMascot(
+                rankLevel = currentLevel,
+                accentColor = accentColor,
+                modifier = Modifier
+                  .clip(RoundedCornerShape(16.dp))
+                  .clickable {
+                    tapCount += 1
+                    val msg = if (mood == CatMood.SLEEPY) s.catSleepyQuote
+                    else s.catTapQuotes[(tapCount - 1) % s.catTapQuotes.size]
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                  },
+                size = 76.dp,
+                mood = mood,
+                tapTrigger = tapCount
               )
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (catName.isNotBlank()) {
+                  Text(
+                    text = "🐾 $catName",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDarkSurface) Color.White else Color(0xFF0F172A)
+                  )
+                }
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  RankEmblemBadge(rankLevel = currentLevel, size = 22.dp)
+                  Text(
+                    text = StreakRankHelper.tierName(currentLevel, s),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isDarkSurface) Color(currentSpec.frameEndArgb) else Color(currentSpec.lightTitleArgb),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+                Text(
+                  text = s.streakDaysFmt(streakDays),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = if (isDarkSurface) Color(0xFFCBD5E1) else Color(0xFF334155)
+                )
+                if (streakFreezeEnabled) {
+                  Text(
+                    text = s.streakFreezeLeftFmt(freezesLeft),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isDarkSurface) Color(currentSpec.glowArgb) else Color(currentSpec.lightTitleArgb),
+                    fontWeight = FontWeight.SemiBold
+                  )
+                }
+              }
             }
           }
         }
@@ -1337,16 +1578,31 @@ internal fun RankTiersDialog(
           FilledTonalButton(
             onClick = { onSaveCatName(nameDraft) },
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-          ) { Text(s.saveBtn) }
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+          ) { Text(s.saveBtn, maxLines = 1) }
         }
         HorizontalDivider()
-        LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(modifier = Modifier.heightIn(max = 310.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
           items(StreakRankHelper.tiers, key = { it.level }) { tier ->
             val unlocked = streakDays >= tier.minDays
+            val isCurrent = current?.level == tier.level
+            val tierSpec = remember(tier.level) { StreakRankHelper.visualSpec(tier.level) }
+            val rowBg = when {
+              isCurrent -> Color(tierSpec.primaryArgb).copy(alpha = if (isDarkSurface) 0.22f else 0.14f)
+              unlocked -> Color(tierSpec.primaryArgb).copy(alpha = if (isDarkSurface) 0.12f else 0.08f)
+              else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+            }
+            val rowBorder = if (isCurrent) {
+              BorderStroke(1.2.dp, Color(tierSpec.frameEndArgb).copy(alpha = 0.75f))
+            } else if (unlocked) {
+              BorderStroke(0.8.dp, Color(tierSpec.frameStartArgb).copy(alpha = 0.35f))
+            } else null
+
             Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = if (unlocked) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+              shape = RoundedCornerShape(14.dp),
+              color = rowBg,
+              border = rowBorder
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1358,7 +1614,12 @@ internal fun RankTiersDialog(
                   horizontalArrangement = Arrangement.spacedBy(10.dp),
                   modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
-                  Text(tier.emoji, style = MaterialTheme.typography.titleMedium)
+                  RankEmblemBadge(
+                    rankLevel = tier.level,
+                    size = 34.dp,
+                    unlocked = unlocked,
+                    animated = isCurrent
+                  )
                   Column {
                     Text(
                       text = StreakRankHelper.tierName(tier.level, s),
@@ -1377,7 +1638,9 @@ internal fun RankTiersDialog(
                   text = if (unlocked) "✓" else "${streakDays}/${tier.minDays}",
                   style = MaterialTheme.typography.labelMedium,
                   fontWeight = FontWeight.Bold,
-                  color = if (unlocked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                  color = if (unlocked) {
+                    if (isDarkSurface) Color(tierSpec.frameEndArgb) else Color(tierSpec.lightTitleArgb)
+                  } else MaterialTheme.colorScheme.onSurfaceVariant
                 )
               }
             }

@@ -18,7 +18,9 @@
 -keep class com.hann.autoultrasaver.MonitorReceiver { <init>(); }
 -keep class com.hann.autoultrasaver.DelayedTriggerReceiver { <init>(); }
 -keep class com.hann.autoultrasaver.NightIdleReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.VacationExpireReceiver { <init>(); }
 -keep class com.hann.autoultrasaver.PomodoroReceiver { <init>(); }
 -keep class com.hann.autoultrasaver.AlertActionReceiver { <init>(); }
+-keep class com.hann.autoultrasaver.CalendarReminderReceiver { <init>(); }
 -keep class com.hann.autoultrasaver.UltraSaverWidgetProvider { <init>(); }
 -keep class com.hann.autoultrasaver.MiniSaverWidgetProvider { <init>(); }

@@ -253,4 +253,25 @@ object SmartConditions {
       false
     }
   }
+
+  /**
+   * Accumulates continuous interactive screen-on session duration across periodic checks.
+   * Resets to 0 when the screen is non-interactive, a blocking condition is active, or
+   * the gap since the last check exceeds [maxGapMs] (e.g. screen was off / Doze).
+   */
+  fun computeContinuousSessionSeconds(
+    prevSec: Long,
+    lastCheckMs: Long,
+    nowMs: Long,
+    isInteractive: Boolean,
+    isBlocked: Boolean,
+    maxGapMs: Long = 600_000L
+  ): Long {
+    if (!isInteractive || isBlocked) return 0L
+    val safePrev = prevSec.coerceAtLeast(0L)
+    if (lastCheckMs <= 0L || nowMs <= lastCheckMs) return safePrev
+    val gapMs = nowMs - lastCheckMs
+    if (gapMs > maxGapMs) return 0L
+    return safePrev + (gapMs / 1000L)
+  }
 }
