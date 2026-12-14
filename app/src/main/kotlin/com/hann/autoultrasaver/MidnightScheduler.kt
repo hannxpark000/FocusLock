@@ -128,7 +128,10 @@ class MidnightResetReceiver : BroadcastReceiver() {
             UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, false)
           }
         }
-        if (SaverPrefs.isDndOnSaverEnabled(appCtx)) {
+        if (SaverPrefs.isDndOnSaverEnabled(appCtx) &&
+          !SaverPrefs.isCalendarFocusActive(appCtx) &&
+          SaverPrefs.getPomodoroEndMs(appCtx) <= System.currentTimeMillis()
+        ) {
           UltraSaverAccessibilityService.setDndEnabled(appCtx, false)
         }
       }
@@ -173,10 +176,18 @@ class MidnightResetReceiver : BroadcastReceiver() {
       if (UsageStatsHelper.hasUsageAccess(appCtx)) {
         val hist = UsageStatsHelper.getLast7DaysScreenTime(appCtx, 0L)
         val rStreak = StreakRankHelper.computeRecentHistoryStreak(hist, effectiveTargetSec)
-        SaverPrefs.reconcileStreakDays(appCtx, rStreak)
+        val resolvedStreak = SaverPrefs.reconcileStreakDays(appCtx, rStreak)
+        val newRank = SaverPrefs.consumeNewRankCelebrationLevel(appCtx, resolvedStreak)
+        if (newRank != null) {
+          val sLoc = AppStrings.fromContext(appCtx)
+          val rankName = StreakRankHelper.tierName(newRank, sLoc)
+          NotificationHelper.showRankUpCelebration(appCtx, sLoc.rankUpNotifTitle, sLoc.rankUpNotifBodyFmt(rankName, resolvedStreak))
+        }
       }
       MidnightScheduler.scheduleNextMidnight(appCtx)
       MidnightScheduler.scheduleEveningSummary(appCtx)
+      CalendarReminderHelper.scheduleNextReminder(appCtx)
+      CalendarFocusHelper.evaluateAndSchedule(appCtx)
       UltraSaverWidgetProvider.updateAll(appCtx, knownTodaySeconds = 0L)
     }
   }

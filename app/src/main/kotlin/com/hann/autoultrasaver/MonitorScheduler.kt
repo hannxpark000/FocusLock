@@ -17,7 +17,14 @@ object MonitorScheduler {
   private const val NIGHT_IDLE_REQ_CODE = 3003
   private const val POMODORO_REQ_CODE = 3004
   private const val VACATION_EXPIRE_REQ_CODE = 3005
+  private const val EMERGENCY_BREATHER_REQ_CODE = 3013
   private const val EXTRA_FORCE_ULTRA = "force_ultra"
+  const val OEM_DRIFT_THRESHOLD_MS = 15 * 60_000L
+
+  fun computeAlarmDriftMs(scheduledAtMs: Long, actualAtMs: Long): Long {
+    if (scheduledAtMs <= 0L || actualAtMs <= scheduledAtMs) return 0L
+    return actualAtMs - scheduledAtMs
+  }
 
   /**
    * Adaptive polling interval to minimize background battery drain:
@@ -46,11 +53,13 @@ object MonitorScheduler {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val triggerAt = System.currentTimeMillis() + delayMs
+    SaverPrefs.setScheduledCheckAtMs(context, triggerAt)
     // Use Doze-friendly inexact alarm for periodic checks to allow system batching
     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
   }
 
   fun cancelChecks(context: Context) {
+    SaverPrefs.setScheduledCheckAtMs(context, 0L)
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val pi = PendingIntent.getBroadcast(
       context,
@@ -123,6 +132,16 @@ object MonitorScheduler {
 
   fun startPomodoro(context: Context, minutes: Int) {
     val endMs = System.currentTimeMillis() + minutes * 60_000L
+    SaverPrefs.setPomodoroDurationMinutes(context, minutes)
+    if (SaverPrefs.isPomodoroAutoDndEnabled(context) &&
+      UltraSaverAccessibilityService.hasDndAccess(context) &&
+      SaverPrefs.getPomodoroPrevDndFilter(context) < 0
+    ) {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+      val prev = nm?.currentInterruptionFilter ?: android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+      SaverPrefs.setPomodoroPrevDndFilter(context, prev)
+      UltraSaverAccessibilityService.setDndEnabled(context, true)
+    }
     SaverPrefs.setPomodoroEndMs(context, endMs)
     schedulePomodoroAlarm(context, endMs)
   }
@@ -155,8 +174,21 @@ object MonitorScheduler {
     }
   }
 
+  fun restorePomodoroDndIfNeeded(context: Context) {
+    val prev = SaverPrefs.getPomodoroPrevDndFilter(context)
+    if (prev >= 0 && UltraSaverAccessibilityService.hasDndAccess(context)) {
+      try {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+        nm?.setInterruptionFilter(prev)
+      } catch (_: Exception) {
+      }
+    }
+    SaverPrefs.setPomodoroPrevDndFilter(context, -1)
+  }
+
   fun cancelPomodoro(context: Context) {
     SaverPrefs.setPomodoroEndMs(context, 0L)
+    restorePomodoroDndIfNeeded(context)
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val pi = PendingIntent.getBroadcast(
       context,
@@ -207,6 +239,100 @@ object MonitorScheduler {
     } else {
       SaverPrefs.setVacationMode(context, false)
     }
+  }
+
+  // 2.5 Emergency 5-Minute Breather
+  fun startEmergencyBreather(context: Context, durationMinutes: Int = 5) {
+    val appCtx = context.applicationContext
+    val endMs = System.currentTimeMillis() + durationMinutes.coerceIn(1, 15) * 60_000L
+    if (SaverPrefs.getEmergencyBreatherEndMs(appCtx) <= System.currentTimeMillis()) {
+      val prevLock = SaverPrefs.getFocusLockMode(appCtx)
+      SaverPrefs.setEmergencyBreatherPrevLockMode(appCtx, prevLock)
+      if (prevLock != 0) {
+        SaverPrefs.setFocusLockMode(appCtx, 0)
+      }
+      if (UltraSaverAccessibilityService.hasDndAccess(appCtx)) {
+        try {
+          val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+          val prevDnd = nm?.currentInterruptionFilter ?: android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+          SaverPrefs.setEmergencyBreatherPrevDndFilter(appCtx, prevDnd)
+          if (prevDnd != android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
+            UltraSaverAccessibilityService.setDndEnabled(appCtx, false)
+          }
+        } catch (_: Exception) {
+          SaverPrefs.setEmergencyBreatherPrevDndFilter(appCtx, -1)
+        }
+      } else {
+        SaverPrefs.setEmergencyBreatherPrevDndFilter(appCtx, -1)
+      }
+    }
+    SaverPrefs.setEmergencyBreatherEndMs(appCtx, endMs)
+    val am = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    scheduleEmergencyBreatherAlarm(appCtx, am, endMs)
+    AppLogger.log(appCtx, "Acil 5 dk nefes molası başlatıldı")
+  }
+
+  private fun scheduleEmergencyBreatherAlarm(context: Context, am: AlarmManager, endMs: Long) {
+    val pi = PendingIntent.getBroadcast(
+      context,
+      EMERGENCY_BREATHER_REQ_CODE,
+      Intent(context, EmergencyBreatherReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+      } else {
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+      }
+    } catch (_: SecurityException) {
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endMs, pi)
+    }
+  }
+
+  fun rescheduleEmergencyBreatherIfActive(context: Context) {
+    val appCtx = context.applicationContext
+    val endMs = SaverPrefs.getEmergencyBreatherEndMs(appCtx)
+    if (endMs <= 0L) return
+    if (endMs > System.currentTimeMillis()) {
+      val am = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      scheduleEmergencyBreatherAlarm(appCtx, am, endMs)
+    } else {
+      restoreEmergencyBreatherIfNeeded(appCtx, force = true)
+    }
+  }
+
+  fun restoreEmergencyBreatherIfNeeded(context: Context, force: Boolean = false) {
+    val appCtx = context.applicationContext
+    val endMs = SaverPrefs.getEmergencyBreatherEndMs(appCtx)
+    if (endMs <= 0L) return
+    if (!force && System.currentTimeMillis() < endMs) return
+
+    val prevLock = SaverPrefs.getEmergencyBreatherPrevLockMode(appCtx)
+    if (prevLock >= 0) {
+      SaverPrefs.setFocusLockMode(appCtx, prevLock)
+    }
+    SaverPrefs.setEmergencyBreatherPrevLockMode(appCtx, -1)
+
+    val prevDnd = SaverPrefs.getEmergencyBreatherPrevDndFilter(appCtx)
+    if (prevDnd >= 0 && UltraSaverAccessibilityService.hasDndAccess(appCtx)) {
+      try {
+        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+        nm?.setInterruptionFilter(prevDnd)
+      } catch (_: Exception) {
+      }
+    }
+    SaverPrefs.setEmergencyBreatherPrevDndFilter(appCtx, -1)
+    SaverPrefs.setEmergencyBreatherEndMs(appCtx, 0L)
+    val am = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      appCtx,
+      EMERGENCY_BREATHER_REQ_CODE,
+      Intent(appCtx, EmergencyBreatherReceiver::class.java),
+      PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (pi != null) am.cancel(pi)
+    AppLogger.log(appCtx, "Acil nefes molası sona erdi, kilit/DND geri yüklendi")
   }
 
   fun evaluateAndScheduleNext(context: Context) {
@@ -269,6 +395,8 @@ object MonitorScheduler {
     }
 
     SmartConditions.applyWifiProfileRuleIfNeeded(context)
+    SmartConditions.applyNetworkProfileRuleIfNeeded(context)
+    restoreEmergencyBreatherIfNeeded(context)
 
     val saverMode = SaverPrefs.getSaverMode(context)
     val lowBattUltraEnabled = SaverPrefs.isLowBatteryUltraEnabled(context)
@@ -312,7 +440,9 @@ object MonitorScheduler {
         triggeredToday = triggeredToday,
         snoozedUntilMs = snoozedUntil,
         blockReason = blockReason,
-        chargingScreenSecondsToday = chargingSec
+        chargingScreenSecondsToday = chargingSec,
+        unlockCountToday = snapshot.unlockCount,
+        isChargingNow = battery.isCharging
       )
     }
     UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
@@ -323,6 +453,61 @@ object MonitorScheduler {
 
     val charging = battery.isCharging
     val batteryPct = battery.percent
+    val wasCharging = SaverPrefs.wasChargingLastTick(context)
+    if (wasCharging != charging) {
+      SaverPrefs.setWasChargingLastTick(context, charging)
+    }
+
+    // 1.5 Unplug Dynamic Battery Budget
+    if (SaverPrefs.isUnplugBudgetPromptEnabled(context) &&
+      SmartConditions.shouldSuggestUnplugBudget(wasCharging, charging, batteryPct, 70) &&
+      !SaverPrefs.wasUnplugBudgetSentToday(context)
+    ) {
+      SaverPrefs.markUnplugBudgetSentToday(context)
+      SaverPrefs.setUnplugBudgetBannerPct(context, batteryPct)
+      NotificationHelper.showUnplugBudgetSuggestion(context, batteryPct)
+      AppLogger.log(context, "Şarjdan çekildi (%$batteryPct < %70): Pil bütçesi önerisi gönderildi")
+    } else if (charging && SaverPrefs.getUnplugBudgetBannerPct(context) > 0) {
+      SaverPrefs.setUnplugBudgetBannerPct(context, 0)
+    }
+
+    val chargingOverheatActive = SmartConditions.shouldTriggerChargingOverheat(
+      isCharging = charging,
+      isTempEnabled = SaverPrefs.isTempThresholdEnabled(context),
+      tempCelsius = battery.tempCelsius,
+      thresholdCelsius = SaverPrefs.getTempThresholdCelsius(context),
+      overheatGuardEnabled = SaverPrefs.isChargingOverheatGuardEnabled(context)
+    )
+    // 1.1 Charging Overheat Guard (fires even when pauseWhileCharging is active)
+    if (chargingOverheatActive) {
+      val lastAlert = SaverPrefs.getLastChargingOverheatAlertMs(context)
+      if (nowMs - lastAlert >= 15 * 60_000L) {
+        SaverPrefs.markChargingOverheatAlertNow(context)
+        val tempInt = battery.tempCelsius.toInt()
+        NotificationHelper.showChargingOverheatAlert(context, tempInt)
+        if (!UltraSaverAccessibilityService.isNormalBatterySaverActive(context) &&
+          !OemBatterySaver.isUltraSaverActive(context)
+        ) {
+          UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
+        }
+        AppLogger.log(context, "Şarjda aşırı ısınma koruması tetiklendi (${tempInt}°C)")
+      }
+    }
+
+    // 2.3 Unlock Budget 80% / 100% notification
+    if (SaverPrefs.isUnlockBudgetEnabled(context) && snapshot.unlockCount > 0) {
+      val status = SmartConditions.evaluateUnlockBudget(
+        snapshot.unlockCount,
+        SaverPrefs.getUnlockBudgetLimit(context)
+      )
+      if (status.is100Reached && !SaverPrefs.wasUnlock100AlertSentToday(context)) {
+        SaverPrefs.markUnlock100AlertSentToday(context)
+        NotificationHelper.showUnlockBudgetAlert(context, status.unlockCount, status.limit, isOver = true)
+      } else if (status.is80Reached && !status.is100Reached && !SaverPrefs.wasUnlock80AlertSentToday(context)) {
+        SaverPrefs.markUnlock80AlertSentToday(context)
+        NotificationHelper.showUnlockBudgetAlert(context, status.unlockCount, status.limit, isOver = false)
+      }
+    }
 
     if (!charging) {
       SaverPrefs.clearChargeGuardSent(context)
@@ -340,6 +525,7 @@ object MonitorScheduler {
 
     if (SaverPrefs.isAutoDisableNormalOnCharge(context) &&
       charging &&
+      !chargingOverheatActive &&
       UltraSaverAccessibilityService.isNormalBatterySaverActive(context) &&
       !OemBatterySaver.isUltraSaverActive(context)
     ) {
@@ -523,6 +709,16 @@ class MonitorReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
     val appCtx = context.applicationContext
     runAsync {
+      val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
+      val scheduledAt = SaverPrefs.getScheduledCheckAtMs(appCtx)
+      SaverPrefs.setScheduledCheckAtMs(appCtx, 0L)
+      if (pm.isInteractive) {
+        val driftMs = MonitorScheduler.computeAlarmDriftMs(scheduledAt, System.currentTimeMillis())
+        if (driftMs > MonitorScheduler.OEM_DRIFT_THRESHOLD_MS) {
+          SaverPrefs.setLastAlarmDriftMs(appCtx, driftMs)
+          AppLogger.log(appCtx, "OEM pil kısıtlaması sapması algılandı (${driftMs / 60_000L} dk)")
+        }
+      }
       if (!SaverPrefs.isAutoMonitorEnabled(appCtx) || SaverPrefs.isVacationMode(appCtx)) {
         MonitorScheduler.cancelChecks(appCtx)
         return@runAsync
@@ -578,7 +774,10 @@ class PomodoroReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
     val appCtx = context.applicationContext
     runAsync {
+      val durationMin = SaverPrefs.getPomodoroDurationMinutes(appCtx)
       SaverPrefs.setPomodoroEndMs(appCtx, 0L)
+      SaverPrefs.incrementPomodoroCompletedToday(appCtx)
+      MonitorScheduler.restorePomodoroDndIfNeeded(appCtx)
       val s = AppStrings.fromContext(appCtx)
       if (SaverPrefs.isPomodoroAutoSaverEnabled(appCtx)) {
         UltraSaverAccessibilityService.setNormalBatterySaver(appCtx, true)
@@ -601,8 +800,12 @@ class PomodoroReceiver : BroadcastReceiver() {
           android.media.RingtoneManager.getRingtone(appCtx, uri)?.play()
         } catch (_: Exception) {}
       }
-      NotificationHelper.showPomodoroDone(appCtx, s.pomodoroDoneTitle, s.pomodoroDoneBody)
-      AppLogger.log(appCtx, "Odak seansı tamamlandı")
+      NotificationHelper.showPomodoroDone(
+        appCtx,
+        s.pomodoroDoneTitle,
+        s.pomodoroSummaryDoneFmt(durationMin)
+      )
+      AppLogger.log(appCtx, "Odak seansı tamamlandı ($durationMin dk)")
     }
   }
 }
@@ -618,6 +821,15 @@ class VacationExpireReceiver : BroadcastReceiver() {
       } else {
         UltraSaverWidgetProvider.updateAll(appCtx)
       }
+    }
+  }
+}
+
+class EmergencyBreatherReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent?) {
+    val appCtx = context.applicationContext
+    runAsync {
+      MonitorScheduler.restoreEmergencyBreatherIfNeeded(appCtx, force = true)
     }
   }
 }

@@ -28,6 +28,12 @@ class AutoSaverTileService : TileService() {
   override fun onClick() {
     super.onClick()
     val next = !SaverPrefs.isAutoMonitorEnabled(this)
+    if (!next && SaverPrefs.getFocusLockMode(this) != 0) {
+      val s = AppStrings.fromContext(this)
+      android.widget.Toast.makeText(this, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+      updateTileAsync()
+      return
+    }
     SaverPrefs.setAutoMonitorEnabled(this, next)
     val appCtx = applicationContext
     BackgroundWork.run {

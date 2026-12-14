@@ -159,9 +159,28 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       val isVacation = SaverPrefs.isVacationMode(context)
       val triggeredToday = SaverPrefs.wasTriggeredToday(context)
       val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
-      val canSnooze = SaverPrefs.canSnoozeToday(context)
+      val canSnooze = SaverPrefs.canSnoozeToday(context) && SaverPrefs.getFocusLockMode(context) == 0
 
       val streakDays = if (hasAccess) SaverPrefs.getStoredStreakDays(context) else 0
+      val usageRatio = (todaySec.toFloat() / targetSec.toFloat()).coerceAtLeast(0f)
+      val samiraMood = CatMood.fromUsageRatio(usageRatio)
+      val showSamiraBadge = SaverPrefs.isWidgetShowSamiraBadge(context)
+      val samiraBadgeText = if (showSamiraBadge) {
+        val rankEmoji = StreakRankHelper.currentTier(streakDays)?.emoji ?: "🌱"
+        val moodEmoji = when (samiraMood) {
+          CatMood.HAPPY -> "😺 ${s.samiraMoodHappy}"
+          CatMood.ALERT -> "😼 ${s.samiraMoodAlert}"
+          CatMood.SLEEPY -> "😴 ${s.samiraMoodSleepy}"
+        }
+        val catLabel = SaverPrefs.getCatName(context).takeIf { it.isNotBlank() }?.let { "$it · " } ?: ""
+        "$rankEmoji $catLabel$moodEmoji"
+      } else null
+
+      val showNextCal = SaverPrefs.isWidgetShowNextCalendar(context)
+      val nextCalText = if (showNextCal && CalendarReminderHelper.hasCalendarPermission(context)) {
+        val nextRem = CalendarReminderHelper.findNextReminder(context)
+        nextRem?.let { "📅 ${CalendarReminderHelper.formatShortTime(it.eventStartMs)} · ${it.title}" }
+      } else null
       val focusScore = if (hasAccess && insights != null) {
         StreakRankHelper.computeFocusScore(
           elapsedSeconds = todaySec,
@@ -176,12 +195,18 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       val metaStr = if (focusScore != null) "🔥 $streakDays · ★ $focusScore" else null
 
       val usageStr = "${formatShort(todaySec, s)} / ${formatTarget(targetMin, s)}"
+      val activeProfile = SaverPrefs.getActiveQuickProfile(context)
+      val profileSuffix = when (activeProfile) {
+        1 -> " · ${s.profileFocus}"
+        2 -> " · ${s.profileTravel}"
+        else -> ""
+      }
       val badgeStr = when {
         isVacation -> s.statusFrozen
         triggeredToday -> s.statusDone
         isSnoozed -> s.statusSnoozed
-        autoEnabled -> s.statusActive
-        else -> s.statusWaiting
+        autoEnabled -> "${s.statusActive}$profileSuffix"
+        else -> "${s.statusWaiting}$profileSuffix"
       }
       val statusStr = when {
         !autoEnabled -> s.widgetOff
@@ -215,6 +240,12 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         context,
         103,
         Intent(context, AlertActionReceiver::class.java).setAction(NotificationHelper.ACTION_TOGGLE_POMODORO),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+      )
+      val cycleProfileIntent = PendingIntent.getBroadcast(
+        context,
+        104,
+        Intent(context, AlertActionReceiver::class.java).setAction(NotificationHelper.ACTION_CYCLE_WIDGET_PROFILE),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
 
@@ -258,6 +289,19 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         views.setProgressBar(R.id.widget_progress, 100, progressPct, false)
         views.setProgressBar(R.id.widget_progress_over, 100, 100, false)
 
+        val showExtraRow = (nextCalText != null) || (samiraBadgeText != null)
+        views.setViewVisibility(R.id.widget_extra_row, if (showExtraRow) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_calendar_next, if (nextCalText != null) View.VISIBLE else View.GONE)
+        if (nextCalText != null) {
+          views.setTextViewText(R.id.widget_calendar_next, nextCalText)
+          views.setTextColor(R.id.widget_calendar_next, style.metaColor)
+        }
+        views.setViewVisibility(R.id.widget_samira_badge, if (samiraBadgeText != null) View.VISIBLE else View.GONE)
+        if (samiraBadgeText != null) {
+          views.setTextViewText(R.id.widget_samira_badge, samiraBadgeText)
+          views.setTextColor(R.id.widget_samira_badge, style.titleColor)
+        }
+
         views.setInt(
           R.id.widget_pomodoro_btn,
           "setBackgroundResource",
@@ -283,6 +327,8 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_snooze_btn, s.snoozeBtnFmt(snoozeStep))
 
         views.setOnClickPendingIntent(R.id.widget_root, openIntent)
+        views.setOnClickPendingIntent(R.id.widget_badge, cycleProfileIntent)
+        views.setOnClickPendingIntent(R.id.widget_title, cycleProfileIntent)
         views.setOnClickPendingIntent(R.id.widget_pomodoro_btn, pomodoroIntent)
         views.setOnClickPendingIntent(R.id.widget_freeze_btn, freezeIntent)
         views.setOnClickPendingIntent(R.id.widget_snooze_btn, snoozeIntent)

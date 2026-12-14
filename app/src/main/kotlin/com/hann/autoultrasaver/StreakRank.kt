@@ -218,10 +218,19 @@ object StreakRankHelper {
       return StreakReconcileResult(streakDays = safeStored, consumedFreeze = true)
     }
 
-    // Day after a freeze shield protected yesterday: yesterday passed (safeRecent == 1),
-    // so extend the preserved storedDays by 1!
-    if (delta == 1 && safeRecent >= 1 && safeStored >= 1 && lastFreezeDate == storedDate) {
-      return StreakReconcileResult(streakDays = safeStored + 1, consumedFreeze = false)
+    // Days 1..5 after a freeze shield or recovery protected a missed day:
+    // UsageStats 6-day window still contains the single protected gap until recentHistoryStreak >= 6.
+    // As long as every elapsed day since lastFreezeDate passed (safeRecent >= daysSinceProtected),
+    // preserve and extend storedDays by delta so the streak never collapses on Day +2..+5!
+    if (delta != null && delta in 1..6 && safeRecent >= delta && safeStored >= 1 && lastFreezeDate.isNotBlank()) {
+      val daysFromProtectedToStored = daysBetweenDateKeys(lastFreezeDate, storedDate)
+      val daysFromProtectedToToday = daysBetweenDateKeys(lastFreezeDate, today)
+      if (daysFromProtectedToStored != null && daysFromProtectedToStored in 0..5 &&
+        daysFromProtectedToToday != null && daysFromProtectedToToday in 1..6 &&
+        safeRecent >= daysFromProtectedToToday
+      ) {
+        return StreakReconcileResult(streakDays = safeStored + delta, consumedFreeze = false)
+      }
     }
 
     val standard = reconcileStreak(storedDate, storedDays, today, recentHistoryStreak)
@@ -302,5 +311,35 @@ object StreakRankHelper {
     }
     val streakPoints = streakDays.coerceIn(0, 10).toFloat()
     return kotlin.math.round(usagePoints + unlockPoints + sessionPoints + streakPoints).toInt().coerceIn(0, 100)
+  }
+
+  data class StreakRecoveryStatus(
+    val isActive: Boolean,
+    val pendingStreakDays: Int,
+    val canClaimNow: Boolean
+  )
+
+  fun evaluateStreakRecovery(
+    pendingStreakDays: Int,
+    recoveryDate: String,
+    today: String,
+    elapsedSeconds: Long,
+    targetSeconds: Long,
+    pomodoroCompletedToday: Int
+  ): StreakRecoveryStatus {
+    if (pendingStreakDays < 2 || recoveryDate.isBlank()) {
+      return StreakRecoveryStatus(isActive = false, pendingStreakDays = 0, canClaimNow = false)
+    }
+    val delta = daysBetweenDateKeys(recoveryDate, today)
+    if (delta != 0) {
+      return StreakRecoveryStatus(isActive = false, pendingStreakDays = 0, canClaimNow = false)
+    }
+    val under75Pct = targetSeconds > 0L && elapsedSeconds <= (targetSeconds * 3L) / 4L
+    val canClaim = under75Pct || pomodoroCompletedToday >= 2
+    return StreakRecoveryStatus(
+      isActive = true,
+      pendingStreakDays = pendingStreakDays,
+      canClaimNow = canClaim
+    )
   }
 }

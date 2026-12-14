@@ -5,6 +5,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
@@ -13,20 +14,31 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+enum class AppCategoryBucket {
+  SOCIAL,
+  VIDEO,
+  GAME,
+  PRODUCTIVITY,
+  OTHER
+}
+
 data class TodayInsights(
   val totalSeconds: Long,
   val unlockCount: Int,
   val avgSessionMinutes: Int,
   val topApps: List<AppUsageItem>,
   val foregroundPackage: String?,
-  val hourlyBlocksMinutes: List<Int> = emptyList()
+  val hourlyBlocksMinutes: List<Int> = emptyList(),
+  val hourly24Minutes: List<Int> = emptyList(),
+  val categoryTotalsSeconds: Map<AppCategoryBucket, Long> = emptyMap()
 )
 
 data class TodaySnapshot(
   val totalSeconds: Long,
   val foregroundPackage: String?,
   val foregroundAppSeconds: Long = 0L,
-  val appSecondsMap: Map<String, Long> = emptyMap()
+  val appSecondsMap: Map<String, Long> = emptyMap(),
+  val unlockCount: Int = 0
 )
 
 data class MonthlyStats(
@@ -154,11 +166,15 @@ object UsageStatsHelper {
     var activePkg: String? = null
     var activeStart: Long? = null
     var lastForegroundPkg: String? = null
+    var unlocks = 0
 
     while (events.hasNextEvent()) {
       events.getNextEvent(event)
       val pkg = event.packageName
       when (event.eventType) {
+        UsageEvents.Event.KEYGUARD_HIDDEN -> {
+          unlocks += 1
+        }
         UsageEvents.Event.ACTIVITY_RESUMED -> {
           if (!isTransientOverlayPackage(pkg)) {
             lastForegroundPkg = pkg
@@ -218,7 +234,7 @@ object UsageStatsHelper {
     val totalSec = (totals.values.sum() / 1000L).coerceAtLeast(0L)
     val fgSec = if (lastForegroundPkg != null) ((totals[lastForegroundPkg] ?: 0L) / 1000L) else 0L
     val secMap = totals.mapValues { (_, ms) -> (ms / 1000L).coerceAtLeast(0L) }
-    return TodaySnapshot(totalSec, lastForegroundPkg, fgSec, secMap)
+    return TodaySnapshot(totalSec, lastForegroundPkg, fgSec, secMap, unlocks)
   }
 
   /**
@@ -241,6 +257,8 @@ object UsageStatsHelper {
     val totals = HashMap<String, Long>()
     val blockBounds = LongArray(7) { i -> startMs + i * 14_400_000L }
     val blockBuckets = LongArray(6)
+    val hourBounds = LongArray(25) { i -> startMs + i * 3_600_000L }
+    val hourBuckets = LongArray(24)
     var activePkg: String? = null
     var activeStart: Long? = null
     var lastForegroundPkg: String? = null
@@ -264,6 +282,7 @@ object UsageStatsHelper {
             if (diff in 1..14_400_000L) {
               totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
               addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, hourBounds, hourBuckets)
             }
           }
           if (pkg != null && !excluded.contains(pkg)) {
@@ -284,6 +303,7 @@ object UsageStatsHelper {
             if (diff in 1..14_400_000L) {
               totals[pkg] = (totals[pkg] ?: 0L) + diff
               addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, hourBounds, hourBuckets)
             }
             activePkg = null
             activeStart = null
@@ -299,6 +319,7 @@ object UsageStatsHelper {
             if (diff in 1..14_400_000L) {
               totals[prevPkg] = (totals[prevPkg] ?: 0L) + diff
               addSessionOverlapToBuckets(prevStart, event.timeStamp, blockBounds, blockBuckets)
+              addSessionOverlapToBuckets(prevStart, event.timeStamp, hourBounds, hourBuckets)
             }
             activePkg = null
             activeStart = null
@@ -314,6 +335,7 @@ object UsageStatsHelper {
       if (diff in 1..14_400_000L) {
         totals[remainingPkg] = (totals[remainingPkg] ?: 0L) + diff
         addSessionOverlapToBuckets(remainingStart, endMs, blockBounds, blockBuckets)
+        addSessionOverlapToBuckets(remainingStart, endMs, hourBounds, hourBuckets)
       }
     }
 
@@ -329,8 +351,70 @@ object UsageStatsHelper {
       .take(topLimit)
       .map { (pkg, ms) -> AppUsageItem(pkg, resolveAppLabel(pm, pkg), ms / 1000L) }
     val hourlyBlocks = blockBuckets.map { (it / 60_000L).toInt().coerceAtLeast(0) }
+    val hourly24 = hourBuckets.map { (it / 60_000L).toInt().coerceAtLeast(0) }
+    val catTotals = HashMap<AppCategoryBucket, Long>()
+    totals.forEach { (pkg, ms) ->
+      if (ms >= 5_000L) {
+        val bucket = resolveAppCategory(pm, pkg)
+        catTotals[bucket] = (catTotals[bucket] ?: 0L) + (ms / 1000L)
+      }
+    }
 
-    return TodayInsights(totalSec, unlocks, avgMin, topApps, lastForegroundPkg, hourlyBlocks)
+    return TodayInsights(
+      totalSeconds = totalSec,
+      unlockCount = unlocks,
+      avgSessionMinutes = avgMin,
+      topApps = topApps,
+      foregroundPackage = lastForegroundPkg,
+      hourlyBlocksMinutes = hourlyBlocks,
+      hourly24Minutes = hourly24,
+      categoryTotalsSeconds = catTotals
+    )
+  }
+
+  private val categoryCache = ConcurrentHashMap<String, AppCategoryBucket>()
+
+  private fun resolveAppCategory(pm: PackageManager, pkg: String): AppCategoryBucket {
+    categoryCache[pkg]?.let { return it }
+    val rawCat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        pm.getApplicationInfo(pkg, 0).category
+      } catch (_: Exception) {
+        ApplicationInfo.CATEGORY_UNDEFINED
+      }
+    } else {
+      -1
+    }
+    val bucket = classifyAppCategory(rawCat, pkg)
+    categoryCache[pkg] = bucket
+    return bucket
+  }
+
+  fun classifyAppCategory(category: Int, packageName: String): AppCategoryBucket {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      when (category) {
+        ApplicationInfo.CATEGORY_SOCIAL -> return AppCategoryBucket.SOCIAL
+        ApplicationInfo.CATEGORY_VIDEO,
+        ApplicationInfo.CATEGORY_AUDIO -> return AppCategoryBucket.VIDEO
+        ApplicationInfo.CATEGORY_GAME -> return AppCategoryBucket.GAME
+        ApplicationInfo.CATEGORY_PRODUCTIVITY -> return AppCategoryBucket.PRODUCTIVITY
+      }
+    }
+    val lower = packageName.lowercase(Locale.ROOT)
+    return when {
+      lower.contains("instagram") || lower.contains("whatsapp") || lower.contains("twitter") ||
+        lower.contains("facebook") || lower.contains("snapchat") || lower.contains("telegram") ||
+        lower.contains("discord") || lower.contains("reddit") || lower.contains("threads") -> AppCategoryBucket.SOCIAL
+      lower.contains("youtube") || lower.contains("tiktok") || lower.contains("musically") ||
+        lower.contains("netflix") || lower.contains("twitch") || lower.contains("spotify") ||
+        lower.contains("primevideo") -> AppCategoryBucket.VIDEO
+      lower.contains("game") || lower.contains("supercell") || lower.contains("pubg") ||
+        lower.contains("roblox") || lower.contains("minecraft") -> AppCategoryBucket.GAME
+      lower.contains("docs") || lower.contains("notion") || lower.contains("slack") ||
+        lower.contains("teams") || lower.contains("outlook") || lower.contains("calendar") ||
+        lower.contains("office") || lower.contains("obsidian") -> AppCategoryBucket.PRODUCTIVITY
+      else -> AppCategoryBucket.OTHER
+    }
   }
 
   fun getLast7DaysScreenTime(context: Context, todaySeconds: Long? = null): List<DailyUsageEntry> {
@@ -572,6 +656,12 @@ object UsageStatsHelper {
           }
         }
       }
+    }
+    val remainingStart = activeStart
+    val remainingPkg = activePkg
+    if (remainingStart != null && remainingPkg != null) {
+      val diff = endMs - remainingStart
+      if (diff in 1..14_400_000L) totals[remainingPkg] = (totals[remainingPkg] ?: 0L) + diff
     }
     val topPkg = totals.maxByOrNull { it.value }?.takeIf { it.value >= 10_000L }?.key ?: return null
     return resolveAppLabel(context.packageManager, topPkg)

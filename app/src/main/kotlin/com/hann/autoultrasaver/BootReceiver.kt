@@ -26,7 +26,9 @@ class BootReceiver : BroadcastReceiver() {
           MidnightScheduler.scheduleEveningSummary(appCtx)
           MonitorScheduler.reschedulePomodoroIfActive(appCtx)
           MonitorScheduler.rescheduleVacationExpiryIfActive(appCtx)
+          MonitorScheduler.rescheduleEmergencyBreatherIfActive(appCtx)
           CalendarReminderHelper.scheduleNextReminder(appCtx)
+          CalendarFocusHelper.evaluateAndSchedule(appCtx)
           if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
             MonitorScheduler.scheduleNextCheck(appCtx, 15_000L)
           }
@@ -34,7 +36,16 @@ class BootReceiver : BroadcastReceiver() {
         }
         Intent.ACTION_POWER_CONNECTED -> {
           if (UltraSaverAccessibilityService.instance != null) return@runAsync
+          val batt = SmartConditions.readBatterySnapshot(appCtx)
+          val overheatActive = SmartConditions.shouldTriggerChargingOverheat(
+            isCharging = true,
+            isTempEnabled = SaverPrefs.isTempThresholdEnabled(appCtx),
+            tempCelsius = batt.tempCelsius,
+            thresholdCelsius = SaverPrefs.getTempThresholdCelsius(appCtx),
+            overheatGuardEnabled = SaverPrefs.isChargingOverheatGuardEnabled(appCtx)
+          )
           if (SaverPrefs.isAutoDisableNormalOnCharge(appCtx) &&
+            !overheatActive &&
             UltraSaverAccessibilityService.isNormalBatterySaverActive(appCtx) &&
             !OemBatterySaver.isUltraSaverActive(appCtx)
           ) {

@@ -30,7 +30,6 @@ object BackupHelper {
       put("pauseWhileCharging", SaverPrefs.isPauseWhileCharging(context))
       put("pauseInCallOrNav", SaverPrefs.isPauseInCallOrNav(context))
       put("pauseOnBluetoothAudio", SaverPrefs.isPauseOnBluetoothAudio(context))
-      put("pauseOnMediaPlayback", SaverPrefs.isPauseOnMediaPlayback(context))
       put("streakFreezeEnabled", SaverPrefs.isStreakFreezeEnabled(context))
       put("showHomeStatsCard", SaverPrefs.isShowHomeStatsCard(context))
       put("showHomePomodoroCard", SaverPrefs.isShowHomePomodoroCard(context))
@@ -74,6 +73,13 @@ object BackupHelper {
       put("autoBackupEnabled", SaverPrefs.isAutoBackupEnabled(context))
       put("eveningSummaryEnabled", SaverPrefs.isEveningSummaryEnabled(context))
       put("eveningSummaryHour", SaverPrefs.getEveningSummaryHour(context))
+      put("morningSummaryEnabled", SaverPrefs.isMorningSummaryEnabled(context))
+      put("catName", SaverPrefs.getCatName(context))
+      put("calendarReminderEnabled", SaverPrefs.isCalendarReminderEnabled(context))
+      put("calendarReminderLeadMinutes", SaverPrefs.getCalendarReminderLeadMinutes(context))
+      put("calendarSelectedIds", JSONArray().apply { SaverPrefs.getCalendarSelectedIds(context).forEach { put(it) } })
+      put("calendarReminderSoundEnabled", SaverPrefs.isCalendarReminderSoundEnabled(context))
+      put("calendarReminderVibrateEnabled", SaverPrefs.isCalendarReminderVibrateEnabled(context))
       put("customCountdownMessage", SaverPrefs.getCustomCountdownMessage(context))
       put("breakWindowEnabled", SaverPrefs.isBreakWindowEnabled(context))
       put("breakStartHour", SaverPrefs.getBreakStartHour(context))
@@ -116,6 +122,47 @@ object BackupHelper {
       val arr = JSONArray()
       SaverPrefs.getExemptApps(context).forEach { arr.put(it) }
       put("exemptApps", arr)
+      put("mindfulPauseEnabled", SaverPrefs.isMindfulPauseEnabled(context))
+      put("mindfulPauseSeconds", SaverPrefs.getMindfulPauseSeconds(context))
+      put("mindfulPauseApps", JSONArray().apply { SaverPrefs.getMindfulPauseApps(context).forEach { put(it) } })
+      put("calendarFocusAutoEnabled", SaverPrefs.isCalendarFocusAutoEnabled(context))
+      put("calendarFocusMatchBusy", SaverPrefs.isCalendarFocusMatchBusy(context))
+      put("calendarFocusAutoDnd", SaverPrefs.isCalendarFocusAutoDnd(context))
+      put("calendarFocusAutoLock", SaverPrefs.isCalendarFocusAutoLock(context))
+      put("calendarReminderTtsEnabled", SaverPrefs.isCalendarReminderTtsEnabled(context))
+      put("samiraEquippedAccessories", JSONArray().apply { SaverPrefs.getSamiraEquippedAccessories(context).forEach { put(it) } })
+      put("pomodoroAutoDndEnabled", SaverPrefs.isPomodoroAutoDndEnabled(context))
+      put("widgetShowNextCalendar", SaverPrefs.isWidgetShowNextCalendar(context))
+      put("widgetShowSamiraBadge", SaverPrefs.isWidgetShowSamiraBadge(context))
+      put("uiDensity", SaverPrefs.getUiDensity(context))
+      put("customAccentColor", SaverPrefs.getCustomAccentColor(context))
+      put("chargingOverheatGuardEnabled", SaverPrefs.isChargingOverheatGuardEnabled(context))
+      put("survivalPackEnabled", SaverPrefs.isSurvivalPackEnabled(context))
+      put("survivalPackApps", JSONArray().apply { SaverPrefs.getSurvivalPackApps(context).forEach { put(it) } })
+      put("mobileDataRuleEnabled", SaverPrefs.isMobileDataRuleEnabled(context))
+      put("mobileDataProfileIndex", SaverPrefs.getMobileDataProfileIndex(context))
+      put("roamingRuleEnabled", SaverPrefs.isRoamingRuleEnabled(context))
+      put("roamingProfileIndex", SaverPrefs.getRoamingProfileIndex(context))
+      put("unplugBudgetPromptEnabled", SaverPrefs.isUnplugBudgetPromptEnabled(context))
+      put("sleepGateEnabled", SaverPrefs.isSleepGateEnabled(context))
+      put("sleepGateHour", SaverPrefs.getSleepGateHour(context))
+      put("sleepGateMinute", SaverPrefs.getSleepGateMinute(context))
+      put("unlockBudgetEnabled", SaverPrefs.isUnlockBudgetEnabled(context))
+      put("unlockBudgetLimit", SaverPrefs.getUnlockBudgetLimit(context))
+      put("reclaimedMinutesTotal", SaverPrefs.getReclaimedMinutesTotal(context))
+      put("calendarFocusBufferMinutes", SaverPrefs.getCalendarFocusBufferMinutes(context))
+      put("calendarFocusCustomKeywords", JSONArray().apply { SaverPrefs.getCalendarFocusCustomKeywords(context).forEach { put(it) } })
+      put("calendarFocusExcludeKeywords", JSONArray().apply { SaverPrefs.getCalendarFocusExcludeKeywords(context).forEach { put(it) } })
+      put("calendarFocusSoftExitEnabled", SaverPrefs.isCalendarFocusSoftExitEnabled(context))
+      put("perDayTargetsEnabled", SaverPrefs.isPerDayTargetsEnabled(context))
+      val perDayObj = JSONObject()
+      SaverPrefs.getPerDayTargetMinutes(context).forEach { (d, m) -> perDayObj.put(d.toString(), m) }
+      put("perDayTargetMinutes", perDayObj)
+      put("pawPoints", SaverPrefs.getPawPoints(context))
+      put("purchasedSamiraItems", JSONArray().apply { SaverPrefs.getPurchasedSamiraItems(context).forEach { put(it) } })
+      put("bonusStreakFreezes", SaverPrefs.getBonusStreakFreezes(context))
+      put("minimalistFocusView", SaverPrefs.isMinimalistFocusView(context))
+      put("homeCardOrder", JSONArray().apply { SaverPrefs.getHomeCardOrder(context).forEach { put(it) } })
     }
     return json.toString(2)
   }
@@ -196,7 +243,6 @@ object BackupHelper {
     optBooleanSafe(json, "pauseWhileCharging")?.let { SaverPrefs.setPauseWhileCharging(context, it) }
     optBooleanSafe(json, "pauseInCallOrNav")?.let { SaverPrefs.setPauseInCallOrNav(context, it) }
     optBooleanSafe(json, "pauseOnBluetoothAudio")?.let { SaverPrefs.setPauseOnBluetoothAudio(context, it) }
-    optBooleanSafe(json, "pauseOnMediaPlayback")?.let { SaverPrefs.setPauseOnMediaPlayback(context, it) }
     optBooleanSafe(json, "streakFreezeEnabled")?.let { SaverPrefs.setStreakFreezeEnabled(context, it) }
     optBooleanSafe(json, "showHomeStatsCard")?.let { SaverPrefs.setShowHomeStatsCard(context, it) }
     optBooleanSafe(json, "showHomePomodoroCard")?.let { SaverPrefs.setShowHomePomodoroCard(context, it) }
@@ -264,6 +310,22 @@ object BackupHelper {
     optBooleanSafe(json, "autoBackupEnabled")?.let { SaverPrefs.setAutoBackupEnabled(context, it) }
     optBooleanSafe(json, "eveningSummaryEnabled")?.let { SaverPrefs.setEveningSummaryEnabled(context, it) }
     optIntSafe(json, "eveningSummaryHour")?.let { SaverPrefs.setEveningSummaryHour(context, it) }
+    optBooleanSafe(json, "morningSummaryEnabled")?.let { SaverPrefs.setMorningSummaryEnabled(context, it) }
+    if (json.has("catName") && !json.isNull("catName")) {
+      SaverPrefs.setCatName(context, json.optString("catName", ""))
+    }
+    optBooleanSafe(json, "calendarReminderEnabled")?.let { SaverPrefs.setCalendarReminderEnabled(context, it) }
+    optIntSafe(json, "calendarReminderLeadMinutes")?.let { SaverPrefs.setCalendarReminderLeadMinutes(context, it) }
+    json.optJSONArray("calendarSelectedIds")?.let { calArr ->
+      val calSet = mutableSetOf<String>()
+      for (i in 0 until calArr.length()) {
+        val id = calArr.optString(i, "")
+        if (id.isNotBlank()) calSet.add(id)
+      }
+      SaverPrefs.setCalendarSelectedIds(context, calSet)
+    }
+    optBooleanSafe(json, "calendarReminderSoundEnabled")?.let { SaverPrefs.setCalendarReminderSoundEnabled(context, it) }
+    optBooleanSafe(json, "calendarReminderVibrateEnabled")?.let { SaverPrefs.setCalendarReminderVibrateEnabled(context, it) }
     if (json.has("customCountdownMessage") && !json.isNull("customCountdownMessage")) {
       SaverPrefs.setCustomCountdownMessage(context, json.optString("customCountdownMessage", ""))
     }
@@ -314,6 +376,104 @@ object BackupHelper {
         )
       }
       SaverPrefs.setWifiRules(context, rules)
+    }
+    optBooleanSafe(json, "mindfulPauseEnabled")?.let { SaverPrefs.setMindfulPauseEnabled(context, it) }
+    optIntSafe(json, "mindfulPauseSeconds")?.let { SaverPrefs.setMindfulPauseSeconds(context, it) }
+    json.optJSONArray("mindfulPauseApps")?.let { mpArr ->
+      val mpSet = mutableSetOf<String>()
+      for (i in 0 until mpArr.length()) {
+        val pkg = mpArr.optString(i, "")
+        if (pkg.isNotBlank()) mpSet.add(pkg)
+      }
+      SaverPrefs.setMindfulPauseApps(context, mpSet)
+    }
+    optBooleanSafe(json, "calendarFocusAutoEnabled")?.let { SaverPrefs.setCalendarFocusAutoEnabled(context, it) }
+    optBooleanSafe(json, "calendarFocusMatchBusy")?.let { SaverPrefs.setCalendarFocusMatchBusy(context, it) }
+    optBooleanSafe(json, "calendarFocusAutoDnd")?.let { SaverPrefs.setCalendarFocusAutoDnd(context, it) }
+    optBooleanSafe(json, "calendarFocusAutoLock")?.let { SaverPrefs.setCalendarFocusAutoLock(context, it) }
+    optBooleanSafe(json, "calendarReminderTtsEnabled")?.let { SaverPrefs.setCalendarReminderTtsEnabled(context, it) }
+    json.optJSONArray("samiraEquippedAccessories")?.let { accArr ->
+      val accSet = mutableSetOf<String>()
+      for (i in 0 until accArr.length()) {
+        val id = accArr.optString(i, "")
+        if (id.isNotBlank()) accSet.add(id)
+      }
+      SaverPrefs.setSamiraEquippedAccessories(context, accSet)
+    }
+    optBooleanSafe(json, "pomodoroAutoDndEnabled")?.let { SaverPrefs.setPomodoroAutoDndEnabled(context, it) }
+    optBooleanSafe(json, "widgetShowNextCalendar")?.let { SaverPrefs.setWidgetShowNextCalendar(context, it) }
+    optBooleanSafe(json, "widgetShowSamiraBadge")?.let { SaverPrefs.setWidgetShowSamiraBadge(context, it) }
+    optIntSafe(json, "uiDensity")?.let { SaverPrefs.setUiDensity(context, it) }
+    optIntSafe(json, "customAccentColor")?.let { SaverPrefs.setCustomAccentColor(context, it) }
+    optBooleanSafe(json, "chargingOverheatGuardEnabled")?.let { SaverPrefs.setChargingOverheatGuardEnabled(context, it) }
+    optBooleanSafe(json, "survivalPackEnabled")?.let { SaverPrefs.setSurvivalPackEnabled(context, it) }
+    json.optJSONArray("survivalPackApps")?.let { arr ->
+      val set = mutableSetOf<String>()
+      for (i in 0 until arr.length()) {
+        val pkg = arr.optString(i, "")
+        if (pkg.isNotBlank()) set.add(pkg)
+      }
+      SaverPrefs.setSurvivalPackApps(context, set)
+    }
+    optBooleanSafe(json, "mobileDataRuleEnabled")?.let { SaverPrefs.setMobileDataRuleEnabled(context, it) }
+    optIntSafe(json, "mobileDataProfileIndex")?.let { SaverPrefs.setMobileDataProfileIndex(context, it) }
+    optBooleanSafe(json, "roamingRuleEnabled")?.let { SaverPrefs.setRoamingRuleEnabled(context, it) }
+    optIntSafe(json, "roamingProfileIndex")?.let { SaverPrefs.setRoamingProfileIndex(context, it) }
+    optBooleanSafe(json, "unplugBudgetPromptEnabled")?.let { SaverPrefs.setUnplugBudgetPromptEnabled(context, it) }
+    optBooleanSafe(json, "sleepGateEnabled")?.let { SaverPrefs.setSleepGateEnabled(context, it) }
+    val sgHour = optIntSafe(json, "sleepGateHour")
+    val sgMin = optIntSafe(json, "sleepGateMinute")
+    if (sgHour != null || sgMin != null) {
+      SaverPrefs.setSleepGateTime(
+        context,
+        sgHour ?: SaverPrefs.getSleepGateHour(context),
+        sgMin ?: SaverPrefs.getSleepGateMinute(context)
+      )
+    }
+    optBooleanSafe(json, "unlockBudgetEnabled")?.let { SaverPrefs.setUnlockBudgetEnabled(context, it) }
+    optIntSafe(json, "unlockBudgetLimit")?.let { SaverPrefs.setUnlockBudgetLimit(context, it) }
+    optIntSafe(json, "reclaimedMinutesTotal")?.let { targetRec ->
+      val diff = targetRec - SaverPrefs.getReclaimedMinutesTotal(context)
+      if (diff > 0) SaverPrefs.addReclaimedMinutes(context, diff)
+    }
+    optIntSafe(json, "calendarFocusBufferMinutes")?.let { SaverPrefs.setCalendarFocusBufferMinutes(context, it) }
+    json.optJSONArray("calendarFocusCustomKeywords")?.let { arr ->
+      val list = (0 until arr.length()).mapNotNull { arr.optString(it, "").takeIf { s -> s.isNotBlank() } }
+      SaverPrefs.setCalendarFocusCustomKeywords(context, list)
+    }
+    json.optJSONArray("calendarFocusExcludeKeywords")?.let { arr ->
+      val list = (0 until arr.length()).mapNotNull { arr.optString(it, "").takeIf { s -> s.isNotBlank() } }
+      SaverPrefs.setCalendarFocusExcludeKeywords(context, list)
+    }
+    optBooleanSafe(json, "calendarFocusSoftExitEnabled")?.let { SaverPrefs.setCalendarFocusSoftExitEnabled(context, it) }
+    optBooleanSafe(json, "perDayTargetsEnabled")?.let { SaverPrefs.setPerDayTargetsEnabled(context, it, knownTodaySec) }
+    json.optJSONObject("perDayTargetMinutes")?.let { obj ->
+      val map = mutableMapOf<Int, Int>()
+      obj.keys().forEach { k ->
+        val day = k.toIntOrNull()
+        val min = obj.optInt(k, 0)
+        if (day != null && min in 1..360) map[day] = min
+      }
+      SaverPrefs.setPerDayTargetMinutes(context, map, knownTodaySec)
+    }
+    optIntSafe(json, "pawPoints")?.let { pts ->
+      val diff = pts - SaverPrefs.getPawPoints(context)
+      if (diff > 0) SaverPrefs.addPawPoints(context, diff)
+    }
+    json.optJSONArray("purchasedSamiraItems")?.let { arr ->
+      for (i in 0 until arr.length()) {
+        val id = arr.optString(i, "")
+        if (id.isNotBlank()) SaverPrefs.addPurchasedSamiraItem(context, id)
+      }
+    }
+    optIntSafe(json, "bonusStreakFreezes")?.let { targetFreezes ->
+      val diff = targetFreezes - SaverPrefs.getBonusStreakFreezes(context)
+      if (diff > 0) SaverPrefs.addBonusStreakFreeze(context, diff)
+    }
+    optBooleanSafe(json, "minimalistFocusView")?.let { SaverPrefs.setMinimalistFocusView(context, it) }
+    json.optJSONArray("homeCardOrder")?.let { arr ->
+      val list = (0 until arr.length()).mapNotNull { arr.optString(it, "").takeIf { s -> s.isNotBlank() } }
+      if (list.isNotEmpty()) SaverPrefs.setHomeCardOrder(context, list)
     }
     return true
   }

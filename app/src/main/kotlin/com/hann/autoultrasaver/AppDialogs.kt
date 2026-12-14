@@ -12,7 +12,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -37,6 +36,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.graphics.drawable.toBitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -134,7 +134,7 @@ internal fun FeedbackDialog(onDismiss: () -> Unit) {
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
           ) {
-            Text(s.feedbackSendGitHub, maxLines = 1)
+            Text(s.feedbackSendGitHub, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           OutlinedButton(
             onClick = {
@@ -150,7 +150,7 @@ internal fun FeedbackDialog(onDismiss: () -> Unit) {
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
           ) {
-            Text(s.feedbackSendEmail, maxLines = 1)
+            Text(s.feedbackSendEmail, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
@@ -319,11 +319,12 @@ internal fun ConditionSimulatorDialog(state: TrackerUiState, onDismiss: () -> Un
         HealthRow(s.healthAcc, state.saverMode == 1 || state.isAccessibilityEnabled)
         HorizontalDivider()
         val block = liveBlock
+        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         Text(
           text = if (block == null) s.simulatorReady else s.simulatorBlockedFmt(block),
           style = MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.SemiBold,
-          color = if (block == null) EmeraldPrimary else Color(0xFFD97706)
+          color = if (block == null) MaterialTheme.colorScheme.primary else if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
         )
       }
     },
@@ -436,7 +437,10 @@ internal fun AppUsageDetailDialog(
       }
     },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text(if (days == 7) s.appDetailLast7Days else s.appDetailLast30Days, style = MaterialTheme.typography.labelLarge)
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -754,7 +758,7 @@ internal fun WifiRulesDialog(
             },
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-          ) { Text(s.wifiUseCurrentBtn, maxLines = 1) }
+          ) { Text(s.wifiUseCurrentBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           listOf(0 to s.profileNormal, 1 to s.profileFocus, 2 to s.profileTravel).forEach { (idx, label) ->
@@ -1321,8 +1325,9 @@ internal fun HealthRow(
     onClick != null -> "${s.healthMissing} →"
     else -> s.healthMissing
   }
+  val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val statusColor = when {
-    ok -> EmeraldPrimary
+    ok -> if (isDarkSurface) Color(0xFF34D399) else Color(0xFF047857)
     isOptional -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.error
   }
@@ -1440,30 +1445,45 @@ internal fun RankTiersDialog(
   streakFreezeEnabled: Boolean = true,
   freezesLeft: Int = StreakRankHelper.MAX_FREEZES_PER_MONTH,
   catName: String = "",
+  equippedAccessoryIds: Set<String> = SamiraAccessory.defaultIds,
+  pawPoints: Int = 0,
+  purchasedItemIds: Set<String> = emptySet(),
   onSaveCatName: (String) -> Unit = {},
+  onToggleAccessory: (SamiraAccessory) -> Unit = {},
+  onPurchaseAccessory: (SamiraAccessory) -> Unit = {},
+  onBuyExtraFreeze: () -> Unit = {},
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
   val s = LocalAppStrings.current
   val current = StreakRankHelper.currentTier(streakDays)
   val currentLevel = current?.level ?: 0
-  val currentSpec = remember(currentLevel) { StreakRankHelper.visualSpec(currentLevel) }
+  var previewLevel by remember { mutableStateOf<Int?>(null) }
+  val displayLevel = previewLevel ?: currentLevel
+  val displaySpec = remember(displayLevel) { StreakRankHelper.visualSpec(displayLevel) }
   val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val heroBgBrush = remember(currentLevel, isDarkSurface) {
+  val heroBgBrush = remember(displayLevel, isDarkSurface) {
     Brush.linearGradient(
       listOf(
-        Color(if (isDarkSurface) currentSpec.darkBgStartArgb else currentSpec.lightBgStartArgb),
-        Color(if (isDarkSurface) currentSpec.darkBgEndArgb else currentSpec.lightBgEndArgb)
+        Color(if (isDarkSurface) displaySpec.darkBgStartArgb else displaySpec.lightBgStartArgb),
+        Color(if (isDarkSurface) displaySpec.darkBgEndArgb else displaySpec.lightBgEndArgb)
       )
     )
   }
-  val heroBorderBrush = remember(currentLevel) {
-    Brush.linearGradient(listOf(Color(currentSpec.frameStartArgb), Color(currentSpec.frameEndArgb)))
+  val heroBorderBrush = remember(displayLevel) {
+    Brush.linearGradient(listOf(Color(displaySpec.frameStartArgb), Color(displaySpec.frameEndArgb)))
   }
   var tapCount by remember { mutableIntStateOf(0) }
   val headerScale = remember { Animatable(0.95f) }
   LaunchedEffect(Unit) {
     headerScale.animateTo(1f, animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow))
+  }
+  val activeAccessories = remember(equippedAccessoryIds, purchasedItemIds, displayLevel, previewLevel) {
+    if (previewLevel != null && previewLevel != currentLevel) {
+      SamiraWardrobe.unlockedAccessories(displayLevel, purchasedItemIds)
+    } else {
+      SamiraWardrobe.resolveVisibleAccessories(displayLevel, equippedAccessoryIds, purchasedIds = purchasedItemIds)
+    }
   }
   AlertDialog(
     shape = RoundedCornerShape(24.dp),
@@ -1473,12 +1493,18 @@ internal fun RankTiersDialog(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        RankEmblemBadge(rankLevel = currentLevel, size = 28.dp)
+        RankEmblemBadge(rankLevel = displayLevel, size = 28.dp)
         Text(s.rankDialogTitle, fontWeight = FontWeight.Bold)
       }
     },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      var nameDraft by remember(catName) { mutableStateOf(catName) }
+      LazyColumn(
+        modifier = Modifier.heightIn(max = 460.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        item(key = "rank_header_and_wardrobe") {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
           shape = RoundedCornerShape(18.dp),
           color = Color.Transparent,
@@ -1492,13 +1518,13 @@ internal fun RankTiersDialog(
         ) {
           Box(modifier = Modifier.fillMaxWidth().background(heroBgBrush)) {
             RankShimmerSweep(
-              shimmerColor = Color(currentSpec.glowArgb),
+              shimmerColor = Color(displaySpec.glowArgb),
               cornerRadius = 18.dp,
               modifier = Modifier.matchParentSize()
             )
             RankSparkleAura(
-              sparkleColor = if (isDarkSurface) Color(currentSpec.glowArgb) else Color(currentSpec.lightTitleArgb),
-              rankLevel = currentLevel,
+              sparkleColor = if (isDarkSurface) Color(displaySpec.glowArgb) else Color(displaySpec.lightTitleArgb),
+              rankLevel = displayLevel,
               cornerRadius = 18.dp,
               modifier = Modifier.matchParentSize()
             )
@@ -1508,7 +1534,7 @@ internal fun RankTiersDialog(
               horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
               RankCatMascot(
-                rankLevel = currentLevel,
+                rankLevel = displayLevel,
                 accentColor = accentColor,
                 modifier = Modifier
                   .clip(RoundedCornerShape(16.dp))
@@ -1520,10 +1546,25 @@ internal fun RankTiersDialog(
                   },
                 size = 76.dp,
                 mood = mood,
-                tapTrigger = tapCount
+                tapTrigger = tapCount,
+                equippedAccessories = activeAccessories
               )
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (catName.isNotBlank()) {
+                if (previewLevel != null && previewLevel != currentLevel) {
+                  Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accentColor.copy(alpha = 0.22f),
+                    modifier = Modifier.clickable { previewLevel = null }
+                  ) {
+                    Text(
+                      text = "${s.wardrobePreviewLabel} • ${s.wardrobeResetPreview}",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = if (isDarkSurface) Color.White else Color(0xFF0F172A),
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                  }
+                } else if (catName.isNotBlank()) {
                   Text(
                     text = "🐾 $catName",
                     style = MaterialTheme.typography.labelLarge,
@@ -1535,12 +1576,12 @@ internal fun RankTiersDialog(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                  RankEmblemBadge(rankLevel = currentLevel, size = 22.dp)
+                  RankEmblemBadge(rankLevel = displayLevel, size = 22.dp)
                   Text(
-                    text = StreakRankHelper.tierName(currentLevel, s),
+                    text = StreakRankHelper.tierName(displayLevel, s),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isDarkSurface) Color(currentSpec.frameEndArgb) else Color(currentSpec.lightTitleArgb),
+                    color = if (isDarkSurface) Color(displaySpec.frameEndArgb) else Color(displaySpec.lightTitleArgb),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -1554,7 +1595,7 @@ internal fun RankTiersDialog(
                   Text(
                     text = s.streakFreezeLeftFmt(freezesLeft),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isDarkSurface) Color(currentSpec.glowArgb) else Color(currentSpec.lightTitleArgb),
+                    color = if (isDarkSurface) Color(displaySpec.glowArgb) else Color(displaySpec.lightTitleArgb),
                     fontWeight = FontWeight.SemiBold
                   )
                 }
@@ -1562,7 +1603,115 @@ internal fun RankTiersDialog(
             }
           }
         }
-        var nameDraft by remember(catName) { mutableStateOf(catName) }
+        // Samira Wardrobe & Accessory Workshop + Paw Points Shop
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = s.wardrobeTitle,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+          )
+          Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = accentColor.copy(alpha = 0.14f)
+          ) {
+            Text(
+              text = s.pawPointsBalanceFmt(pawPoints),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = accentColor,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          SamiraAccessory.entries.forEach { acc ->
+            val unlocked = SamiraWardrobe.isUnlocked(acc, currentLevel, purchasedItemIds)
+            val equipped = acc.id in equippedAccessoryIds
+            val accLabel = when (acc) {
+              SamiraAccessory.COLLAR -> s.wardrobeCollar
+              SamiraAccessory.CAPE -> s.wardrobeCape
+              SamiraAccessory.DIAMOND -> s.wardrobeDiamond
+              SamiraAccessory.CROWN -> s.wardrobeCrown
+              SamiraAccessory.SCARF -> s.wardrobeScarf
+              SamiraAccessory.BOOK -> s.wardrobeBook
+              SamiraAccessory.SUNGLASSES -> s.wardrobeSunglasses
+            }
+            val labelText = when {
+              unlocked -> accLabel
+              acc.pawCost > 0 -> "$accLabel · ${s.wardrobeBuyFmt(acc.pawCost)}"
+              else -> "🔒 $accLabel (${s.wardrobeLockedRankFmt(acc.unlockRankLevel)})"
+            }
+            FilterChip(
+              selected = unlocked && equipped,
+              onClick = {
+                if (unlocked) {
+                  previewLevel = null
+                  onToggleAccessory(acc)
+                } else if (acc.pawCost > 0) {
+                  if (pawPoints >= acc.pawCost) {
+                    onPurchaseAccessory(acc)
+                  } else {
+                    Toast.makeText(
+                      context,
+                      "${acc.pawCost} 🐾 (${s.pawPointsBalanceFmt(pawPoints)})",
+                      Toast.LENGTH_SHORT
+                    ).show()
+                  }
+                } else {
+                  previewLevel = acc.unlockRankLevel
+                }
+              },
+              label = {
+                Text(
+                  text = labelText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = MaterialTheme.typography.labelSmall
+                )
+              }
+            )
+          }
+        }
+        // Extra Streak Freeze purchase with Paw Points
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(s.wardrobeExtraFreezeTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+              Text(
+                s.wardrobeExtraFreezeSubFmt(SamiraWardrobe.EXTRA_FREEZE_PAW_COST),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            FilledTonalButton(
+              onClick = onBuyExtraFreeze,
+              enabled = pawPoints >= SamiraWardrobe.EXTRA_FREEZE_PAW_COST,
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+              Text("${SamiraWardrobe.EXTRA_FREEZE_PAW_COST} 🐾", style = MaterialTheme.typography.labelSmall)
+            }
+          }
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1580,20 +1729,25 @@ internal fun RankTiersDialog(
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-          ) { Text(s.saveBtn, maxLines = 1) }
+          ) { Text(s.saveBtn, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         HorizontalDivider()
-        LazyColumn(modifier = Modifier.heightIn(max = 310.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-          items(StreakRankHelper.tiers, key = { it.level }) { tier ->
+          }
+        }
+        items(StreakRankHelper.tiers, key = { it.level }) { tier ->
             val unlocked = streakDays >= tier.minDays
             val isCurrent = current?.level == tier.level
+            val isPreviewing = previewLevel == tier.level
             val tierSpec = remember(tier.level) { StreakRankHelper.visualSpec(tier.level) }
             val rowBg = when {
+              isPreviewing -> accentColor.copy(alpha = if (isDarkSurface) 0.28f else 0.16f)
               isCurrent -> Color(tierSpec.primaryArgb).copy(alpha = if (isDarkSurface) 0.22f else 0.14f)
               unlocked -> Color(tierSpec.primaryArgb).copy(alpha = if (isDarkSurface) 0.12f else 0.08f)
               else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
             }
-            val rowBorder = if (isCurrent) {
+            val rowBorder = if (isPreviewing) {
+              BorderStroke(1.5.dp, accentColor)
+            } else if (isCurrent) {
               BorderStroke(1.2.dp, Color(tierSpec.frameEndArgb).copy(alpha = 0.75f))
             } else if (unlocked) {
               BorderStroke(0.8.dp, Color(tierSpec.frameStartArgb).copy(alpha = 0.35f))
@@ -1602,7 +1756,12 @@ internal fun RankTiersDialog(
             Surface(
               shape = RoundedCornerShape(14.dp),
               color = rowBg,
-              border = rowBorder
+              border = rowBorder,
+              modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  previewLevel = if (previewLevel == tier.level) null else tier.level
+                }
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1618,7 +1777,7 @@ internal fun RankTiersDialog(
                     rankLevel = tier.level,
                     size = 34.dp,
                     unlocked = unlocked,
-                    animated = isCurrent
+                    animated = isCurrent || isPreviewing
                   )
                   Column {
                     Text(
@@ -1635,12 +1794,102 @@ internal fun RankTiersDialog(
                   }
                 }
                 Text(
-                  text = if (unlocked) "✓" else "${streakDays}/${tier.minDays}",
+                  text = if (isPreviewing) "👁" else if (unlocked) "✓" else "${streakDays}/${tier.minDays}",
                   style = MaterialTheme.typography.labelMedium,
                   fontWeight = FontWeight.Bold,
-                  color = if (unlocked) {
+                  color = if (unlocked || isPreviewing) {
                     if (isDarkSurface) Color(tierSpec.frameEndArgb) else Color(tierSpec.lightTitleArgb)
                   } else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+          }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+  )
+}
+
+@Composable
+internal fun MindfulPauseAppsPickerDialog(
+  initialSelected: Set<String>,
+  titleOverride: String? = null,
+  onSave: (Set<String>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var apps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+  var loading by remember { mutableStateOf(true) }
+  var query by remember { mutableStateOf("") }
+  var selected by remember { mutableStateOf(initialSelected) }
+
+  LaunchedEffect(Unit) {
+    apps = withContext(Dispatchers.IO) { UsageStatsHelper.getInstalledLaunchableApps(context) }
+    loading = false
+  }
+
+  val filtered = remember(apps, query) {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) apps else apps.filter {
+      it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+    }
+  }
+
+  AlertDialog(
+    shape = RoundedCornerShape(24.dp),
+    onDismissRequest = onDismiss,
+    title = { Text(titleOverride ?: s.mindfulPauseAppsTitle, fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = query,
+          onValueChange = { query = it },
+          placeholder = { Text(s.searchAppHint) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+        if (loading) {
+          Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+          }
+        } else if (filtered.isEmpty()) {
+          Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+            Text(
+              text = s.searchNoResults,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        } else {
+          LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+            items(filtered, key = { it.packageName }) { app ->
+              val isChecked = app.packageName in selected
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                  }
+                  .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Checkbox(
+                  checked = isChecked,
+                  onCheckedChange = { checked ->
+                    selected = if (checked) selected + app.packageName else selected - app.packageName
+                  }
+                )
+                Spacer(Modifier.width(6.dp))
+                AppIconImage(packageName = app.packageName, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                  text = app.appName,
+                  style = MaterialTheme.typography.bodyMedium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f)
                 )
               }
             }
@@ -1648,7 +1897,109 @@ internal fun RankTiersDialog(
         }
       }
     },
-    confirmButton = { TextButton(onClick = onDismiss) { Text(s.close) } }
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    confirmButton = {
+      Button(onClick = { onSave(selected); onDismiss() }) { Text(s.saveBtn) }
+    }
+  )
+}
+
+@Composable
+internal fun CustomAccentColorDialog(
+  initialArgb: Int,
+  onApply: (Int) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val s = LocalAppStrings.current
+  val initColor = remember(initialArgb) { Color(initialArgb) }
+  var red by remember(initialArgb) { mutableFloatStateOf(initColor.red * 255f) }
+  var green by remember(initialArgb) { mutableFloatStateOf(initColor.green * 255f) }
+  var blue by remember(initialArgb) { mutableFloatStateOf(initColor.blue * 255f) }
+
+  val currentColor = Color(
+    red = (red / 255f).coerceIn(0f, 1f),
+    green = (green / 255f).coerceIn(0f, 1f),
+    blue = (blue / 255f).coerceIn(0f, 1f),
+    alpha = 1f
+  )
+  val onCurrentColor = if (currentColor.luminance() > 0.52f) Color(0xFF0B0F17) else Color.White
+
+  val presets = remember {
+    listOf(
+      Color(0xFFE11D48), // Rose
+      Color(0xFF0D9488), // Teal
+      Color(0xFF4F46E5), // Indigo
+      Color(0xFFD97706), // Amber
+      Color(0xFFDB2777), // Pink
+      Color(0xFF0284C7), // Sky
+      Color(0xFF16A34A), // Green
+      Color(0xFF9333EA)  // Violet
+    )
+  }
+
+  AlertDialog(
+    shape = RoundedCornerShape(24.dp),
+    onDismissRequest = onDismiss,
+    title = { Text(s.customAccentDialogTitle, fontWeight = FontWeight.Bold) },
+    text = {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = currentColor,
+          modifier = Modifier.fillMaxWidth().height(54.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text(
+              text = "#${Integer.toHexString(currentColor.toArgb()).uppercase().takeLast(6)}",
+              color = onCurrentColor,
+              fontWeight = FontWeight.Bold,
+              style = MaterialTheme.typography.titleMedium
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          presets.forEach { preset ->
+            Box(
+              modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(preset)
+                .clickable {
+                  red = preset.red * 255f
+                  green = preset.green * 255f
+                  blue = preset.blue * 255f
+                }
+            )
+          }
+        }
+        Column {
+          Text("R: ${red.toInt()}", style = MaterialTheme.typography.labelSmall)
+          Slider(value = red, onValueChange = { red = it }, valueRange = 0f..255f)
+          Text("G: ${green.toInt()}", style = MaterialTheme.typography.labelSmall)
+          Slider(value = green, onValueChange = { green = it }, valueRange = 0f..255f)
+          Text("B: ${blue.toInt()}", style = MaterialTheme.typography.labelSmall)
+          Slider(value = blue, onValueChange = { blue = it }, valueRange = 0f..255f)
+        }
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    confirmButton = {
+      Button(
+        onClick = {
+          onApply(currentColor.toArgb())
+          onDismiss()
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = currentColor, contentColor = onCurrentColor)
+      ) {
+        Text(s.customAccentApplyBtn)
+      }
+    }
   )
 }
 
@@ -1658,7 +2009,8 @@ internal fun showSystemBiometricPrompt(
   subtitle: String,
   cancelLabel: String,
   onSuccess: () -> Unit,
-  onUnavailable: () -> Unit
+  onUnavailable: () -> Unit,
+  onDismiss: () -> Unit = {}
 ) {
   try {
     val bm = context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
@@ -1672,6 +2024,7 @@ internal fun showSystemBiometricPrompt(
       bm?.canAuthenticate()
     }
     if (canAuth != android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+      onDismiss()
       onUnavailable()
       return
     }
@@ -1684,7 +2037,7 @@ internal fun showSystemBiometricPrompt(
           android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
       )
     } else {
-      builder.setNegativeButton(cancelLabel, context.mainExecutor) { _, _ -> }
+      builder.setNegativeButton(cancelLabel, context.mainExecutor) { _, _ -> onDismiss() }
     }
     builder.build().authenticate(
       android.os.CancellationSignal(),
@@ -1693,11 +2046,146 @@ internal fun showSystemBiometricPrompt(
         override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
           onSuccess()
         }
+
+        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+          onDismiss()
+        }
       }
     )
   } catch (_: Exception) {
+    onDismiss()
     onUnavailable()
   }
+}
+
+@Composable
+internal fun CalendarFocusKeywordsDialog(
+  initialInclude: List<String>,
+  initialExclude: List<String>,
+  onSave: (List<String>, List<String>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val s = LocalAppStrings.current
+  var includeText by remember { mutableStateOf(initialInclude.joinToString(", ")) }
+  var excludeText by remember { mutableStateOf(initialExclude.joinToString(", ")) }
+
+  AlertDialog(
+    shape = RoundedCornerShape(24.dp),
+    onDismissRequest = onDismiss,
+    title = { Text(s.calFocusKeywordsTitle, fontWeight = FontWeight.Bold) },
+    text = {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        OutlinedTextField(
+          value = includeText,
+          onValueChange = { includeText = it },
+          label = { Text(s.calFocusIncludeLabel) },
+          placeholder = { Text(if (s.isEnglish) "focus, deep work, exam" else "odak, deep work, sınav") },
+          modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+          value = excludeText,
+          onValueChange = { excludeText = it },
+          label = { Text(s.calFocusExcludeLabel) },
+          placeholder = { Text(if (s.isEnglish) "lunch, break, vacation" else "öğle, mola, tatil") },
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    confirmButton = {
+      Button(onClick = {
+        val inc = includeText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val exc = excludeText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        onSave(inc, exc)
+        onDismiss()
+      }) {
+        Text(s.saveBtn)
+      }
+    }
+  )
+}
+
+@Composable
+internal fun HomeCardOrderDialog(
+  initialOrder: List<String>,
+  onSave: (List<String>) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val s = LocalAppStrings.current
+  var order by remember { mutableStateOf(initialOrder) }
+  fun labelFor(key: String): String = when (key) {
+    "hero" -> s.homeTitle
+    "quick_actions" -> s.quickProfilesTitle
+    "stats" -> s.statsCardTitle
+    "calendar" -> s.pomodoroTitle
+    else -> key
+  }
+
+  AlertDialog(
+    shape = RoundedCornerShape(24.dp),
+    onDismissRequest = onDismiss,
+    title = { Text(s.homeCardOrderTitle, fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        order.forEachIndexed { idx, key ->
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "${idx + 1}. ${labelFor(key)}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                  enabled = idx > 0,
+                  onClick = {
+                    val m = order.toMutableList()
+                    val tmp = m[idx - 1]
+                    m[idx - 1] = m[idx]
+                    m[idx] = tmp
+                    order = m
+                  },
+                  contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("↑") }
+                TextButton(
+                  enabled = idx < order.lastIndex,
+                  onClick = {
+                    val m = order.toMutableList()
+                    val tmp = m[idx + 1]
+                    m[idx + 1] = m[idx]
+                    m[idx] = tmp
+                    order = m
+                  },
+                  contentPadding = PaddingValues(horizontal = 8.dp)
+                ) { Text("↓") }
+              }
+            }
+          }
+        }
+      }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
+    confirmButton = {
+      Button(onClick = {
+        onSave(order)
+        onDismiss()
+      }) { Text(s.saveBtn) }
+    }
+  )
 }
 
 

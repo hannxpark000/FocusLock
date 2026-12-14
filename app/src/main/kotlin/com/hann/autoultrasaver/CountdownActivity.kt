@@ -91,6 +91,10 @@ class CountdownActivity : ComponentActivity() {
   private var toneGenerator: ToneGenerator? = null
   private val mainHandler = Handler(Looper.getMainLooper())
   private val releaseToneRunnable = Runnable { releaseToneGenerator() }
+  private var forceUltraState by mutableStateOf(false)
+  private var previewModeState by mutableStateOf(false)
+  private var triggerReasonState by mutableStateOf("")
+  private var launchSeq by mutableIntStateOf(0)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -100,14 +104,12 @@ class CountdownActivity : ComponentActivity() {
     if (SaverPrefs.isCountdownVibrateEnabled(this)) vibrateSubtle()
     if (SaverPrefs.isCountdownSoundEnabled(this)) playSubtleTone()
 
-    val forceUltra = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
-    val previewMode = intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false)
     val appCtx = applicationContext
     val s = AppStrings.fromContext(appCtx)
-    val triggerReason = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
+    forceUltraState = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
+    previewModeState = intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false)
+    triggerReasonState = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
     val customMessage = SaverPrefs.getCustomCountdownMessage(appCtx)
-    val isUltra = forceUltra || SaverPrefs.getSaverMode(this) == 0
-    val modeTitle = if (isUltra) OemBatterySaver.ultraFeatureLabel(english = s.isEnglish) else s.normalSaverBtn
     val totalSec = SaverPrefs.getCountdownSeconds(this)
     val snoozeMin = SaverPrefs.getSnoozeStepMinutes(this)
     val canSnooze = SaverPrefs.canSnoozeToday(this)
@@ -117,14 +119,20 @@ class CountdownActivity : ComponentActivity() {
     val themeMode = SaverPrefs.getThemeMode(this)
     val amoledDark = SaverPrefs.isAmoledDarkMode(this)
     val accentIndex = SaverPrefs.getAccentColorIndex(this)
+    val customAccent = SaverPrefs.getCustomAccentColor(this)
 
     setContent {
       AutoUltraSaverTheme(
         themeMode = themeMode,
         amoledDark = amoledDark,
-        accentIndex = accentIndex
+        accentIndex = accentIndex,
+        customAccentArgb = customAccent
       ) {
         val layoutDir = if (s.localeTag == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
+        val forceUltra = forceUltraState
+        val previewMode = previewModeState
+        val isUltra = forceUltra || SaverPrefs.getSaverMode(appCtx) == 0
+        val modeTitle = if (isUltra) OemBatterySaver.ultraFeatureLabel(english = s.isEnglish) else s.normalSaverBtn
         CompositionLocalProvider(
           LocalAppStrings provides s,
           LocalLayoutDirection provides layoutDir
@@ -135,7 +143,7 @@ class CountdownActivity : ComponentActivity() {
           ) {
             CountdownWarningScreen(
               modeTitle = modeTitle,
-              reasonText = triggerReason,
+              reasonText = triggerReasonState,
               customMessage = customMessage,
               totalSeconds = totalSec,
               snoozeMinutes = snoozeMin,
@@ -143,6 +151,7 @@ class CountdownActivity : ComponentActivity() {
               holdToSnooze = holdToSnooze,
               focusLockMode = focusLockMode,
               focusLockPin = focusLockPin,
+              resetKey = launchSeq,
             onSnooze = {
               if (previewMode) {
                 finish()
@@ -184,6 +193,17 @@ class CountdownActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val s = AppStrings.fromContext(applicationContext)
+    actionHandled.set(false)
+    forceUltraState = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
+    previewModeState = intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false)
+    triggerReasonState = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
+    launchSeq += 1
   }
 
   override fun onStart() {
@@ -250,20 +270,23 @@ private fun CountdownWarningScreen(
   holdToSnooze: Boolean,
   focusLockMode: Int,
   focusLockPin: String,
+  resetKey: Int = 0,
   onSnooze: () -> Unit,
   onTriggerNow: () -> Unit
 ) {
-  var secondsLeft by remember { mutableIntStateOf(totalSeconds) }
-  var showFocusChallenge by remember { mutableStateOf(false) }
+  var secondsLeft by remember(totalSeconds, resetKey) { mutableIntStateOf(totalSeconds) }
+  var showFocusChallenge by remember(resetKey) { mutableStateOf(false) }
+  var isBiometricPending by remember(resetKey) { mutableStateOf(false) }
+  val isAuthPaused = showFocusChallenge || isBiometricPending
   val s = LocalAppStrings.current
   val context = LocalContext.current
 
-  LaunchedEffect(showFocusChallenge) {
-    while (secondsLeft > 0 && !showFocusChallenge) {
+  LaunchedEffect(isAuthPaused, resetKey) {
+    while (secondsLeft > 0 && !isAuthPaused) {
       delay(1000L)
       secondsLeft -= 1
     }
-    if (secondsLeft <= 0 && !showFocusChallenge) {
+    if (secondsLeft <= 0 && !isAuthPaused) {
       onTriggerNow()
     }
   }
@@ -277,7 +300,7 @@ private fun CountdownWarningScreen(
   )
   val endAccent = MaterialTheme.colorScheme.tertiary
 
-  val isLifecycleActive = rememberIsLifecycleActive() && !showFocusChallenge
+  val isLifecycleActive = rememberIsLifecycleActive() && !isAuthPaused
   val pulseState: State<Float> = if (isLifecycleActive) {
     val pulseTransition = rememberInfiniteTransition(label = "countdown_pulse")
     pulseTransition.animateFloat(
@@ -526,11 +549,12 @@ private fun CountdownWarningScreen(
               .clip(RoundedCornerShape(3.dp))
           )
 
+        val effectiveCanSnooze = canSnooze && focusLockMode != 3
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          if (canSnooze && holdToSnooze) {
+          if (effectiveCanSnooze && holdToSnooze) {
             Surface(
               shape = RoundedCornerShape(14.dp),
               color = MaterialTheme.colorScheme.surfaceVariant,
@@ -543,16 +567,25 @@ private fun CountdownWarningScreen(
                   onLongClick = {
                     when (focusLockMode) {
                       0 -> onSnooze()
-                      4 -> showSystemBiometricPrompt(
-                        context = context,
-                        title = s.focusUnlockTitle,
-                        subtitle = s.biometricPromptSub,
-                        cancelLabel = s.close,
-                        onSuccess = onSnooze,
-                        onUnavailable = {
-                          Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
-                        }
-                      )
+                      3 -> Toast.makeText(context, s.strictLockActiveToast, Toast.LENGTH_SHORT).show()
+                      4 -> {
+                        isBiometricPending = true
+                        showSystemBiometricPrompt(
+                          context = context,
+                          title = s.focusUnlockTitle,
+                          subtitle = s.biometricPromptSub,
+                          cancelLabel = s.close,
+                          onSuccess = {
+                            isBiometricPending = false
+                            onSnooze()
+                          },
+                          onUnavailable = {
+                            isBiometricPending = false
+                            Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
+                          },
+                          onDismiss = { isBiometricPending = false }
+                        )
+                      }
                       else -> showFocusChallenge = true
                     }
                   }
@@ -576,27 +609,36 @@ private fun CountdownWarningScreen(
               onClick = {
                 when (focusLockMode) {
                   0 -> onSnooze()
-                  4 -> showSystemBiometricPrompt(
-                    context = context,
-                    title = s.focusUnlockTitle,
-                    subtitle = s.biometricPromptSub,
-                    cancelLabel = s.close,
-                    onSuccess = onSnooze,
-                    onUnavailable = {
-                      Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
-                    }
-                  )
+                  3 -> Toast.makeText(context, s.strictLockActiveToast, Toast.LENGTH_SHORT).show()
+                  4 -> {
+                    isBiometricPending = true
+                    showSystemBiometricPrompt(
+                      context = context,
+                      title = s.focusUnlockTitle,
+                      subtitle = s.biometricPromptSub,
+                      cancelLabel = s.close,
+                      onSuccess = {
+                        isBiometricPending = false
+                        onSnooze()
+                      },
+                      onUnavailable = {
+                        isBiometricPending = false
+                        Toast.makeText(context, s.biometricUnavailableToast, Toast.LENGTH_SHORT).show()
+                      },
+                      onDismiss = { isBiometricPending = false }
+                    )
+                  }
                   else -> showFocusChallenge = true
                 }
               },
-              enabled = canSnooze,
+              enabled = effectiveCanSnooze,
               shape = RoundedCornerShape(14.dp),
               modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
             ) {
               Text(
                 text = when {
                   focusLockMode == 3 -> s.strictLockBlockedNotice
-                  canSnooze -> s.snoozeBtnFmt(snoozeMinutes)
+                  effectiveCanSnooze -> s.snoozeBtnFmt(snoozeMinutes)
                   else -> s.quotaReachedBtn
                 },
                 maxLines = 1,
@@ -609,7 +651,7 @@ private fun CountdownWarningScreen(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
               containerColor = accentColor,
-              contentColor = MaterialTheme.colorScheme.onPrimary
+              contentColor = if (isUrgent) Color.White else MaterialTheme.colorScheme.onPrimary
             ),
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
           ) {

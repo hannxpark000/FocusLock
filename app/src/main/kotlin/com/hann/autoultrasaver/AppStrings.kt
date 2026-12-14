@@ -13,8 +13,11 @@ interface AppStringsData {
   val homeSubtitle: String
   val conditionsTitle: String
   val conditionsSubtitle: String
+  val scheduleTitle: String
+  val scheduleSubtitle: String
   val settingsTitle: String
   val settingsSubtitle: String
+  val searchNoResults: String
   val usageGuide: String
   val setupComplete: String
   val usagePermDesc: String
@@ -409,9 +412,6 @@ interface AppStringsData {
   val streakFreezeSub: String
   val streakFreezeLeftFmt: (Int) -> String
   val streakFreezeSavedLog: String
-  val pauseMediaTitle: String
-  val pauseMediaSub: String
-  val blockMedia: String
   val notifAppPreTitleFmt: (String) -> String
   val notifAppPreBodyFmt: (String, Int) -> String
   val disclosureTitle: String
@@ -520,6 +520,162 @@ interface AppStringsData {
   val calRemSampleTitle: String
   val calRemSampleLocation: String
   val calRemSampleCalendar: String
+  // Feature 1: Mindful Pause
+  val mindfulPauseTitle: String
+  val mindfulPauseSub: String
+  val mindfulPauseAppsTitle: String
+  val mindfulPauseAppsSubEmpty: String
+  val mindfulPauseAppsSubCountFmt: (Int) -> String
+  val mindfulPausePromptTitle: String
+  val mindfulPausePromptBodyFmt: (String) -> String
+  val mindfulPauseStepBackBtn: String
+  val mindfulPauseContinueBtn: String
+  val mindfulPauseWaitFmt: (Int) -> String
+  // Feature 2: Calendar Meeting/Class Focus Automation
+  val calFocusAutoTitle: String
+  val calFocusAutoSub: String
+  val calFocusMatchBusyTitle: String
+  val calFocusMatchBusySub: String
+  val calFocusAutoDndTitle: String
+  val calFocusAutoLockTitle: String
+  val calFocusActiveBannerFmt: (String) -> String
+  // Feature 3: Calendar Swipe & TTS
+  val calRemSwipeToDismiss: String
+  val calRemTtsTitle: String
+  val calRemTtsSub: String
+  // Feature 4: Samira Wardrobe
+  val wardrobeTitle: String
+  val wardrobeSub: String
+  val wardrobeCollar: String
+  val wardrobeCape: String
+  val wardrobeDiamond: String
+  val wardrobeCrown: String
+  val wardrobeLockedRankFmt: (Int) -> String
+  val wardrobePreviewLabel: String
+  val wardrobeResetPreview: String
+  // Feature 5: Weekly Focus Report
+  val weeklyReportTitle: String
+  val weeklyReportTotalLabel: String
+  val weeklyReportSavedLabel: String
+  val weeklyReportTopAppLabel: String
+  val weeklyReportAvgScoreLabel: String
+  val weeklyReportShareBtn: String
+  val weeklyReportDaysUnderFmt: (Int, Int) -> String
+  // Feature 6: Smart Target Coach
+  val coachChipTightenFmt: (Int, Int) -> String
+  val coachChipStepFmt: (Int, Int) -> String
+  val coachAppliedToastFmt: (Int) -> String
+  // Feature 7: Pomodoro Auto-DND & Summary
+  val pomodoroAutoDndTitle: String
+  val pomodoroAutoDndSub: String
+  val pomodoroSummaryDoneFmt: (Int) -> String
+  // Feature 8: Widget Next Calendar & Samira Badge
+  val widgetShowCalTitle: String
+  val widgetShowCalSub: String
+  val widgetShowSamiraTitle: String
+  val widgetShowSamiraSub: String
+  val samiraMoodHappy: String
+  val samiraMoodAlert: String
+  val samiraMoodSleepy: String
+  // Feature 9: UI Density & Custom Accent
+  val uiDensityTitle: String
+  val uiDensitySpacious: String
+  val uiDensityCompact: String
+  val accentCustom: String
+  val customAccentDialogTitle: String
+  val customAccentApplyBtn: String
+  // Phase 1-5 (25 Features)
+  val chargingOverheatGuardTitle: String
+  val chargingOverheatGuardSub: String
+  val chargingOverheatNotifTitleFmt: (Int) -> String
+  val chargingOverheatNotifBody: String
+  val survivalPackTitle: String
+  val survivalPackSubEmpty: String
+  val survivalPackSubCountFmt: (Int) -> String
+  val mobileDataRuleTitle: String
+  val mobileDataRuleSub: String
+  val roamingRuleTitle: String
+  val roamingRuleSub: String
+  val oemDriftBannerTitleFmt: (Int) -> String
+  val oemDriftBannerBody: String
+  val oemDriftFixBtn: String
+  val oemDriftDismissBtn: String
+  val unplugBudgetTitleFmt: (Int) -> String
+  val unplugBudgetBody: String
+  val unplugBudgetApplyBtn: String
+  val unplugBudgetToggleTitle: String
+  val unplugBudgetToggleSub: String
+  val mindfulIntentLabel: String
+  val mindfulIntentMinFmt: (Int) -> String
+  val mindfulIntentEndTitleFmt: (Int) -> String
+  val mindfulIntentEndBodyFmt: (String) -> String
+  val sleepGateTitle: String
+  val sleepGateSubFmt: (Int, Int) -> String
+  val unlockBudgetTitle: String
+  val unlockBudgetSubFmt: (Int) -> String
+  val unlockBudget80TitleFmt: (Int, Int) -> String
+  val unlockBudget80Body: String
+  val unlockBudgetOverTitleFmt: (Int, Int) -> String
+  val unlockBudgetOverBody: String
+  val unlockBudgetProgressFmt: (Int, Int) -> String
+  val piggyBankTitle: String
+  val piggyBankMinFmt: (Int) -> String
+  val piggyBankEquivFmt: (Int, Int) -> String
+  val emergencyBreatherBtn: String
+  val emergencyBreatherActiveFmt: (String) -> String
+  val emergencyBreatherStopBtn: String
+  val calFocusBufferTitle: String
+  val calFocusBufferNone: String
+  val calFocusBufferMinFmt: (Int) -> String
+  val calFocusKeywordsTitle: String
+  val calFocusKeywordsSub: String
+  val calFocusIncludeLabel: String
+  val calFocusExcludeLabel: String
+  val calFocusSoftExitTitle: String
+  val calFocusSoftExitSub: String
+  val calFocusSoftExitBodyFmt: (String) -> String
+  val perDayTargetsTitle: String
+  val perDayTargetsSub: String
+  val calRemStartFocus25Btn: String
+  val dailyQuestTitle: String
+  val dailyQuestCompleted: String
+  val dailyQuestUnderUnlocksFmt: (Int, Int) -> String
+  val dailyQuestPomodoroFmt: (Int, Int) -> String
+  val dailyQuestUnderTargetFmt: (Int, Int) -> String
+  val dailyQuestStepBackFmt: (Int, Int) -> String
+  val pawPointsBalanceFmt: (Int) -> String
+  val wardrobeScarf: String
+  val wardrobeBook: String
+  val wardrobeSunglasses: String
+  val wardrobeBuyFmt: (Int) -> String
+  val wardrobeExtraFreezeTitle: String
+  val wardrobeExtraFreezeSubFmt: (Int) -> String
+  val streakRecoveryTitleFmt: (Int) -> String
+  val streakRecoverySub: String
+  val streakRecoveryClaimBtn: String
+  val weeklyReportSharePngBtn: String
+  val heatmap24Title: String
+  val heatmap24TapHint: String
+  val heatmapBreakAddedFmt: (Int) -> String
+  val categoryBreakdownTitle: String
+  val categorySocial: String
+  val categoryVideo: String
+  val categoryGame: String
+  val categoryProductivity: String
+  val categoryOther: String
+  val minimalistModeTitle: String
+  val minimalistModeSub: String
+  val minimalistExitBtn: String
+  val homeCardOrderTitle: String
+  val homeCardOrderSub: String
+  val mindfulAltTitle: String
+  val mindfulAltAcceptBtn: String
+  val mindfulAltWater: String
+  val mindfulAltBreath: String
+  val mindfulAltEyeRest: String
+  val mindfulAltStretch: String
+  val mindfulAltRead: String
+  val mindfulAltTidy: String
 }
 
 object TrStrings : AppStringsData {
@@ -529,10 +685,12 @@ object TrStrings : AppStringsData {
   override val settings = "Ayarlar"
   override val homeTitle = "Ana Sayfa"
   override val homeSubtitle = "Günlük özet ve hızlı kontrol"
-  override val conditionsTitle = "Pil & Koşullar"
-  override val conditionsSubtitle = "Otomatik geçiş kuralları"
+  override val conditionsTitle = "Kurallar"
+  override val conditionsSubtitle = "Pil, koruma ve akıllı kurallar"
+  override val scheduleTitle = "Zamanlama"
+  override val scheduleSubtitle = "Saatler, uyarılar ve takvim"
   override val settingsTitle = "Ayarlar"
-  override val settingsSubtitle = "Görünüm, uyarı, yedek ve durum"
+  override val settingsSubtitle = "Görünüm, yedekleme ve sistem"
   override val usageGuide = "❓ Kullanım Rehberi"
   override val setupComplete = "Kurulumu Tamamla"
   override val usagePermDesc = "Günlük ekran süreni otomatik takip edebilmek için kullanım erişimi izni gerekiyor."
@@ -774,7 +932,7 @@ object TrStrings : AppStringsData {
   override val healthOptionalAdb = "Opsiyonel (ADB)"
   override val guideTitleFmt: (String) -> String = { v -> "Hızlı Rehber (v$v)" }
   override val guide1Title = "1. Alt Gezinme Çubuğu & Kartlar"
-  override val guide1Body = "Ekranın altındaki çubuktan Ana Sayfa, Pil & Koşullar ve Ayarlar arasında tek dokunuşla geçin; kategori kartlarına tıklayarak açıp kapatabilir veya arama çubuğuyla ayar bulabilirsiniz."
+  override val guide1Body = "Ekranın altındaki çubuktan Ana Sayfa, Kurallar, Zamanlama ve Ayarlar arasında tek dokunuşla geçin; kategori kartlarına tıklayarak açıp kapatabilir veya arama çubuğuyla ayar bulabilirsiniz."
   override val guide2Title = "2. Arka Plan Güvenilirliği"
   override val guide2BodyFmt: (String) -> String = { oem -> "Ayarlar → Gelişmiş & Tanılama altından arka plan başlatma ve pil kısıtlamasını kapatın ($oem)." }
   override val guide3Title = "3. Hızlı Kutucuklar & Widget"
@@ -867,6 +1025,7 @@ object TrStrings : AppStringsData {
   override val customCountdownMsgTitle = "Özel Geri Sayım Mesajı"
   override val customCountdownMsgHint = "Örn. Telefonu bırak, uyku/ders zamanı!"
   override val searchSettingsHint = "Ayar veya kural ara..."
+  override val searchNoResults = "Eşleşen ayar veya kural bulunamadı."
   override val breakWindowTitle = "Öğle / Mola İstisna Penceresi"
   override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "%02d:00–%02d:00 arası otomatik geçişi duraklat", s, e) }
   override val blockBreakFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Mola penceresi (%02d:00–%02d:00) aktif", s, e) }
@@ -879,6 +1038,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.19" -> "• 25 yeni özellik (Faz 1–5): Şarjda aşırı ısı koruması, Hayatta Kalma Paketi, Mobil/Roaming profili, OEM alarm sapması dedektörü ve dinamik pil bütçesi\n• Niyet beyanlı Mindful Pause (2/5/10 dk) + alternatif eylem kartı, Gece Uyku Kapısı, Kilit Açma Bütçesi, Acil 5 dk Nefes Molası ve 7 günlük limit şeridi\n• Samira Günün Görevi, Pati Puanı mağazası, bağlamsal pozlar, Telafi Günü, Haftalık Odak Karnesi PNG ve 24 saatlik ısı haritası\n• Bildirim/Widget/Hızlı Ayarlar/Kısayol genelinde Odak Kilidi koruması, WCAG AA kontrast ve tam denetim düzeltmeleri"
       "2.18" -> "• Google Takvim'den etkinlik/hatırlatıcı çekip kilit ekranında gösteren Samsung Reminder tarzı tam ekran hatırlatıcı\n• Yeni Kalkan-Kilit Adaptive İkon, 2D anime tam animasyonlu kedi maskotu (Samira) ve 120 Hz GPU katmanlı UI animasyonları\n• Ana Sayfa, Pil & Koşullar ve Ayarlar sekmelerinde sadeleştirilmiş kategori düzeni, QuickActionDock, Odak Skoru ve Kesintisiz Oturum Limiti\n• Yenilenen 2x1 / 4x2 widget tasarımı, Samsung One UI 9.0 Maksimum mod geçişi ve kalıcı erişilebilirlik izni düzeltmeleri"
       "2.17" -> "• Gece 00:00 sıfırlamasında HyperOS Ultra Modu'nun erişilebilirlik servisini kapatma/çökertme sorunu giderildi\n• Kilit ekranı arkasında kalan gece kapatma işlemi artık kilit açıldığında otomatik tamamlanıyor\n• Erişilebilirlik bağlantısı ve iç içe anahtar (Switch) algılama güvenilirliği artırıldı"
       "2.16" -> "• Katı Odak Kilidi, Biyometrik Kilit (Parmak İzi/Yüz) ve seçilebilir sıcaklık eşiği (38–45°C)\n• 30 günlük etkileşimli eğilim grafiği, PNG Odak Kartı paylaşımı ve tempo duyarlı tahmin\n• Widget'ta tek dokunuşla 25 dk Pomodoro, 15/25/45/60 dk odak ve Sabah Günaydın özeti\n• Rütbe atlama kutlaması, akıllı kedi baloncuğu, hızlı hedef çipleri ve arama vurgulama"
@@ -934,9 +1094,6 @@ object TrStrings : AppStringsData {
   override val streakFreezeSub = "Ayda 2 kez: Limiti aştığın tek günde serini otomatik koru"
   override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ Bu ay $n koruma hakkı" }
   override val streakFreezeSavedLog = "Seri koruma kalkanı kullanıldı (seri korundu)"
-  override val pauseMediaTitle = "Medya / Video Oynatılırken Duraklat"
-  override val pauseMediaSub = "Müzik veya ders videosu çalarken otomatik geçişi ertele"
-  override val blockMedia = "Medya oynatıldığı için erteleniyor"
   override val notifAppPreTitleFmt: (String) -> String = { app -> "$app limitine az kaldı" }
   override val notifAppPreBodyFmt: (String, Int) -> String = { app, m -> "$app günlük limitine yaklaşık $m dk kaldı (%80)." }
   override val disclosureTitle = "Gizlilik & İzin Beyanı"
@@ -1049,6 +1206,152 @@ object TrStrings : AppStringsData {
   override val calRemSampleTitle = "Ürün Tasarım Toplantısı"
   override val calRemSampleLocation = "Google Meet • Toplantı Odası B"
   override val calRemSampleCalendar = "Google Takvim"
+  override val mindfulPauseTitle = "Mindful Pause (5 sn Dürtü Freni)"
+  override val mindfulPauseSub = "Seçili dikkat dağıtıcı uygulamalara girmeden önce 5 sn nefes molası"
+  override val mindfulPauseAppsTitle = "Mindful Pause uygulamaları"
+  override val mindfulPauseAppsSubEmpty = "Henüz uygulama seçilmedi"
+  override val mindfulPauseAppsSubCountFmt: (Int) -> String = { n -> "$n uygulama seçili" }
+  override val mindfulPausePromptTitle = "Gerçekten açmak istiyor musun?"
+  override val mindfulPausePromptBodyFmt: (String) -> String = { app -> "$app uygulamasını açmadan önce bir nefes al ve niyetini kontrol et." }
+  override val mindfulPauseStepBackBtn = "Vazgeç"
+  override val mindfulPauseContinueBtn = "Devam Et"
+  override val mindfulPauseWaitFmt: (Int) -> String = { sec -> "Nefes al… ${sec}s" }
+  override val calFocusAutoTitle = "Toplantı / Ders Otomasyonu"
+  override val calFocusAutoSub = "Meşgul veya [Ders] / [Toplantı] etkinliklerinde otomatik DND + Odak kilidi"
+  override val calFocusMatchBusyTitle = "Meşgul (Busy) etkinlikleri dahil et"
+  override val calFocusMatchBusySub = "Kapalıysa yalnızca başlığında [Ders] / [Toplantı] geçenler tetiklenir"
+  override val calFocusAutoDndTitle = "Etkinlikte Rahatsız Etme (DND)"
+  override val calFocusAutoLockTitle = "Etkinlikte Odak Kilidi"
+  override val calFocusActiveBannerFmt: (String) -> String = { t -> "Takvim Odak Aktif: $t" }
+  override val calRemSwipeToDismiss = "Kapatmak için sağa kaydır >>>"
+  override val calRemTtsTitle = "Sesli okuma (TTS)"
+  override val calRemTtsSub = "Hatırlatma açıldığında etkinlik başlığını sesli okur"
+  override val wardrobeTitle = "Samira Gardırop & Aksesuar Atölyesi"
+  override val wardrobeSub = "Rütbelerle açılan aksesuarları tak/çıkar veya yaklaşan rütbeleri önizle"
+  override val wardrobeCollar = "Fular"
+  override val wardrobeCape = "Pelerin"
+  override val wardrobeDiamond = "Elmas Kolye"
+  override val wardrobeCrown = "Kraliyet Tacı"
+  override val wardrobeLockedRankFmt: (Int) -> String = { lvl -> "Rütbe $lvl" }
+  override val wardrobePreviewLabel = "Canlı Önizleme"
+  override val wardrobeResetPreview = "Gerçek Rütbeye Dön"
+  override val weeklyReportTitle = "Haftalık Odak Karnesi"
+  override val weeklyReportTotalLabel = "7 Gün Toplam"
+  override val weeklyReportSavedLabel = "Geçen Haftaya Göre"
+  override val weeklyReportTopAppLabel = "En Çok Zaman Alan"
+  override val weeklyReportAvgScoreLabel = "Ort. Odak Skoru"
+  override val weeklyReportShareBtn = "Karneyi Paylaş"
+  override val weeklyReportDaysUnderFmt: (Int, Int) -> String = { u, t -> "$u/$t gün hedef altında" }
+  override val coachChipTightenFmt: (Int, Int) -> String = { avg, sug -> "Koç: 7g ort. $avg dk → Hedefi $sug dk yap" }
+  override val coachChipStepFmt: (Int, Int) -> String = { avg, sug -> "Koç: 7g ort. $avg dk → Gerçekçi adım: $sug dk" }
+  override val coachAppliedToastFmt: (Int) -> String = { m -> "Hedef $m dk olarak güncellendi" }
+  override val pomodoroAutoDndTitle = "Odak sırasında otomatik DND"
+  override val pomodoroAutoDndSub = "Sayaç başladığında Rahatsız Etme açılır, bitince eski haline döner"
+  override val pomodoroSummaryDoneFmt: (Int) -> String = { m -> "$m dk odak tamamlandı! Harika iş." }
+  override val widgetShowCalTitle = "Widget'ta sıradaki takvim etkinliği"
+  override val widgetShowCalSub = "4×2 widget'ta yaklaşan Google Takvim hatırlatmasını gösterir"
+  override val widgetShowSamiraTitle = "Widget'ta Samira rozeti"
+  override val widgetShowSamiraSub = "4×2 widget'ta Samira'nın anlık ruh halini gösterir"
+  override val samiraMoodHappy = "Mutlu"
+  override val samiraMoodAlert = "Dikkatli"
+  override val samiraMoodSleepy = "Uykulu"
+  override val uiDensityTitle = "Kart yoğunluğu"
+  override val uiDensitySpacious = "Ferah"
+  override val uiDensityCompact = "Kompakt"
+  override val accentCustom = "Özel"
+  override val customAccentDialogTitle = "Özel Vurgu Rengi"
+  override val customAccentApplyBtn = "Rengi Uygula"
+  override val chargingOverheatGuardTitle = "Şarjda aşırı ısı koruması"
+  override val chargingOverheatGuardSub = "Şarjda duraklatma açıkken bile yüksek ısıda uyarır ve tasarrufu açar"
+  override val chargingOverheatNotifTitleFmt: (Int) -> String = { t -> "Şarjda aşırı ısınma: ${t}°C" }
+  override val chargingOverheatNotifBody = "Güvenlik için normal pil tasarrufu açıldı. Kabloyu ve kılıfı kontrol et."
+  override val survivalPackTitle = "Düşük Pil Hayatta Kalma Paketi"
+  override val survivalPackSubEmpty = "Düşük pil tetiklendiğinde acil izinli uygulama seçilmedi"
+  override val survivalPackSubCountFmt: (Int) -> String = { n -> "Düşük pilde $n acil uygulama korunur" }
+  override val mobileDataRuleTitle = "Mobil Veri Profili"
+  override val mobileDataRuleSub = "Wi-Fi yokken hücresel veride otomatik profil uygular"
+  override val roamingRuleTitle = "Roaming (Dolaşım) Profili"
+  override val roamingRuleSub = "Yurt dışı / dolaşımda otomatik tasarruf profili uygular"
+  override val oemDriftBannerTitleFmt: (Int) -> String = { m -> "OEM Pil Kısıtlaması Algılandı (${m} dk gecikme)" }
+  override val oemDriftBannerBody = "Sistem arka plan alarmını geciktirdi. Kısıtlamayı kaldırmak için pil ayarını aç."
+  override val oemDriftFixBtn = "Pil Ayarını Aç"
+  override val oemDriftDismissBtn = "Kapat"
+  override val unplugBudgetTitleFmt: (Int) -> String = { p -> "Şarjdan çekildi: %$p pil" }
+  override val unplugBudgetBody = "Pil %70 altında. Günü çıkarmak için Odak profiline geçmek ister misin?"
+  override val unplugBudgetApplyBtn = "Odak Profiline Geç"
+  override val unplugBudgetToggleTitle = "Şarjdan çekince pil bütçesi önerisi"
+  override val unplugBudgetToggleSub = "Pil %70 altındayken şarjdan çekilirse tasarruf profili önerir"
+  override val mindfulIntentLabel = "Niyet süresi seç:"
+  override val mindfulIntentMinFmt: (Int) -> String = { m -> "$m dk" }
+  override val mindfulIntentEndTitleFmt: (Int) -> String = { m -> "$m dk niyetin doldu" }
+  override val mindfulIntentEndBodyFmt: (String) -> String = { app -> "$app için belirlediğin süre bitti. Mola zamanı mı?" }
+  override val sleepGateTitle = "Gece Uyku Kapısı (Kademeli Solma)"
+  override val sleepGateSubFmt: (Int, Int) -> String = { h, m -> "Uyku saati %02d:%02d öncesi 30 dk bekleme süresi artar".format(h, m) }
+  override val unlockBudgetTitle = "Günlük Kilit Açma Bütçesi"
+  override val unlockBudgetSubFmt: (Int) -> String = { lim -> "Hedef: günde en fazla $lim kilit açma (%80 eşiğinde uyarır)" }
+  override val unlockBudget80TitleFmt: (Int, Int) -> String = { c, l -> "Kilit açma bütçesi %80 ($c/$l)" }
+  override val unlockBudget80Body = "Bugün ekranı sık açtın. Kısa bir nefes molası iyi gelebilir."
+  override val unlockBudgetOverTitleFmt: (Int, Int) -> String = { c, l -> "Kilit açma bütçesi doldu ($c/$l)" }
+  override val unlockBudgetOverBody = "Günlük kilit açma hedefine ulaştın."
+  override val unlockBudgetProgressFmt: (Int, Int) -> String = { c, l -> "Kilit: $c / $l" }
+  override val piggyBankTitle = "Geri Kazanılan Zaman Kumbarası"
+  override val piggyBankMinFmt: (Int) -> String = { m -> "$m dk birikti" }
+  override val piggyBankEquivFmt: (Int, Int) -> String = { pages, walks -> "~$pages sayfa kitap · $walks yürüyüş" }
+  override val emergencyBreatherBtn = "5 dk Acil Nefes Molası"
+  override val emergencyBreatherActiveFmt: (String) -> String = { rem -> "Nefes Molası aktif: $rem" }
+  override val emergencyBreatherStopBtn = "Molayı Bitir"
+  override val calFocusBufferTitle = "Hazırlık Tamponu (Etkinlik Öncesi)"
+  override val calFocusBufferNone = "Tam saatinde"
+  override val calFocusBufferMinFmt: (Int) -> String = { m -> "$m dk önce" }
+  override val calFocusKeywordsTitle = "Anahtar Kelimeler & Hariç Tutma"
+  override val calFocusKeywordsSub = "Özel odak kelimeleri ve hariç tutulacak başlıkları düzenle"
+  override val calFocusIncludeLabel = "Odak kelimeleri (virgülle)"
+  override val calFocusExcludeLabel = "Hariç tut (virgülle)"
+  override val calFocusSoftExitTitle = "Yumuşak Çıkış Özeti"
+  override val calFocusSoftExitSub = "Etkinlik bitince ayarlar eski haline döner ve özet bildirimi gelir"
+  override val calFocusSoftExitBodyFmt: (String) -> String = { t -> "'$t' sona erdi — Odak ve DND eski haline döndü." }
+  override val perDayTargetsTitle = "Haftalık 7 Gün Bazlı Limit Şeridi"
+  override val perDayTargetsSub = "Pzt–Paz her gün için ayrı ekran süresi hedefi belirle"
+  override val calRemStartFocus25Btn = "25 dk Odak Başlat"
+  override val dailyQuestTitle = "Günün Küçük Görevi"
+  override val dailyQuestCompleted = "Tamamlandı! (+15 🐾)"
+  override val dailyQuestUnderUnlocksFmt: (Int, Int) -> String = { c, t -> "Kilit açmayı $t altında tut ($c/$t)" }
+  override val dailyQuestPomodoroFmt: (Int, Int) -> String = { c, t -> "1 Odak seansı tamamla ($c/$t)" }
+  override val dailyQuestUnderTargetFmt: (Int, Int) -> String = { c, t -> "Kullanımı $t dk altında tut ($c/$t dk)" }
+  override val dailyQuestStepBackFmt: (Int, Int) -> String = { c, t -> "Mindful Pause'da 1 kez Vazgeç ($c/$t)" }
+  override val pawPointsBalanceFmt: (Int) -> String = { p -> "$p 🐾 Pati Puanı" }
+  override val wardrobeScarf = "Kış Atkısı"
+  override val wardrobeBook = "Odak Kitabı"
+  override val wardrobeSunglasses = "Güneş Gözlüğü"
+  override val wardrobeBuyFmt: (Int) -> String = { c -> "Aç ($c 🐾)" }
+  override val wardrobeExtraFreezeTitle = "Ekstra Streak Freeze (+1)"
+  override val wardrobeExtraFreezeSubFmt: (Int) -> String = { c -> "$c 🐾 ile 1 ek seri koruma kalkanı al" }
+  override val streakRecoveryTitleFmt: (Int) -> String = { d -> "Telafi Günü: $d günlük serini kurtar!" }
+  override val streakRecoverySub = "Bugün hedefin %75'inin altında kal veya 2 Odak seansı tamamla."
+  override val streakRecoveryClaimBtn = "Seriyi Kurtar"
+  override val weeklyReportSharePngBtn = "Karneyi PNG Paylaş"
+  override val heatmap24Title = "24 Saatlik Dikkat Dağılımı"
+  override val heatmap24TapHint = "Bir saate dokunarak Mola Penceresi ekle"
+  override val heatmapBreakAddedFmt: (Int) -> String = { h -> "%02d:00–%02d:00 Mola Penceresi eklendi".format(h, (h + 1) % 24) }
+  override val categoryBreakdownTitle = "Kategori Dağılımı"
+  override val categorySocial = "Sosyal"
+  override val categoryVideo = "Video"
+  override val categoryGame = "Oyun"
+  override val categoryProductivity = "Üretkenlik"
+  override val categoryOther = "Diğer"
+  override val minimalistModeTitle = "Minimalist Odak Görünümü"
+  override val minimalistModeSub = "Ana sayfada yalnızca temel sayaç ve hızlı odak kontrollerini gösterir"
+  override val minimalistExitBtn = "Tam Görünüme Dön"
+  override val homeCardOrderTitle = "Ana Sayfa Kart Sıralaması"
+  override val homeCardOrderSub = "Kartların Ana Sayfa'daki sırasını değiştir"
+  override val mindfulAltTitle = "Alternatif Eylem Önerisi"
+  override val mindfulAltAcceptBtn = "Bunu Yapıyorum (+5 🐾)"
+  override val mindfulAltWater = "200 ml su iç ve omuzlarını gevşet"
+  override val mindfulAltBreath = "5 derin nefes al (4 sn al, 4 sn ver)"
+  override val mindfulAltEyeRest = "20 saniye uzağa bakarak gözlerini dinlendir"
+  override val mindfulAltStretch = "Ayağa kalkıp 30 saniye esne"
+  override val mindfulAltRead = "Kitaptan veya notlarından 2 sayfa oku"
+  override val mindfulAltTidy = "Masanı 2 dakika hızlıca toparla"
 }
 
 object EnStrings : AppStringsData {
@@ -1058,10 +1361,12 @@ object EnStrings : AppStringsData {
   override val settings = "Settings"
   override val homeTitle = "Home"
   override val homeSubtitle = "Daily summary and quick controls"
-  override val conditionsTitle = "Battery & Rules"
-  override val conditionsSubtitle = "Automatic trigger conditions"
+  override val conditionsTitle = "Rules"
+  override val conditionsSubtitle = "Battery, protection & smart rules"
+  override val scheduleTitle = "Schedule"
+  override val scheduleSubtitle = "Timers, alerts & calendar"
   override val settingsTitle = "Settings"
-  override val settingsSubtitle = "Appearance, alerts, backup & status"
+  override val settingsSubtitle = "Appearance, backup & system"
   override val usageGuide = "❓ User Guide"
   override val setupComplete = "Complete Setup"
   override val usagePermDesc = "Usage access permission is required to track your daily screen-on time automatically."
@@ -1303,7 +1608,7 @@ object EnStrings : AppStringsData {
   override val healthOptionalAdb = "Optional (ADB)"
   override val guideTitleFmt: (String) -> String = { v -> "Quick Guide (v$v)" }
   override val guide1Title = "1. Bottom Bar & Category Cards"
-  override val guide1Body = "Use the bottom bar to switch between Home, Battery & Rules, and Settings in one tap; tap any category card to expand/collapse it or use the search bar."
+  override val guide1Body = "Use the bottom bar to switch between Home, Rules, Schedule, and Settings in one tap; tap any category card to expand/collapse it or use the search bar."
   override val guide2Title = "2. Background Reliability"
   override val guide2BodyFmt: (String) -> String = { oem -> "Disable background restrictions under Settings → Advanced & Diagnostics ($oem)." }
   override val guide3Title = "3. Quick Tiles & Widgets"
@@ -1396,6 +1701,7 @@ object EnStrings : AppStringsData {
   override val customCountdownMsgTitle = "Custom Countdown Message"
   override val customCountdownMsgHint = "e.g. Put the phone down, rest time!"
   override val searchSettingsHint = "Search settings or rules..."
+  override val searchNoResults = "No matching settings or rules found."
   override val breakWindowTitle = "Break / Lunch Exception Window"
   override val breakWindowSubFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Pause auto-switch between %02d:00–%02d:00", s, e) }
   override val blockBreakFmt: (Int, Int) -> String = { s, e -> String.format(Locale.US, "Break window (%02d:00–%02d:00) active", s, e) }
@@ -1408,6 +1714,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.19" -> "• 25 new features (Phases 1–5): Charging overheat guard, Survival Whitelist, Cellular/Roaming trigger, OEM alarm drift watchdog & unplug-aware budget\n• Intent-based Mindful Pause (2/5/10m) + replacement habits, Wind-Down Gate, Pickup Budget, Emergency 5m Breather & 7-day limit strip\n• Samira Daily Micro-Quests, Paw Points shop, contextual poses, Streak Recovery, Weekly Report PNG & 24h attention heatmap\n• System-wide Focus Lock enforcement across notifications/widgets/QS tiles/shortcuts, WCAG AA contrast & full-audit fixes"
       "2.18" -> "• Google Calendar full-screen lockscreen reminders (Samsung Reminder style) via CalendarContract\n• New Shield-Lock Adaptive Icon, 2D anime fully animated cat mascot (Samira), and 120 Hz GPU-layered UI animations\n• Simplified Home, Conditions & Settings categories, QuickActionDock, Focus Score & Continuous Session Limit\n• Redesigned 2x1 / 4x2 widgets, Samsung One UI 9.0 Maximum mode switch fix & persistent accessibility recovery"
       "2.17" -> "• Fixed HyperOS Ultra Mode disabling/crashing accessibility service during 00:00 midnight reset\n• Pending midnight disable behind lockscreen now retries automatically on device unlock\n• Improved async accessibility binding and nested Switch detection on SuperPowerSettings"
       "2.16" -> "• Strict & Biometric Focus Lock plus selectable temperature guard (38–45°C)\n• Interactive 30-day trend bars, shareable PNG Focus Card & pace-aware ETA\n• Widget 1-tap 25m Pomodoro, 15/25/45/60m focus timer & Morning Focus Briefing\n• Rank-up celebration, smart mascot bubble, quick target chips & search highlighting"
@@ -1463,9 +1770,6 @@ object EnStrings : AppStringsData {
   override val streakFreezeSub = "Up to 2x/month: auto-preserve your streak on a single missed day"
   override val streakFreezeLeftFmt: (Int) -> String = { n -> "🛡️ $n freeze(s) left this month" }
   override val streakFreezeSavedLog = "Streak Freeze shield used (streak preserved)"
-  override val pauseMediaTitle = "Pause During Media Playback"
-  override val pauseMediaSub = "Hold automatic switching while music or study videos are playing"
-  override val blockMedia = "Paused while media is playing"
   override val notifAppPreTitleFmt: (String) -> String = { app -> "$app nearing daily limit" }
   override val notifAppPreBodyFmt: (String, Int) -> String = { app, m -> "About $m min left on $app's daily limit (80%)." }
   override val disclosureTitle = "Privacy & Permission Disclosure"
@@ -1578,6 +1882,152 @@ object EnStrings : AppStringsData {
   override val calRemSampleTitle = "Product Design Sync"
   override val calRemSampleLocation = "Google Meet • Room B"
   override val calRemSampleCalendar = "Google Calendar"
+  override val mindfulPauseTitle = "Mindful Pause (5s Impulse Brake)"
+  override val mindfulPauseSub = "5-second breathing pause before opening selected distracting apps"
+  override val mindfulPauseAppsTitle = "Mindful Pause apps"
+  override val mindfulPauseAppsSubEmpty = "No apps selected yet"
+  override val mindfulPauseAppsSubCountFmt: (Int) -> String = { n -> "$n apps selected" }
+  override val mindfulPausePromptTitle = "Do you really want to open this?"
+  override val mindfulPausePromptBodyFmt: (String) -> String = { app -> "Take a breath and check your intention before opening $app." }
+  override val mindfulPauseStepBackBtn = "Step Back"
+  override val mindfulPauseContinueBtn = "Continue"
+  override val mindfulPauseWaitFmt: (Int) -> String = { sec -> "Breathe… ${sec}s" }
+  override val calFocusAutoTitle = "Meeting / Class Automation"
+  override val calFocusAutoSub = "Auto DND + Focus Lock during Busy or [Class] / [Meeting] events"
+  override val calFocusMatchBusyTitle = "Include Busy events"
+  override val calFocusMatchBusySub = "When off, only events with [Class] / [Meeting] in title trigger"
+  override val calFocusAutoDndTitle = "Auto Do Not Disturb during event"
+  override val calFocusAutoLockTitle = "Auto Focus Lock during event"
+  override val calFocusActiveBannerFmt: (String) -> String = { t -> "Calendar Focus Active: $t" }
+  override val calRemSwipeToDismiss = "Swipe right to dismiss >>>"
+  override val calRemTtsTitle = "Read aloud (TTS)"
+  override val calRemTtsSub = "Speaks the event title when the reminder opens"
+  override val wardrobeTitle = "Samira Wardrobe & Accessory Workshop"
+  override val wardrobeSub = "Equip rank-unlocked accessories or live-preview upcoming ranks"
+  override val wardrobeCollar = "Scarf"
+  override val wardrobeCape = "Cape"
+  override val wardrobeDiamond = "Diamond Necklace"
+  override val wardrobeCrown = "Royal Crown"
+  override val wardrobeLockedRankFmt: (Int) -> String = { lvl -> "Rank $lvl" }
+  override val wardrobePreviewLabel = "Live Preview"
+  override val wardrobeResetPreview = "Back to My Rank"
+  override val weeklyReportTitle = "Weekly Focus Report"
+  override val weeklyReportTotalLabel = "7-Day Total"
+  override val weeklyReportSavedLabel = "vs Last Week"
+  override val weeklyReportTopAppLabel = "Top App"
+  override val weeklyReportAvgScoreLabel = "Avg Focus Score"
+  override val weeklyReportShareBtn = "Share Report"
+  override val weeklyReportDaysUnderFmt: (Int, Int) -> String = { u, t -> "$u/$t days under target" }
+  override val coachChipTightenFmt: (Int, Int) -> String = { avg, sug -> "Coach: 7d avg $avg min → Set target to $sug min" }
+  override val coachChipStepFmt: (Int, Int) -> String = { avg, sug -> "Coach: 7d avg $avg min → Realistic step: $sug min" }
+  override val coachAppliedToastFmt: (Int) -> String = { m -> "Target updated to $m min" }
+  override val pomodoroAutoDndTitle = "Auto DND during focus"
+  override val pomodoroAutoDndSub = "Enables Do Not Disturb on start and restores when finished"
+  override val pomodoroSummaryDoneFmt: (Int) -> String = { m -> "$m min focus session complete! Great work." }
+  override val widgetShowCalTitle = "Next calendar event on widget"
+  override val widgetShowCalSub = "Shows upcoming Google Calendar reminder on 4×2 widget"
+  override val widgetShowSamiraTitle = "Samira mood badge on widget"
+  override val widgetShowSamiraSub = "Shows Samira's live mood badge on 4×2 widget"
+  override val samiraMoodHappy = "Happy"
+  override val samiraMoodAlert = "Alert"
+  override val samiraMoodSleepy = "Sleepy"
+  override val uiDensityTitle = "Card density"
+  override val uiDensitySpacious = "Spacious"
+  override val uiDensityCompact = "Compact"
+  override val accentCustom = "Custom"
+  override val customAccentDialogTitle = "Custom Accent Color"
+  override val customAccentApplyBtn = "Apply Color"
+  override val chargingOverheatGuardTitle = "Charging overheat guard"
+  override val chargingOverheatGuardSub = "Alerts and enables normal saver on high temp even while charging"
+  override val chargingOverheatNotifTitleFmt: (Int) -> String = { t -> "Charging overheat: ${t}°C" }
+  override val chargingOverheatNotifBody = "Normal battery saver enabled for safety. Check cable and case."
+  override val survivalPackTitle = "Low Battery Survival Pack"
+  override val survivalPackSubEmpty = "No emergency apps selected for low-battery trigger"
+  override val survivalPackSubCountFmt: (Int) -> String = { n -> "$n emergency apps kept allowed on low battery" }
+  override val mobileDataRuleTitle = "Mobile Data Profile"
+  override val mobileDataRuleSub = "Automatically switches profile on cellular data"
+  override val roamingRuleTitle = "Roaming Profile"
+  override val roamingRuleSub = "Automatically switches to saver profile when roaming"
+  override val oemDriftBannerTitleFmt: (Int) -> String = { m -> "OEM Battery Restriction Detected (${m}m delay)" }
+  override val oemDriftBannerBody = "System delayed background check alarm. Open battery settings to unrestrict."
+  override val oemDriftFixBtn = "Battery Settings"
+  override val oemDriftDismissBtn = "Dismiss"
+  override val unplugBudgetTitleFmt: (Int) -> String = { p -> "Unplugged at $p% battery" }
+  override val unplugBudgetBody = "Battery is under 70%. Switch to Focus profile to make it last?"
+  override val unplugBudgetApplyBtn = "Switch to Focus"
+  override val unplugBudgetToggleTitle = "Unplug battery budget prompt"
+  override val unplugBudgetToggleSub = "Suggests saver profile when unplugged below 70%"
+  override val mindfulIntentLabel = "Declare intent duration:"
+  override val mindfulIntentMinFmt: (Int) -> String = { m -> "${m}m" }
+  override val mindfulIntentEndTitleFmt: (Int) -> String = { m -> "${m}m intent ended" }
+  override val mindfulIntentEndBodyFmt: (String) -> String = { app -> "Your planned time in $app is up. Ready for a break?" }
+  override val sleepGateTitle = "Night Sleep Gate (Gradual Fade)"
+  override val sleepGateSubFmt: (Int, Int) -> String = { h, m -> "Increases pause duration 30m before %02d:%02d".format(h, m) }
+  override val unlockBudgetTitle = "Daily Unlock Budget"
+  override val unlockBudgetSubFmt: (Int) -> String = { lim -> "Target: max $lim unlocks/day (alerts at 80%)" }
+  override val unlockBudget80TitleFmt: (Int, Int) -> String = { c, l -> "Unlock budget at 80% ($c/$l)" }
+  override val unlockBudget80Body = "Frequent pickups today. A short breather might help."
+  override val unlockBudgetOverTitleFmt: (Int, Int) -> String = { c, l -> "Unlock budget reached ($c/$l)" }
+  override val unlockBudgetOverBody = "You have reached your daily unlock limit."
+  override val unlockBudgetProgressFmt: (Int, Int) -> String = { c, l -> "Unlocks: $c / $l" }
+  override val piggyBankTitle = "Reclaimed Time Piggy Bank"
+  override val piggyBankMinFmt: (Int) -> String = { m -> "$m min saved" }
+  override val piggyBankEquivFmt: (Int, Int) -> String = { pages, walks -> "~$pages book pages · $walks walks" }
+  override val emergencyBreatherBtn = "5m Emergency Breather"
+  override val emergencyBreatherActiveFmt: (String) -> String = { rem -> "Breather active: $rem" }
+  override val emergencyBreatherStopBtn = "End Breather"
+  override val calFocusBufferTitle = "Prep Buffer (Before Event)"
+  override val calFocusBufferNone = "Exact start"
+  override val calFocusBufferMinFmt: (Int) -> String = { m -> "${m}m before" }
+  override val calFocusKeywordsTitle = "Keywords & Exclusions"
+  override val calFocusKeywordsSub = "Customize focus keywords and excluded event titles"
+  override val calFocusIncludeLabel = "Focus keywords (comma-separated)"
+  override val calFocusExcludeLabel = "Exclude keywords (comma-separated)"
+  override val calFocusSoftExitTitle = "Soft Exit Summary"
+  override val calFocusSoftExitSub = "Restores settings and sends a gentle summary when event ends"
+  override val calFocusSoftExitBodyFmt: (String) -> String = { t -> "'$t' ended — Focus & DND restored." }
+  override val perDayTargetsTitle = "7-Day Per-Day Target Strip"
+  override val perDayTargetsSub = "Set custom screen time limits for Mon–Sun"
+  override val calRemStartFocus25Btn = "Start 25m Focus"
+  override val dailyQuestTitle = "Daily Micro-Quest"
+  override val dailyQuestCompleted = "Completed! (+15 🐾)"
+  override val dailyQuestUnderUnlocksFmt: (Int, Int) -> String = { c, t -> "Keep unlocks under $t ($c/$t)" }
+  override val dailyQuestPomodoroFmt: (Int, Int) -> String = { c, t -> "Complete 1 Focus session ($c/$t)" }
+  override val dailyQuestUnderTargetFmt: (Int, Int) -> String = { c, t -> "Stay under $t min ($c/$t min)" }
+  override val dailyQuestStepBackFmt: (Int, Int) -> String = { c, t -> "Step back once in Mindful Pause ($c/$t)" }
+  override val pawPointsBalanceFmt: (Int) -> String = { p -> "$p 🐾 Paw Points" }
+  override val wardrobeScarf = "Cozy Scarf"
+  override val wardrobeBook = "Focus Book"
+  override val wardrobeSunglasses = "Sunglasses"
+  override val wardrobeBuyFmt: (Int) -> String = { c -> "Unlock ($c 🐾)" }
+  override val wardrobeExtraFreezeTitle = "Extra Streak Freeze (+1)"
+  override val wardrobeExtraFreezeSubFmt: (Int) -> String = { c -> "Get 1 extra streak shield for $c 🐾" }
+  override val streakRecoveryTitleFmt: (Int) -> String = { d -> "Recovery Day: Save your $d-day streak!" }
+  override val streakRecoverySub = "Stay under 75% of today's goal or complete 2 Focus sessions."
+  override val streakRecoveryClaimBtn = "Recover Streak"
+  override val weeklyReportSharePngBtn = "Share PNG Card"
+  override val heatmap24Title = "24-Hour Attention Heatmap"
+  override val heatmap24TapHint = "Tap an hour cell to add a Break Window"
+  override val heatmapBreakAddedFmt: (Int) -> String = { h -> "Added Break Window %02d:00–%02d:00".format(h, (h + 1) % 24) }
+  override val categoryBreakdownTitle = "Category Breakdown"
+  override val categorySocial = "Social"
+  override val categoryVideo = "Video"
+  override val categoryGame = "Games"
+  override val categoryProductivity = "Productivity"
+  override val categoryOther = "Other"
+  override val minimalistModeTitle = "Minimalist Focus View"
+  override val minimalistModeSub = "Shows only essential gauge and quick focus controls on Home"
+  override val minimalistExitBtn = "Exit Minimalist"
+  override val homeCardOrderTitle = "Home Card Order"
+  override val homeCardOrderSub = "Reorder cards on the Home tab"
+  override val mindfulAltTitle = "Alternative Action"
+  override val mindfulAltAcceptBtn = "I'll Do This (+5 🐾)"
+  override val mindfulAltWater = "Drink 200 ml of water and relax your shoulders"
+  override val mindfulAltBreath = "Take 5 deep breaths (4s in, 4s out)"
+  override val mindfulAltEyeRest = "Look 20 feet away for 20 seconds to rest your eyes"
+  override val mindfulAltStretch = "Stand up and stretch for 30 seconds"
+  override val mindfulAltRead = "Read 2 pages of a book or your notes"
+  override val mindfulAltTidy = "Tidy up your desk for 2 minutes"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }

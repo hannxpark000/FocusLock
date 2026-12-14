@@ -14,6 +14,15 @@ class VacationTileService : TileService() {
     super.onClick()
     val appCtx = applicationContext
     val next = !SaverPrefs.isVacationMode(appCtx)
+    if (next && SaverPrefs.getFocusLockMode(appCtx) != 0) {
+      val s = AppStrings.fromContext(appCtx)
+      android.widget.Toast.makeText(this, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+      refreshTile()
+      return
+    }
+    if (!next) {
+      MonitorScheduler.cancelVacationExpiry(appCtx)
+    }
     SaverPrefs.setVacationMode(appCtx, next)
     refreshTile()
     BackgroundWork.run {

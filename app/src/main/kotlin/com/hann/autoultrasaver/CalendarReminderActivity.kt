@@ -13,19 +13,26 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,21 +48,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hann.autoultrasaver.ui.theme.AutoUltraSaverTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +85,7 @@ class CalendarReminderActivity : ComponentActivity() {
   private val actionHandled = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private var activeRingtone: Ringtone? = null
+  private var ttsEngine: TextToSpeech? = null
   private var reminderState by mutableStateOf<ScheduledCalendarReminder?>(null)
   private var previewModeState by mutableStateOf(false)
   private val stopAlertRunnable = Runnable { stopAlerts() }
@@ -116,6 +130,9 @@ class CalendarReminderActivity : ComponentActivity() {
     if (SaverPrefs.isCalendarReminderSoundEnabled(appCtx)) {
       startGentleSound()
     }
+    if (SaverPrefs.isCalendarReminderTtsEnabled(appCtx)) {
+      startTtsAnnouncement(appCtx)
+    }
     mainHandler.postDelayed(stopAlertRunnable, SOUND_VIBRATE_TIMEOUT_MS)
     mainHandler.postDelayed(autoCloseRunnable, AUTO_CLOSE_TIMEOUT_MS)
   }
@@ -137,12 +154,14 @@ class CalendarReminderActivity : ComponentActivity() {
     val themeMode = SaverPrefs.getThemeMode(appCtx)
     val amoledDark = SaverPrefs.isAmoledDarkMode(appCtx)
     val accentIndex = SaverPrefs.getAccentColorIndex(appCtx)
+    val customAccent = SaverPrefs.getCustomAccentColor(appCtx)
 
     setContent {
       AutoUltraSaverTheme(
         themeMode = themeMode,
         amoledDark = amoledDark,
-        accentIndex = accentIndex
+        accentIndex = accentIndex,
+        customAccentArgb = customAccent
       ) {
         val layoutDir = if (s.localeTag == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
         val activeReminder = reminderState ?: parsedReminder
@@ -158,7 +177,9 @@ class CalendarReminderActivity : ComponentActivity() {
               if (!actionHandled.compareAndSet(false, true)) return@CalendarReminderScreen
               stopAlerts()
               if (!isPreview) {
-                CalendarReminderHelper.snoozeReminder(appCtx, activeReminder, minutes)
+                BackgroundWork.run {
+                  CalendarReminderHelper.snoozeReminder(appCtx, activeReminder, minutes)
+                }
               }
               Toast.makeText(this@CalendarReminderActivity, s.calRemSnoozedToastFmt(minutes), Toast.LENGTH_SHORT).show()
               finish()
@@ -167,8 +188,22 @@ class CalendarReminderActivity : ComponentActivity() {
               if (!actionHandled.compareAndSet(false, true)) return@CalendarReminderScreen
               stopAlerts()
               if (!isPreview) {
-                CalendarReminderHelper.dismissReminder(appCtx, activeReminder.instanceKey)
+                BackgroundWork.run {
+                  CalendarReminderHelper.dismissReminder(appCtx, activeReminder.instanceKey)
+                }
               }
+              finish()
+            },
+            onStartFocus25 = {
+              if (!actionHandled.compareAndSet(false, true)) return@CalendarReminderScreen
+              stopAlerts()
+              MonitorScheduler.startPomodoro(appCtx, 25)
+              if (!isPreview) {
+                BackgroundWork.run {
+                  CalendarReminderHelper.dismissReminder(appCtx, activeReminder.instanceKey)
+                }
+              }
+              Toast.makeText(this@CalendarReminderActivity, s.calRemStartFocus25Btn, Toast.LENGTH_SHORT).show()
               finish()
             }
           )
@@ -224,8 +259,42 @@ class CalendarReminderActivity : ComponentActivity() {
     }
   }
 
+  private fun startTtsAnnouncement(appCtx: Context) {
+    val reminder = reminderState ?: return
+    val s = AppStrings.fromContext(appCtx)
+    val locale = Locale.forLanguageTag(s.localeTag)
+    val textToSpeak = buildString {
+      append(reminder.title)
+      if (reminder.location.isNotBlank()) {
+        append(". ")
+        append(reminder.location)
+      }
+    }
+    try {
+      ttsEngine?.stop()
+      ttsEngine?.shutdown()
+      ttsEngine = TextToSpeech(appCtx) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+          val engine = ttsEngine ?: return@TextToSpeech
+          val res = engine.setLanguage(locale)
+          if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.language = Locale.getDefault()
+          }
+          engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, "cal_rem_tts")
+        }
+      }
+    } catch (_: Exception) {
+    }
+  }
+
   private fun stopAlerts() {
     mainHandler.removeCallbacks(stopAlertRunnable)
+    try {
+      ttsEngine?.stop()
+      ttsEngine?.shutdown()
+    } catch (_: Exception) {
+    }
+    ttsEngine = null
     try {
       activeRingtone?.stop()
     } catch (_: Exception) {
@@ -256,7 +325,8 @@ private fun CalendarReminderScreen(
   reminder: ScheduledCalendarReminder,
   previewMode: Boolean,
   onSnooze: (Int) -> Unit,
-  onDismiss: () -> Unit
+  onDismiss: () -> Unit,
+  onStartFocus25: () -> Unit
 ) {
   val s = LocalAppStrings.current
   val accentColor = remember(reminder.calendarColor) {
@@ -285,25 +355,33 @@ private fun CalendarReminderScreen(
     CalendarReminderHelper.formatRemainingOrElapsedLabel(reminder.eventStartMs, nowMs, s)
   }
 
-  val infinite = rememberInfiniteTransition(label = "calPulse")
-  val pulseScale by infinite.animateFloat(
-    initialValue = 0.94f,
-    targetValue = 1.08f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "pulseScale"
-  )
-  val pulseAlpha by infinite.animateFloat(
-    initialValue = 0.20f,
-    targetValue = 0.42f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "pulseAlpha"
-  )
+  val isLifecycleActive = rememberIsLifecycleActive()
+  val pulseScaleState: State<Float>
+  val pulseAlphaState: State<Float>
+  if (isLifecycleActive) {
+    val infinite = rememberInfiniteTransition(label = "calPulse")
+    pulseScaleState = infinite.animateFloat(
+      initialValue = 0.94f,
+      targetValue = 1.08f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "pulseScale"
+    )
+    pulseAlphaState = infinite.animateFloat(
+      initialValue = 0.20f,
+      targetValue = 0.42f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "pulseAlpha"
+    )
+  } else {
+    pulseScaleState = remember { mutableFloatStateOf(1f) }
+    pulseAlphaState = remember { mutableFloatStateOf(0.28f) }
+  }
 
   val bgTop = Color(0xFF0B0F17)
   val bgBottom = Color(0xFF06080D)
@@ -312,16 +390,21 @@ private fun CalendarReminderScreen(
     modifier = Modifier
       .fillMaxSize()
       .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
-      .drawBehind {
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
-            center = Offset(size.width * 0.5f, size.height * 0.28f),
-            radius = size.minDimension * 0.78f
-          ),
-          radius = size.minDimension * 0.78f,
-          center = Offset(size.width * 0.5f, size.height * 0.28f)
+      .drawWithCache {
+        val center = Offset(size.width * 0.5f, size.height * 0.28f)
+        val radius = size.minDimension * 0.78f
+        val radialBrush = Brush.radialGradient(
+          colors = listOf(accentColor.copy(alpha = 0.24f), Color.Transparent),
+          center = center,
+          radius = radius
         )
+        onDrawBehind {
+          drawCircle(
+            brush = radialBrush,
+            radius = radius,
+            center = center
+          )
+        }
       }
       .systemBarsPadding()
   ) {
@@ -397,11 +480,13 @@ private fun CalendarReminderScreen(
             modifier = Modifier
               .size(88.dp)
               .graphicsLayer {
-                scaleX = pulseScale
-                scaleY = pulseScale
+                val sc = pulseScaleState.value
+                scaleX = sc
+                scaleY = sc
+                alpha = pulseAlphaState.value
               }
               .clip(CircleShape)
-              .background(accentColor.copy(alpha = pulseAlpha))
+              .background(accentColor)
           )
           Surface(
             modifier = Modifier.size(64.dp),
@@ -539,35 +624,128 @@ private fun CalendarReminderScreen(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
               )
             }
           }
         }
 
         Button(
-          onClick = onDismiss,
+          onClick = onStartFocus25,
           modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp),
-          shape = RoundedCornerShape(18.dp),
+            .height(50.dp),
+          shape = RoundedCornerShape(16.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = accentColor,
-            contentColor = onAccentColor
-          )
+            containerColor = accentColor.copy(alpha = 0.24f),
+            contentColor = Color.White
+          ),
+          border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f))
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Check,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = s.calRemDoneBtn,
-            style = MaterialTheme.typography.titleMedium,
+            text = "🎯 ${s.calRemStartFocus25Btn}",
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
           )
         }
+
+        SwipeToDismissBar(
+          label = s.calRemSwipeToDismiss,
+          accentColor = accentColor,
+          onAccentColor = onAccentColor,
+          resetKey = reminder.instanceKey,
+          onDismiss = onDismiss
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SwipeToDismissBar(
+  label: String,
+  accentColor: Color,
+  onAccentColor: Color,
+  resetKey: String = "",
+  onDismiss: () -> Unit
+) {
+  val density = LocalDensity.current
+  val scope = rememberCoroutineScope()
+  val trackHeight = 62.dp
+  val thumbSize = 52.dp
+  val paddingPx = with(density) { 5.dp.toPx() }
+  val thumbSizePx = with(density) { thumbSize.toPx() }
+  val offsetX = remember(resetKey) { Animatable(0f) }
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(trackHeight)
+      .clip(RoundedCornerShape(999.dp))
+      .background(Color.White.copy(alpha = 0.10f))
+      .semantics(mergeDescendants = true) {
+        onClick(label = label) {
+          onDismiss()
+          true
+        }
+      },
+    contentAlignment = Alignment.CenterStart
+  ) {
+    val widthPx = with(density) { maxWidth.toPx() }
+    val maxDragPx = (widthPx - thumbSizePx - paddingPx * 2f).coerceAtLeast(1f)
+    val latestMaxDrag by rememberUpdatedState(maxDragPx)
+    val progress = (offsetX.value / maxDragPx).coerceIn(0f, 1f)
+
+    Text(
+      text = label,
+      color = Color.White.copy(alpha = (0.85f * (1f - progress * 0.8f)).coerceIn(0.15f, 0.85f)),
+      style = MaterialTheme.typography.labelLarge,
+      fontWeight = FontWeight.SemiBold,
+      textAlign = TextAlign.Center,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 48.dp, end = 16.dp)
+    )
+
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Surface(
+      modifier = Modifier
+        .offset { IntOffset((paddingPx + offsetX.value).roundToInt(), 0) }
+        .size(thumbSize)
+        .draggable(
+          orientation = Orientation.Horizontal,
+          reverseDirection = isRtl,
+          state = rememberDraggableState { delta ->
+            scope.launch {
+              offsetX.snapTo((offsetX.value + delta).coerceIn(0f, latestMaxDrag))
+            }
+          },
+          onDragStopped = {
+            if (offsetX.value >= latestMaxDrag * 0.72f) {
+              offsetX.animateTo(latestMaxDrag, tween(120))
+              onDismiss()
+            } else {
+              offsetX.animateTo(
+                0f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+              )
+            }
+          }
+        ),
+      shape = CircleShape,
+      color = accentColor,
+      shadowElevation = 6.dp
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = Icons.Rounded.Check,
+          contentDescription = label,
+          tint = onAccentColor,
+          modifier = Modifier.size(24.dp)
+        )
       }
     }
   }

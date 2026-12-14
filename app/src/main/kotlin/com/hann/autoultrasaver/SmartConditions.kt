@@ -112,16 +112,22 @@ object SmartConditions {
       return s.blockBluetooth
     }
 
-    if (SaverPrefs.isPauseOnMediaPlayback(context)) {
-      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-      if (am.isMusicActive) {
-        return s.blockMedia
-      }
-    }
-
     val fg = knownForegroundPkg ?: UsageStatsHelper.getCurrentForegroundPackage(context)
     val exemptApps = SaverPrefs.getExemptApps(context)
     if (fg != null && exemptApps.contains(fg)) {
+      return s.blockExempt
+    }
+    val lowBattActive = SaverPrefs.wasLowBatteryNormalSent(context) ||
+      SaverPrefs.wasLowBatteryUltraSent(context) ||
+      (SaverPrefs.isLowBatteryNormalEnabled(context) && battery.percent <= SaverPrefs.getLowBatteryNormalPercent(context)) ||
+      (SaverPrefs.isLowBatteryUltraEnabled(context) && battery.percent <= SaverPrefs.getLowBatteryUltraPercent(context))
+    if (fg != null && isSurvivalPackExempt(
+        fgPkg = fg,
+        isLowBatteryTriggered = lowBattActive,
+        survivalPackEnabled = SaverPrefs.isSurvivalPackEnabled(context),
+        survivalApps = SaverPrefs.getSurvivalPackApps(context)
+      )
+    ) {
       return s.blockExempt
     }
 
@@ -273,5 +279,119 @@ object SmartConditions {
     val gapMs = nowMs - lastCheckMs
     if (gapMs > maxGapMs) return 0L
     return safePrev + (gapMs / 1000L)
+  }
+
+  // 1.1 Charging Overheat Guard
+  fun shouldTriggerChargingOverheat(
+    isCharging: Boolean,
+    isTempEnabled: Boolean,
+    tempCelsius: Float,
+    thresholdCelsius: Int,
+    overheatGuardEnabled: Boolean
+  ): Boolean {
+    return isCharging && isTempEnabled && overheatGuardEnabled && tempCelsius >= thresholdCelsius.toFloat()
+  }
+
+  // 1.2 Low Battery Survival Pack
+  fun isSurvivalPackExempt(
+    fgPkg: String?,
+    isLowBatteryTriggered: Boolean,
+    survivalPackEnabled: Boolean,
+    survivalApps: Set<String>
+  ): Boolean {
+    if (!isLowBatteryTriggered || !survivalPackEnabled || fgPkg.isNullOrBlank()) return false
+    return survivalApps.contains(fgPkg)
+  }
+
+  // 1.3 Mobile Data / Roaming Profile Trigger
+  fun resolveNetworkRuleProfile(
+    isWifi: Boolean,
+    isCellular: Boolean,
+    isRoaming: Boolean,
+    mobileRuleEnabled: Boolean,
+    mobileProfile: Int,
+    roamingRuleEnabled: Boolean,
+    roamingProfile: Int
+  ): Pair<String, Int>? {
+    if (isWifi || !isCellular) return null
+    if (isRoaming && roamingRuleEnabled) {
+      return "roaming" to roamingProfile.coerceIn(0, 2)
+    }
+    if (mobileRuleEnabled) {
+      return "mobile" to mobileProfile.coerceIn(0, 2)
+    }
+    return null
+  }
+
+  fun applyNetworkProfileRuleIfNeeded(context: Context): Boolean {
+    if (SaverPrefs.isVacationMode(context)) return false
+    val mobileEnabled = SaverPrefs.isMobileDataRuleEnabled(context)
+    val roamingEnabled = SaverPrefs.isRoamingRuleEnabled(context)
+    if (!mobileEnabled && !roamingEnabled) return false
+
+    return try {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+      val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+      val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+      val isCellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+      val isRoaming = isCellular && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+      val resolved = resolveNetworkRuleProfile(
+        isWifi = isWifi,
+        isCellular = isCellular,
+        isRoaming = isRoaming,
+        mobileRuleEnabled = mobileEnabled,
+        mobileProfile = SaverPrefs.getMobileDataProfileIndex(context),
+        roamingRuleEnabled = roamingEnabled,
+        roamingProfile = SaverPrefs.getRoamingProfileIndex(context)
+      )
+      if (resolved == null) {
+        if (SaverPrefs.getLastNetworkRuleApplied(context).isNotEmpty()) {
+          SaverPrefs.setLastNetworkRuleApplied(context, "")
+        }
+        return false
+      }
+      val (tag, profileIdx) = resolved
+      if (SaverPrefs.getLastNetworkRuleApplied(context) == tag) return false
+      SaverPrefs.applyQuickProfile(context, profileIdx)
+      SaverPrefs.setLastNetworkRuleApplied(context, tag)
+      AppLogger.log(context, "Ağ profili kuralı uygulandı: $tag -> profil #$profileIdx")
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  // 1.5 Dynamic Battery Budget on Unplug
+  fun shouldSuggestUnplugBudget(
+    wasCharging: Boolean,
+    isCharging: Boolean,
+    batteryPercent: Int,
+    threshold: Int = 70
+  ): Boolean {
+    return wasCharging && !isCharging && batteryPercent in 1 until threshold
+  }
+
+  // 2.3 Unlock Budget Status
+  data class UnlockBudgetStatus(
+    val unlockCount: Int,
+    val limit: Int,
+    val remaining: Int,
+    val ratio: Float,
+    val is80Reached: Boolean,
+    val is100Reached: Boolean
+  )
+
+  fun evaluateUnlockBudget(unlockCount: Int, budgetLimit: Int): UnlockBudgetStatus {
+    val safeCount = unlockCount.coerceAtLeast(0)
+    val safeLimit = budgetLimit.coerceIn(10, 200)
+    val ratio = (safeCount.toFloat() / safeLimit.toFloat()).coerceAtLeast(0f)
+    return UnlockBudgetStatus(
+      unlockCount = safeCount,
+      limit = safeLimit,
+      remaining = (safeLimit - safeCount).coerceAtLeast(0),
+      ratio = ratio,
+      is80Reached = ratio >= 0.8f,
+      is100Reached = safeCount >= safeLimit
+    )
   }
 }

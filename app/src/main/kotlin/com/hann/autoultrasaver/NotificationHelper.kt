@@ -15,7 +15,13 @@ object NotificationHelper {
   private const val PRE_WARNING_ID = 2001
   const val COUNTDOWN_ID = 2002
   private const val WEEKLY_SUMMARY_ID = 2003
+  private const val APP_PREWARN_ID = 2009
   const val CALENDAR_REMINDER_ID = 2010
+  private const val CHARGING_OVERHEAT_ID = 2011
+  internal const val UNPLUG_BUDGET_ID = 2012
+  private const val MINDFUL_GRACE_END_ID = 2013
+  private const val UNLOCK_BUDGET_ID = 2014
+  private const val CAL_FOCUS_SOFT_EXIT_ID = 2015
 
   const val ACTION_SNOOZE_15 = "com.hann.autoultrasaver.SNOOZE_15"
   const val ACTION_TRIGGER_NOW = "com.hann.autoultrasaver.TRIGGER_NOW"
@@ -23,6 +29,8 @@ object NotificationHelper {
   const val ACTION_TOGGLE_POMODORO = "com.hann.autoultrasaver.TOGGLE_POMODORO"
   const val ACTION_CAL_SNOOZE_5 = "com.hann.autoultrasaver.CAL_SNOOZE_5"
   const val ACTION_CAL_DISMISS = "com.hann.autoultrasaver.CAL_DISMISS"
+  const val ACTION_CYCLE_WIDGET_PROFILE = "com.hann.autoultrasaver.CYCLE_WIDGET_PROFILE"
+  const val ACTION_APPLY_UNPLUG_FOCUS = "com.hann.autoultrasaver.APPLY_UNPLUG_FOCUS"
   const val EXTRA_FORCE_ULTRA = "force_ultra"
 
   private fun ensureChannel(context: Context) {
@@ -77,7 +85,7 @@ object NotificationHelper {
       .setContentText(s.notifPreBodyFmt(remainingMinutes))
       .setAutoCancel(true)
       .setContentIntent(openIntent)
-    if (SaverPrefs.canSnoozeToday(context)) {
+    if (SaverPrefs.canSnoozeToday(context) && SaverPrefs.getFocusLockMode(context) == 0) {
       builder.addAction(0, s.snoozeBtnFmt(snoozeStep), snoozeIntent)
     }
     safeNotify(context, PRE_WARNING_ID, builder.build())
@@ -88,7 +96,7 @@ object NotificationHelper {
     val s = AppStrings.fromContext(context)
     val openIntent = PendingIntent.getActivity(
       context,
-      18,
+      21,
       Intent(context, MainActivity::class.java),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
@@ -99,7 +107,7 @@ object NotificationHelper {
       .setAutoCancel(true)
       .setContentIntent(openIntent)
       .build()
-    safeNotify(context, WEEKLY_SUMMARY_ID + 4, notification)
+    safeNotify(context, APP_PREWARN_ID, notification)
   }
 
   fun showCountdownPrompt(context: Context, forceUltra: Boolean = false) {
@@ -138,7 +146,7 @@ object NotificationHelper {
       .setContentText(s.notifCountdownBodyFmt(countdownSec, modeLabel))
       .setContentIntent(openCountdownIntent)
       .setAutoCancel(true)
-    if (SaverPrefs.canSnoozeToday(context)) {
+    if (SaverPrefs.canSnoozeToday(context) && SaverPrefs.getFocusLockMode(context) == 0) {
       builder.addAction(0, s.snoozeBtnFmt(snoozeStep), snoozeIntent)
     }
     builder.addAction(0, s.switchNowBtn, nowIntent)
@@ -350,6 +358,103 @@ object NotificationHelper {
   fun cancelCalendarReminder(context: Context) {
     context.getSystemService(NotificationManager::class.java).cancel(CALENDAR_REMINDER_ID)
   }
+
+  fun showChargingOverheatAlert(context: Context, tempCelsius: Int) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context, 41, Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_dialog_alert)
+      .setContentTitle(s.chargingOverheatNotifTitleFmt(tempCelsius))
+      .setContentText(s.chargingOverheatNotifBody)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, CHARGING_OVERHEAT_ID, notification)
+  }
+
+  fun showUnplugBudgetSuggestion(context: Context, batteryPercent: Int) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context, 42, Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val applyIntent = PendingIntent.getBroadcast(
+      context, 43, Intent(context, AlertActionReceiver::class.java).setAction(ACTION_APPLY_UNPLUG_FOCUS),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
+      .setContentTitle(s.unplugBudgetTitleFmt(batteryPercent))
+      .setContentText(s.unplugBudgetBody)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .addAction(0, s.unplugBudgetApplyBtn, applyIntent)
+      .build()
+    safeNotify(context, UNPLUG_BUDGET_ID, notification)
+  }
+
+  fun showMindfulGraceEnded(context: Context, appLabel: String, minutes: Int) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context, 44, Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle(s.mindfulIntentEndTitleFmt(minutes))
+      .setContentText(s.mindfulIntentEndBodyFmt(appLabel))
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, MINDFUL_GRACE_END_ID, notification)
+  }
+
+  fun showUnlockBudgetAlert(context: Context, unlockCount: Int, limit: Int, isOver: Boolean) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context, 45, Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val title = if (isOver) s.unlockBudgetOverTitleFmt(unlockCount, limit) else s.unlockBudget80TitleFmt(unlockCount, limit)
+    val body = if (isOver) s.unlockBudgetOverBody else s.unlockBudget80Body
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, UNLOCK_BUDGET_ID, notification)
+  }
+
+  fun showCalendarFocusSoftExit(context: Context, title: String) {
+    ensureChannel(context)
+    val s = AppStrings.fromContext(context)
+    val openIntent = PendingIntent.getActivity(
+      context, 46, Intent(context, MainActivity::class.java),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_menu_today)
+      .setContentTitle(s.calFocusSoftExitTitle)
+      .setContentText(s.calFocusSoftExitBodyFmt(title))
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setAutoCancel(true)
+      .setContentIntent(openIntent)
+      .build()
+    safeNotify(context, CAL_FOCUS_SOFT_EXIT_ID, notification)
+  }
 }
 
 class AlertActionReceiver : BroadcastReceiver() {
@@ -358,9 +463,16 @@ class AlertActionReceiver : BroadcastReceiver() {
     val forceUltra = intent.getBooleanExtra(NotificationHelper.EXTRA_FORCE_ULTRA, false)
     val appCtx = context.applicationContext
     runAsync {
-      NotificationHelper.cancelCountdown(appCtx)
       when (action) {
         NotificationHelper.ACTION_SNOOZE_15 -> {
+          if (SaverPrefs.getFocusLockMode(appCtx) != 0) {
+            val s = AppStrings.fromContext(appCtx)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return@runAsync
+          }
+          NotificationHelper.cancelCountdown(appCtx)
           MonitorScheduler.cancelDelayedTrigger(appCtx)
           val snoozeStep = SaverPrefs.getSnoozeStepMinutes(appCtx)
           val ok = SaverPrefs.snoozeMinutes(appCtx, snoozeStep)
@@ -370,6 +482,7 @@ class AlertActionReceiver : BroadcastReceiver() {
           UltraSaverWidgetProvider.updateAll(appCtx)
         }
         NotificationHelper.ACTION_TRIGGER_NOW -> {
+          NotificationHelper.cancelCountdown(appCtx)
           MonitorScheduler.cancelDelayedTrigger(appCtx)
           SaverPrefs.markTriggeredToday(appCtx)
           if (forceUltra) {
@@ -381,8 +494,19 @@ class AlertActionReceiver : BroadcastReceiver() {
         }
         NotificationHelper.ACTION_TOGGLE_VACATION -> {
           val next = !SaverPrefs.isVacationMode(appCtx)
+          if (next && SaverPrefs.getFocusLockMode(appCtx) != 0) {
+            val s = AppStrings.fromContext(appCtx)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return@runAsync
+          }
+          if (!next) {
+            MonitorScheduler.cancelVacationExpiry(appCtx)
+          }
           SaverPrefs.setVacationMode(appCtx, next)
           if (next) {
+            NotificationHelper.cancelCountdown(appCtx)
             MonitorScheduler.cancelChecks(appCtx)
             MonitorScheduler.cancelDelayedTrigger(appCtx)
             MonitorScheduler.cancelNightIdleCheck(appCtx)
@@ -419,6 +543,26 @@ class AlertActionReceiver : BroadcastReceiver() {
         NotificationHelper.ACTION_CAL_DISMISS -> {
           val instanceKey = intent.getStringExtra(CalendarReminderHelper.EXTRA_INSTANCE_KEY) ?: return@runAsync
           CalendarReminderHelper.dismissReminder(appCtx, instanceKey)
+        }
+        NotificationHelper.ACTION_CYCLE_WIDGET_PROFILE -> {
+          if (SaverPrefs.getFocusLockMode(appCtx) != 0) {
+            val s = AppStrings.fromContext(appCtx)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return@runAsync
+          }
+          val nextProfile = (SaverPrefs.getActiveQuickProfile(appCtx) + 1) % 3
+          SaverPrefs.applyQuickProfile(appCtx, nextProfile)
+          AppLogger.log(appCtx, "Widget profil döngüsü: #$nextProfile")
+          UltraSaverWidgetProvider.updateAll(appCtx)
+        }
+        NotificationHelper.ACTION_APPLY_UNPLUG_FOCUS -> {
+          SaverPrefs.applyQuickProfile(appCtx, 1)
+          SaverPrefs.setUnplugBudgetBannerPct(appCtx, 0)
+          appCtx.getSystemService(NotificationManager::class.java).cancel(NotificationHelper.UNPLUG_BUDGET_ID)
+          AppLogger.log(appCtx, "Şarjdan çekme bütçesi: Odak profili uygulandı")
+          UltraSaverWidgetProvider.updateAll(appCtx)
         }
       }
     }

@@ -104,7 +104,6 @@ data class TrackerUiState(
   val pauseWhileCharging: Boolean = true,
   val pauseInCallOrNav: Boolean = true,
   val pauseOnBluetoothAudio: Boolean = false,
-  val pauseOnMediaPlayback: Boolean = false,
   val streakFreezeEnabled: Boolean = true,
   val streakFreezesLeft: Int = StreakRankHelper.MAX_FREEZES_PER_MONTH,
   val showHomeStatsCard: Boolean = true,
@@ -155,7 +154,61 @@ data class TrackerUiState(
   val topAppsToday: List<AppUsageItem> = emptyList(),
   val hourlyBlocksToday: List<Int> = emptyList(),
   val autoUpdateCheckEnabled: Boolean = true,
-  val hasInitialSync: Boolean = false
+  val hasInitialSync: Boolean = false,
+  val mindfulPauseEnabled: Boolean = false,
+  val mindfulPauseApps: Set<String> = emptySet(),
+  val mindfulPauseSeconds: Int = 5,
+  val calendarFocusAutoEnabled: Boolean = false,
+  val calendarFocusMatchBusy: Boolean = true,
+  val calendarFocusAutoDnd: Boolean = true,
+  val calendarFocusAutoLock: Boolean = true,
+  val calendarFocusActive: Boolean = false,
+  val calendarFocusActiveTitle: String = "",
+  val calendarReminderTtsEnabled: Boolean = false,
+  val samiraEquippedAccessories: Set<String> = SamiraAccessory.defaultIds,
+  val pomodoroAutoDndEnabled: Boolean = false,
+  val widgetShowNextCalendar: Boolean = true,
+  val widgetShowSamiraBadge: Boolean = true,
+  val uiDensity: Int = 0, // 0: Spacious (Ferah), 1: Compact (Kompakt)
+  val customAccentColor: Int = 0xFFE11D48.toInt(),
+  // Phase 1-5 new state
+  val chargingOverheatGuardEnabled: Boolean = true,
+  val survivalPackEnabled: Boolean = true,
+  val survivalPackApps: Set<String> = emptySet(),
+  val mobileDataRuleEnabled: Boolean = false,
+  val mobileDataProfileIndex: Int = 2,
+  val roamingRuleEnabled: Boolean = false,
+  val roamingProfileIndex: Int = 2,
+  val lastAlarmDriftMs: Long = 0L,
+  val oemDriftBannerDismissed: Boolean = false,
+  val unplugBudgetPromptEnabled: Boolean = true,
+  val unplugBudgetBannerPct: Int = 0,
+  val sleepGateEnabled: Boolean = false,
+  val sleepGateHour: Int = 23,
+  val sleepGateMinute: Int = 0,
+  val unlockBudgetEnabled: Boolean = false,
+  val unlockBudgetLimit: Int = 50,
+  val reclaimedMinutesTotal: Int = 0,
+  val emergencyBreatherEndMs: Long = 0L,
+  val calendarFocusBufferMinutes: Int = 0,
+  val calendarFocusCustomKeywords: List<String> = emptyList(),
+  val calendarFocusExcludeKeywords: List<String> = emptyList(),
+  val calendarFocusSoftExitEnabled: Boolean = true,
+  val perDayTargetsEnabled: Boolean = false,
+  val perDayTargetMinutes: Map<Int, Int> = emptyMap(),
+  val pawPoints: Int = 0,
+  val purchasedSamiraItems: Set<String> = emptySet(),
+  val bonusStreakFreezes: Int = 0,
+  val dailyQuestCompletedToday: Boolean = false,
+  val mindfulStepBacksToday: Int = 0,
+  val pomodoroCompletedToday: Int = 0,
+  val pendingRecoveryStreak: Int = 0,
+  val pendingRecoveryDate: String = "",
+  val isChargingNow: Boolean = false,
+  val minimalistFocusView: Boolean = false,
+  val homeCardOrder: List<String> = listOf("hero", "quick_actions", "stats", "calendar"),
+  val hourly24MinutesToday: List<Int> = emptyList(),
+  val categoryTotalsToday: Map<AppCategoryBucket, Long> = emptyMap()
 )
 
 object TrackerStateHolder {
@@ -193,11 +246,11 @@ object SaverPrefs {
   private const val KEY_PAUSE_CHARGING = "pause_while_charging"
   private const val KEY_PAUSE_CALL_NAV = "pause_in_call_nav"
   private const val KEY_PAUSE_BT_AUDIO = "pause_bt_audio"
-  private const val KEY_PAUSE_MEDIA = "pause_media_playback"
   private const val KEY_STREAK_FREEZE_ENABLED = "streak_freeze_enabled"
   private const val KEY_STREAK_FREEZE_MONTH = "streak_freeze_month"
   private const val KEY_STREAK_FREEZE_USED = "streak_freeze_used"
   private const val KEY_STREAK_FREEZE_LAST_DATE = "streak_freeze_last_date"
+  private const val KEY_STREAK_RECOVERY_LAST_DATE = "streak_recovery_last_date"
   private const val KEY_APP_PREWARN_DATE = "app_prewarn_date"
   private const val KEY_APP_PREWARN_PKGS = "app_prewarn_pkgs"
   private const val KEY_DISCLOSURE_ACCEPTED = "disclosure_accepted"
@@ -295,6 +348,78 @@ object SaverPrefs {
   private const val KEY_CALENDAR_DISMISSED_KEYS = "calendar_dismissed_keys"
   private const val KEY_CALENDAR_FIRED_TRIGGERS = "calendar_fired_triggers"
   private const val KEY_CALENDAR_SNOOZE_DATA = "calendar_snooze_data"
+  private const val KEY_MINDFUL_PAUSE_ENABLED = "mindful_pause_enabled"
+  private const val KEY_MINDFUL_PAUSE_APPS = "mindful_pause_apps"
+  private const val KEY_MINDFUL_PAUSE_SECONDS = "mindful_pause_seconds"
+  private const val KEY_CAL_FOCUS_AUTO_ENABLED = "cal_focus_auto_enabled"
+  private const val KEY_CAL_FOCUS_MATCH_BUSY = "cal_focus_match_busy"
+  private const val KEY_CAL_FOCUS_AUTO_DND = "cal_focus_auto_dnd"
+  private const val KEY_CAL_FOCUS_AUTO_LOCK = "cal_focus_auto_lock"
+  private const val KEY_CAL_FOCUS_ACTIVE = "cal_focus_active"
+  private const val KEY_CAL_FOCUS_ACTIVE_TITLE = "cal_focus_active_title"
+  private const val KEY_CAL_FOCUS_ACTIVE_END_MS = "cal_focus_active_end_ms"
+  private const val KEY_CAL_FOCUS_PREV_DND = "cal_focus_prev_dnd"
+  private const val KEY_CAL_FOCUS_PREV_LOCK = "cal_focus_prev_lock"
+  private const val KEY_CAL_REMINDER_TTS_ENABLED = "cal_reminder_tts_enabled"
+  private const val KEY_SAMIRA_EQUIPPED_ACCESSORIES = "samira_equipped_accessories"
+  private const val KEY_POMODORO_AUTO_DND = "pomodoro_auto_dnd"
+  private const val KEY_POMODORO_PREV_DND = "pomodoro_prev_dnd"
+  private const val KEY_POMODORO_DURATION_MIN = "pomodoro_duration_min"
+  private const val KEY_WIDGET_SHOW_NEXT_CALENDAR = "widget_show_next_calendar"
+  private const val KEY_WIDGET_SHOW_SAMIRA_BADGE = "widget_show_samira_badge"
+  private const val KEY_UI_DENSITY = "ui_density"
+  private const val KEY_CUSTOM_ACCENT_COLOR = "custom_accent_color"
+  // Phase 1
+  private const val KEY_CHARGING_OVERHEAT_GUARD = "charging_overheat_guard"
+  private const val KEY_LAST_CHARGING_OVERHEAT_MS = "last_charging_overheat_ms"
+  private const val KEY_SURVIVAL_PACK_ENABLED = "survival_pack_enabled"
+  private const val KEY_SURVIVAL_PACK_APPS = "survival_pack_apps"
+  private const val KEY_MOBILE_DATA_RULE_ENABLED = "mobile_data_rule_enabled"
+  private const val KEY_MOBILE_DATA_PROFILE_IDX = "mobile_data_profile_idx"
+  private const val KEY_ROAMING_RULE_ENABLED = "roaming_rule_enabled"
+  private const val KEY_ROAMING_PROFILE_IDX = "roaming_profile_idx"
+  private const val KEY_LAST_NET_RULE_APPLIED = "last_net_rule_applied"
+  private const val KEY_SCHEDULED_CHECK_AT_MS = "scheduled_check_at_ms"
+  private const val KEY_LAST_ALARM_DRIFT_MS = "last_alarm_drift_ms"
+  private const val KEY_OEM_DRIFT_DISMISSED = "oem_drift_dismissed"
+  private const val KEY_UNPLUG_BUDGET_ENABLED = "unplug_budget_enabled"
+  private const val KEY_UNPLUG_BUDGET_BANNER_PCT = "unplug_budget_banner_pct"
+  private const val KEY_WAS_CHARGING_LAST_TICK = "was_charging_last_tick"
+  private const val KEY_UNPLUG_BUDGET_DATE = "unplug_budget_date"
+  // Phase 2
+  private const val KEY_SLEEP_GATE_ENABLED = "sleep_gate_enabled"
+  private const val KEY_SLEEP_GATE_HOUR = "sleep_gate_hour"
+  private const val KEY_SLEEP_GATE_MINUTE = "sleep_gate_minute"
+  private const val KEY_UNLOCK_BUDGET_ENABLED = "unlock_budget_enabled"
+  private const val KEY_UNLOCK_BUDGET_LIMIT = "unlock_budget_limit"
+  private const val KEY_UNLOCK_80_DATE = "unlock_80_date"
+  private const val KEY_UNLOCK_100_DATE = "unlock_100_date"
+  private const val KEY_RECLAIMED_MINUTES_TOTAL = "reclaimed_minutes_total"
+  private const val KEY_EMERGENCY_BREATHER_END_MS = "emergency_breather_end_ms"
+  private const val KEY_EMERGENCY_BREATHER_PREV_LOCK = "emergency_breather_prev_lock"
+  private const val KEY_EMERGENCY_BREATHER_PREV_DND = "emergency_breather_prev_dnd"
+  // Phase 3
+  private const val KEY_CAL_FOCUS_BUFFER_MIN = "cal_focus_buffer_min"
+  private const val KEY_CAL_FOCUS_CUSTOM_KW = "cal_focus_custom_kw"
+  private const val KEY_CAL_FOCUS_EXCLUDE_KW = "cal_focus_exclude_kw"
+  private const val KEY_CAL_FOCUS_SOFT_EXIT = "cal_focus_soft_exit"
+  private const val KEY_PER_DAY_TARGETS_ENABLED = "per_day_targets_enabled"
+  private const val KEY_PER_DAY_TARGETS_JSON = "per_day_targets_json"
+  // Phase 4
+  private const val KEY_PAW_POINTS = "paw_points"
+  private const val KEY_PURCHASED_SAMIRA_ITEMS = "purchased_samira_items"
+  private const val KEY_BONUS_STREAK_FREEZES = "bonus_streak_freezes"
+  private const val KEY_DAILY_QUEST_DATE = "daily_quest_date"
+  private const val KEY_MINDFUL_STEPBACK_DATE = "mindful_stepback_date"
+  private const val KEY_MINDFUL_STEPBACK_COUNT = "mindful_stepback_count"
+  private const val KEY_POMODORO_DONE_DATE = "pomodoro_done_date"
+  private const val KEY_POMODORO_DONE_COUNT = "pomodoro_done_count"
+  private const val KEY_PENDING_RECOVERY_STREAK = "pending_recovery_streak"
+  private const val KEY_PENDING_RECOVERY_DATE = "pending_recovery_date"
+  // Phase 5
+  private const val KEY_MINIMALIST_FOCUS_VIEW = "minimalist_focus_view"
+  private const val KEY_HOME_CARD_ORDER = "home_card_order"
+  private const val KEY_ACTIVE_QUICK_PROFILE = "active_quick_profile"
 
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
@@ -355,7 +480,11 @@ object SaverPrefs {
   }
 
   fun getEffectiveTargetMinutes(context: Context): Int {
-    val base = if (isWeekendModeEnabled(context) && isWeekendToday()) {
+    val cal = Calendar.getInstance()
+    val perDayMap = if (isPerDayTargetsEnabled(context)) getPerDayTargetMinutes(context) else emptyMap()
+    val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
+    val customDayTarget = perDayMap[dayOfWeek]?.takeIf { it > 0 }
+    val base = customDayTarget ?: if (isWeekendModeEnabled(context) && isWeekendToday()) {
       getWeekendTargetMinutes(context)
     } else {
       getTargetMinutes(context)
@@ -555,6 +684,7 @@ object SaverPrefs {
         setVacationMode(context, false)
       }
     }
+    setActiveQuickProfile(context, profileId)
   }
 
   fun isLowBatteryNormalEnabled(context: Context): Boolean =
@@ -722,14 +852,6 @@ object SaverPrefs {
   fun setPauseOnBluetoothAudio(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_PAUSE_BT_AUDIO, enabled).apply()
     TrackerStateHolder.update { it.copy(pauseOnBluetoothAudio = enabled) }
-  }
-
-  fun isPauseOnMediaPlayback(context: Context): Boolean =
-    prefs(context).getBoolean(KEY_PAUSE_MEDIA, false)
-
-  fun setPauseOnMediaPlayback(context: Context, enabled: Boolean) {
-    prefs(context).edit().putBoolean(KEY_PAUSE_MEDIA, enabled).apply()
-    TrackerStateHolder.update { it.copy(pauseOnMediaPlayback = enabled) }
   }
 
   fun isStreakFreezeEnabled(context: Context): Boolean =
@@ -998,10 +1120,10 @@ object SaverPrefs {
   }
 
   fun getAccentColorIndex(context: Context): Int =
-    prefs(context).getInt(KEY_ACCENT_INDEX, 0).coerceIn(0, 4)
+    prefs(context).getInt(KEY_ACCENT_INDEX, 0).coerceIn(0, 5)
 
   fun setAccentColorIndex(context: Context, index: Int) {
-    val clamped = index.coerceIn(0, 4)
+    val clamped = index.coerceIn(0, 5)
     prefs(context).edit().putInt(KEY_ACCENT_INDEX, clamped).apply()
     TrackerStateHolder.update { it.copy(accentColorIndex = clamped) }
   }
@@ -1107,9 +1229,17 @@ object SaverPrefs {
     MonitorScheduler.cancelDelayedTrigger(context)
     MonitorScheduler.cancelNightIdleCheck(context)
     MonitorScheduler.cancelPomodoro(context)
+    MonitorScheduler.cancelVacationExpiry(context)
+    MonitorScheduler.restoreEmergencyBreatherIfNeeded(context, force = true)
+    CalendarReminderHelper.cancelScheduledReminder(context)
+    CalendarFocusHelper.restoreIfActive(context)
+    CalendarFocusHelper.cancelAlarm(context)
     NotificationHelper.cancelCountdown(context)
+    NotificationHelper.cancelCalendarReminder(context)
+    MindfulPauseHelper.clearGracePeriods(context)
     prefs(context).edit().clear().apply()
     UsageStatsHelper.invalidateCaches()
+    UltraSaverAccessibilityService.refreshServiceInfo(context)
   }
 
   fun getPendingAction(context: Context): String {
@@ -1626,8 +1756,17 @@ object SaverPrefs {
     val usedFreezes = if (p.getString(KEY_STREAK_FREEZE_MONTH, "") == monthKey) {
       p.getInt(KEY_STREAK_FREEZE_USED, 0).coerceAtLeast(0)
     } else 0
-    val remainingFreezes = (StreakRankHelper.MAX_FREEZES_PER_MONTH - usedFreezes).coerceAtLeast(0)
+    val monthlyLeft = (StreakRankHelper.MAX_FREEZES_PER_MONTH - usedFreezes).coerceAtLeast(0)
+    val bonusFreezes = getBonusStreakFreezes(context)
+    val remainingFreezes = monthlyLeft + bonusFreezes
     val lastFreezeDate = p.getString(KEY_STREAK_FREEZE_LAST_DATE, "") ?: ""
+    val lastRecoveryDate = p.getString(KEY_STREAK_RECOVERY_LAST_DATE, "") ?: ""
+    val effectiveProtectedDate = when {
+      lastFreezeDate.isBlank() -> lastRecoveryDate
+      lastRecoveryDate.isBlank() -> lastFreezeDate
+      lastRecoveryDate >= lastFreezeDate -> lastRecoveryDate
+      else -> lastFreezeDate
+    }
     val result = StreakRankHelper.reconcileStreakWithFreeze(
       storedDate = storedDate,
       storedDays = storedDays,
@@ -1635,28 +1774,67 @@ object SaverPrefs {
       recentHistoryStreak = recentHistoryStreak,
       freezeEnabled = isStreakFreezeEnabled(context),
       freezesRemaining = remainingFreezes,
-      lastFreezeDate = lastFreezeDate
+      lastFreezeDate = effectiveProtectedDate
     )
     val resolved = result.streakDays
+    if (storedDate != today && storedDays >= 2 && resolved == 0) {
+      val delta = StreakRankHelper.daysBetweenDateKeys(storedDate, today)
+      if (delta == 1) {
+        setPendingRecovery(context, storedDays, today)
+      } else {
+        setPendingRecovery(context, 0, "")
+      }
+    } else if (resolved > 0 && getPendingRecoveryStreak(context) > 0 && getPendingRecoveryDate(context) != today) {
+      setPendingRecovery(context, 0, "")
+    }
     if (storedDate != today || storedDays != resolved || result.consumedFreeze) {
       val editor = p.edit()
         .putString(KEY_STREAK_DATE, today)
         .putInt(KEY_STREAK_DAYS, resolved)
       if (result.consumedFreeze) {
-        editor
-          .putString(KEY_STREAK_FREEZE_MONTH, monthKey)
-          .putInt(KEY_STREAK_FREEZE_USED, usedFreezes + 1)
-          .putString(KEY_STREAK_FREEZE_LAST_DATE, today)
+        if (monthlyLeft > 0) {
+          editor
+            .putString(KEY_STREAK_FREEZE_MONTH, monthKey)
+            .putInt(KEY_STREAK_FREEZE_USED, usedFreezes + 1)
+        } else if (bonusFreezes > 0) {
+          editor.putInt(KEY_BONUS_STREAK_FREEZES, bonusFreezes - 1)
+        }
+        editor.putString(KEY_STREAK_FREEZE_LAST_DATE, today)
         AppLogger.log(context, AppStrings.fromContext(context).streakFreezeSavedLog)
       }
       editor.apply()
       if (result.consumedFreeze) {
+        val nextMonthlyLeft = if (monthlyLeft > 0) monthlyLeft - 1 else monthlyLeft
+        val nextBonus = if (monthlyLeft > 0) bonusFreezes else (bonusFreezes - 1).coerceAtLeast(0)
         TrackerStateHolder.update {
-          it.copy(streakFreezesLeft = (remainingFreezes - 1).coerceAtLeast(0))
+          it.copy(
+            streakFreezesLeft = nextMonthlyLeft,
+            bonusStreakFreezes = nextBonus
+          )
         }
       }
     }
     return resolved
+  }
+
+  fun claimStreakRecovery(context: Context): Int {
+    val pending = getPendingRecoveryStreak(context)
+    val date = getPendingRecoveryDate(context)
+    val today = todayKey(context)
+    if (pending < 2 || date != today) return getStoredStreakDays(context)
+    val restored = pending + 1
+    prefs(context).edit()
+      .putString(KEY_STREAK_DATE, today)
+      .putInt(KEY_STREAK_DAYS, restored)
+      .putString(KEY_STREAK_RECOVERY_LAST_DATE, today)
+      .putInt(KEY_PENDING_RECOVERY_STREAK, 0)
+      .putString(KEY_PENDING_RECOVERY_DATE, "")
+      .apply()
+    TrackerStateHolder.update {
+      it.copy(streakDays = restored, pendingRecoveryStreak = 0, pendingRecoveryDate = "")
+    }
+    AppLogger.log(context, "Telafi Günü tamamlandı! Seri kurtarıldı: $restored gün")
+    return restored
   }
 
   /**
@@ -1837,5 +2015,599 @@ object SaverPrefs {
 
   fun clearSnoozedCalendarReminder(context: Context) {
     prefs(context).edit().remove(KEY_CALENDAR_SNOOZE_DATA).apply()
+  }
+
+  // Feature 1: Mindful Pause
+  fun isMindfulPauseEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_MINDFUL_PAUSE_ENABLED, false)
+
+  fun setMindfulPauseEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_MINDFUL_PAUSE_ENABLED, enabled).apply()
+    if (!enabled) {
+      MindfulPauseHelper.clearGracePeriods(context)
+    }
+    TrackerStateHolder.update { it.copy(mindfulPauseEnabled = enabled) }
+    UltraSaverAccessibilityService.refreshServiceInfo(context)
+  }
+
+  fun getMindfulPauseApps(context: Context): Set<String> =
+    prefs(context).getStringSet(KEY_MINDFUL_PAUSE_APPS, emptySet())?.toSet() ?: emptySet()
+
+  fun setMindfulPauseApps(context: Context, apps: Set<String>) {
+    val copy = apps.toSet()
+    prefs(context).edit().putStringSet(KEY_MINDFUL_PAUSE_APPS, copy).apply()
+    TrackerStateHolder.update { it.copy(mindfulPauseApps = copy) }
+    UltraSaverAccessibilityService.refreshServiceInfo(context)
+  }
+
+  fun getMindfulPauseSeconds(context: Context): Int =
+    prefs(context).getInt(KEY_MINDFUL_PAUSE_SECONDS, 5).coerceIn(3, 15)
+
+  fun setMindfulPauseSeconds(context: Context, seconds: Int) {
+    val clamped = seconds.coerceIn(3, 15)
+    prefs(context).edit().putInt(KEY_MINDFUL_PAUSE_SECONDS, clamped).apply()
+    TrackerStateHolder.update { it.copy(mindfulPauseSeconds = clamped) }
+  }
+
+  // Feature 2: Calendar Meeting / Class Focus Automation
+  fun isCalendarFocusAutoEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_AUTO_ENABLED, false)
+
+  fun setCalendarFocusAutoEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_AUTO_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusAutoEnabled = enabled) }
+  }
+
+  fun isCalendarFocusMatchBusy(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_MATCH_BUSY, true)
+
+  fun setCalendarFocusMatchBusy(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_MATCH_BUSY, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusMatchBusy = enabled) }
+  }
+
+  fun isCalendarFocusAutoDnd(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_AUTO_DND, true)
+
+  fun setCalendarFocusAutoDnd(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_AUTO_DND, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusAutoDnd = enabled) }
+  }
+
+  fun isCalendarFocusAutoLock(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_AUTO_LOCK, true)
+
+  fun setCalendarFocusAutoLock(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_AUTO_LOCK, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusAutoLock = enabled) }
+  }
+
+  fun isCalendarFocusActive(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_ACTIVE, false)
+
+  fun getCalendarFocusActiveTitle(context: Context): String =
+    prefs(context).getString(KEY_CAL_FOCUS_ACTIVE_TITLE, "") ?: ""
+
+  fun setCalendarFocusActive(context: Context, active: Boolean, title: String, endMs: Long) {
+    prefs(context).edit()
+      .putBoolean(KEY_CAL_FOCUS_ACTIVE, active)
+      .putString(KEY_CAL_FOCUS_ACTIVE_TITLE, title)
+      .putLong(KEY_CAL_FOCUS_ACTIVE_END_MS, endMs)
+      .apply()
+    TrackerStateHolder.update {
+      it.copy(calendarFocusActive = active, calendarFocusActiveTitle = title)
+    }
+  }
+
+  fun getCalendarFocusPrevDndFilter(context: Context): Int =
+    prefs(context).getInt(KEY_CAL_FOCUS_PREV_DND, -1)
+
+  fun setCalendarFocusPrevDndFilter(context: Context, filter: Int) {
+    prefs(context).edit().putInt(KEY_CAL_FOCUS_PREV_DND, filter).apply()
+  }
+
+  fun getCalendarFocusPrevLockMode(context: Context): Int =
+    prefs(context).getInt(KEY_CAL_FOCUS_PREV_LOCK, -1)
+
+  fun setCalendarFocusPrevLockMode(context: Context, mode: Int) {
+    prefs(context).edit().putInt(KEY_CAL_FOCUS_PREV_LOCK, mode).apply()
+  }
+
+  // Feature 3: Calendar Reminder TTS
+  fun isCalendarReminderTtsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_REMINDER_TTS_ENABLED, false)
+
+  fun setCalendarReminderTtsEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_REMINDER_TTS_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderTtsEnabled = enabled) }
+  }
+
+  // Feature 4: Samira Wardrobe
+  fun getSamiraEquippedAccessories(context: Context): Set<String> =
+    prefs(context).getStringSet(KEY_SAMIRA_EQUIPPED_ACCESSORIES, SamiraAccessory.defaultIds)?.toSet()
+      ?: SamiraAccessory.defaultIds
+
+  fun setSamiraEquippedAccessories(context: Context, ids: Set<String>) {
+    val copy = ids.toSet()
+    prefs(context).edit().putStringSet(KEY_SAMIRA_EQUIPPED_ACCESSORIES, copy).apply()
+    TrackerStateHolder.update { it.copy(samiraEquippedAccessories = copy) }
+  }
+
+  // Feature 7: Pomodoro Auto-DND
+  fun isPomodoroAutoDndEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_POMODORO_AUTO_DND, false)
+
+  fun setPomodoroAutoDndEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_POMODORO_AUTO_DND, enabled).apply()
+    TrackerStateHolder.update { it.copy(pomodoroAutoDndEnabled = enabled) }
+  }
+
+  fun getPomodoroPrevDndFilter(context: Context): Int =
+    prefs(context).getInt(KEY_POMODORO_PREV_DND, -1)
+
+  fun setPomodoroPrevDndFilter(context: Context, filter: Int) {
+    prefs(context).edit().putInt(KEY_POMODORO_PREV_DND, filter).apply()
+  }
+
+  fun getPomodoroDurationMinutes(context: Context): Int =
+    prefs(context).getInt(KEY_POMODORO_DURATION_MIN, 25).coerceIn(1, 180)
+
+  fun setPomodoroDurationMinutes(context: Context, minutes: Int) {
+    prefs(context).edit().putInt(KEY_POMODORO_DURATION_MIN, minutes.coerceIn(1, 180)).apply()
+  }
+
+  // Feature 8: Widget Next Calendar & Samira Badge
+  fun isWidgetShowNextCalendar(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_WIDGET_SHOW_NEXT_CALENDAR, true)
+
+  fun setWidgetShowNextCalendar(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_WIDGET_SHOW_NEXT_CALENDAR, enabled).apply()
+    TrackerStateHolder.update { it.copy(widgetShowNextCalendar = enabled) }
+  }
+
+  fun isWidgetShowSamiraBadge(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_WIDGET_SHOW_SAMIRA_BADGE, true)
+
+  fun setWidgetShowSamiraBadge(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_WIDGET_SHOW_SAMIRA_BADGE, enabled).apply()
+    TrackerStateHolder.update { it.copy(widgetShowSamiraBadge = enabled) }
+  }
+
+  // Feature 9: UI Density & Custom Accent Color
+  fun getUiDensity(context: Context): Int =
+    prefs(context).getInt(KEY_UI_DENSITY, 0).coerceIn(0, 1)
+
+  fun setUiDensity(context: Context, density: Int) {
+    val clamped = density.coerceIn(0, 1)
+    prefs(context).edit().putInt(KEY_UI_DENSITY, clamped).apply()
+    TrackerStateHolder.update { it.copy(uiDensity = clamped) }
+  }
+
+  fun getCustomAccentColor(context: Context): Int =
+    prefs(context).getInt(KEY_CUSTOM_ACCENT_COLOR, 0xFFE11D48.toInt())
+
+  fun setCustomAccentColor(context: Context, argb: Int) {
+    prefs(context).edit().putInt(KEY_CUSTOM_ACCENT_COLOR, argb).apply()
+    TrackerStateHolder.update { it.copy(customAccentColor = argb) }
+  }
+
+  // --- Phase 1: Smart Automation & Battery/OEM ---
+  fun isChargingOverheatGuardEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CHARGING_OVERHEAT_GUARD, true)
+
+  fun setChargingOverheatGuardEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CHARGING_OVERHEAT_GUARD, enabled).apply()
+    TrackerStateHolder.update { it.copy(chargingOverheatGuardEnabled = enabled) }
+  }
+
+  fun getLastChargingOverheatAlertMs(context: Context): Long =
+    prefs(context).getLong(KEY_LAST_CHARGING_OVERHEAT_MS, 0L)
+
+  fun markChargingOverheatAlertNow(context: Context) {
+    prefs(context).edit().putLong(KEY_LAST_CHARGING_OVERHEAT_MS, System.currentTimeMillis()).apply()
+  }
+
+  fun isSurvivalPackEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SURVIVAL_PACK_ENABLED, true)
+
+  fun setSurvivalPackEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SURVIVAL_PACK_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(survivalPackEnabled = enabled) }
+  }
+
+  fun getSurvivalPackApps(context: Context): Set<String> =
+    prefs(context).getStringSet(KEY_SURVIVAL_PACK_APPS, emptySet())?.toSet() ?: emptySet()
+
+  fun setSurvivalPackApps(context: Context, apps: Set<String>) {
+    val copy = apps.toSet()
+    prefs(context).edit().putStringSet(KEY_SURVIVAL_PACK_APPS, copy).apply()
+    TrackerStateHolder.update { it.copy(survivalPackApps = copy) }
+  }
+
+  fun isMobileDataRuleEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_MOBILE_DATA_RULE_ENABLED, false)
+
+  fun setMobileDataRuleEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_MOBILE_DATA_RULE_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(mobileDataRuleEnabled = enabled) }
+  }
+
+  fun getMobileDataProfileIndex(context: Context): Int =
+    prefs(context).getInt(KEY_MOBILE_DATA_PROFILE_IDX, 2).coerceIn(0, 2)
+
+  fun setMobileDataProfileIndex(context: Context, index: Int) {
+    val clamped = index.coerceIn(0, 2)
+    prefs(context).edit().putInt(KEY_MOBILE_DATA_PROFILE_IDX, clamped).apply()
+    TrackerStateHolder.update { it.copy(mobileDataProfileIndex = clamped) }
+  }
+
+  fun isRoamingRuleEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_ROAMING_RULE_ENABLED, false)
+
+  fun setRoamingRuleEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_ROAMING_RULE_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(roamingRuleEnabled = enabled) }
+  }
+
+  fun getRoamingProfileIndex(context: Context): Int =
+    prefs(context).getInt(KEY_ROAMING_PROFILE_IDX, 2).coerceIn(0, 2)
+
+  fun setRoamingProfileIndex(context: Context, index: Int) {
+    val clamped = index.coerceIn(0, 2)
+    prefs(context).edit().putInt(KEY_ROAMING_PROFILE_IDX, clamped).apply()
+    TrackerStateHolder.update { it.copy(roamingProfileIndex = clamped) }
+  }
+
+  fun getLastNetworkRuleApplied(context: Context): String =
+    prefs(context).getString(KEY_LAST_NET_RULE_APPLIED, "") ?: ""
+
+  fun setLastNetworkRuleApplied(context: Context, tag: String) {
+    prefs(context).edit().putString(KEY_LAST_NET_RULE_APPLIED, tag).apply()
+  }
+
+  fun getScheduledCheckAtMs(context: Context): Long =
+    prefs(context).getLong(KEY_SCHEDULED_CHECK_AT_MS, 0L)
+
+  fun setScheduledCheckAtMs(context: Context, triggerAtMs: Long) {
+    prefs(context).edit().putLong(KEY_SCHEDULED_CHECK_AT_MS, triggerAtMs).apply()
+  }
+
+  fun getLastAlarmDriftMs(context: Context): Long =
+    prefs(context).getLong(KEY_LAST_ALARM_DRIFT_MS, 0L)
+
+  fun setLastAlarmDriftMs(context: Context, driftMs: Long) {
+    val safe = driftMs.coerceAtLeast(0L)
+    prefs(context).edit().putLong(KEY_LAST_ALARM_DRIFT_MS, safe).putBoolean(KEY_OEM_DRIFT_DISMISSED, false).apply()
+    TrackerStateHolder.update { it.copy(lastAlarmDriftMs = safe, oemDriftBannerDismissed = false) }
+  }
+
+  fun isOemDriftBannerDismissed(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_OEM_DRIFT_DISMISSED, false)
+
+  fun dismissOemDriftBanner(context: Context) {
+    prefs(context).edit().putBoolean(KEY_OEM_DRIFT_DISMISSED, true).apply()
+    TrackerStateHolder.update { it.copy(oemDriftBannerDismissed = true) }
+  }
+
+  fun isUnplugBudgetPromptEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_UNPLUG_BUDGET_ENABLED, true)
+
+  fun setUnplugBudgetPromptEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_UNPLUG_BUDGET_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(unplugBudgetPromptEnabled = enabled) }
+  }
+
+  fun getUnplugBudgetBannerPct(context: Context): Int =
+    prefs(context).getInt(KEY_UNPLUG_BUDGET_BANNER_PCT, 0)
+
+  fun setUnplugBudgetBannerPct(context: Context, pct: Int) {
+    val clamped = pct.coerceIn(0, 100)
+    prefs(context).edit().putInt(KEY_UNPLUG_BUDGET_BANNER_PCT, clamped).apply()
+    TrackerStateHolder.update { it.copy(unplugBudgetBannerPct = clamped) }
+  }
+
+  fun wasChargingLastTick(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_WAS_CHARGING_LAST_TICK, false)
+
+  fun setWasChargingLastTick(context: Context, charging: Boolean) {
+    prefs(context).edit().putBoolean(KEY_WAS_CHARGING_LAST_TICK, charging).apply()
+  }
+
+  fun wasUnplugBudgetSentToday(context: Context): Boolean =
+    prefs(context).getString(KEY_UNPLUG_BUDGET_DATE, "") == todayKey(context)
+
+  fun markUnplugBudgetSentToday(context: Context) {
+    prefs(context).edit().putString(KEY_UNPLUG_BUDGET_DATE, todayKey(context)).apply()
+  }
+
+  // --- Phase 2: Focus & Digital Wellbeing ---
+  fun isSleepGateEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_SLEEP_GATE_ENABLED, false)
+
+  fun setSleepGateEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_SLEEP_GATE_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(sleepGateEnabled = enabled) }
+  }
+
+  fun getSleepGateHour(context: Context): Int =
+    prefs(context).getInt(KEY_SLEEP_GATE_HOUR, 23).coerceIn(0, 23)
+
+  fun getSleepGateMinute(context: Context): Int =
+    prefs(context).getInt(KEY_SLEEP_GATE_MINUTE, 0).coerceIn(0, 59)
+
+  fun setSleepGateTime(context: Context, hour: Int, minute: Int) {
+    val h = hour.coerceIn(0, 23)
+    val m = minute.coerceIn(0, 59)
+    prefs(context).edit().putInt(KEY_SLEEP_GATE_HOUR, h).putInt(KEY_SLEEP_GATE_MINUTE, m).apply()
+    TrackerStateHolder.update { it.copy(sleepGateHour = h, sleepGateMinute = m) }
+  }
+
+  fun isUnlockBudgetEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_UNLOCK_BUDGET_ENABLED, false)
+
+  fun setUnlockBudgetEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_UNLOCK_BUDGET_ENABLED, enabled).apply()
+    TrackerStateHolder.update { it.copy(unlockBudgetEnabled = enabled) }
+  }
+
+  fun getUnlockBudgetLimit(context: Context): Int =
+    prefs(context).getInt(KEY_UNLOCK_BUDGET_LIMIT, 50).coerceIn(10, 200)
+
+  fun setUnlockBudgetLimit(context: Context, limit: Int) {
+    val clamped = limit.coerceIn(10, 200)
+    prefs(context).edit().putInt(KEY_UNLOCK_BUDGET_LIMIT, clamped).apply()
+    TrackerStateHolder.update { it.copy(unlockBudgetLimit = clamped) }
+  }
+
+  fun wasUnlock80AlertSentToday(context: Context): Boolean =
+    prefs(context).getString(KEY_UNLOCK_80_DATE, "") == todayKey(context)
+
+  fun markUnlock80AlertSentToday(context: Context) {
+    prefs(context).edit().putString(KEY_UNLOCK_80_DATE, todayKey(context)).apply()
+  }
+
+  fun wasUnlock100AlertSentToday(context: Context): Boolean =
+    prefs(context).getString(KEY_UNLOCK_100_DATE, "") == todayKey(context)
+
+  fun markUnlock100AlertSentToday(context: Context) {
+    prefs(context).edit().putString(KEY_UNLOCK_100_DATE, todayKey(context)).apply()
+  }
+
+  fun getReclaimedMinutesTotal(context: Context): Int =
+    prefs(context).getInt(KEY_RECLAIMED_MINUTES_TOTAL, 0).coerceAtLeast(0)
+
+  fun addReclaimedMinutes(context: Context, deltaMinutes: Int) {
+    if (deltaMinutes <= 0) return
+    val next = getReclaimedMinutesTotal(context) + deltaMinutes
+    prefs(context).edit().putInt(KEY_RECLAIMED_MINUTES_TOTAL, next).apply()
+    TrackerStateHolder.update { it.copy(reclaimedMinutesTotal = next) }
+  }
+
+  fun getEmergencyBreatherEndMs(context: Context): Long =
+    prefs(context).getLong(KEY_EMERGENCY_BREATHER_END_MS, 0L)
+
+  fun setEmergencyBreatherEndMs(context: Context, endMs: Long) {
+    prefs(context).edit().putLong(KEY_EMERGENCY_BREATHER_END_MS, endMs).apply()
+    TrackerStateHolder.update { it.copy(emergencyBreatherEndMs = endMs) }
+  }
+
+  fun getEmergencyBreatherPrevLockMode(context: Context): Int =
+    prefs(context).getInt(KEY_EMERGENCY_BREATHER_PREV_LOCK, -1)
+
+  fun setEmergencyBreatherPrevLockMode(context: Context, mode: Int) {
+    prefs(context).edit().putInt(KEY_EMERGENCY_BREATHER_PREV_LOCK, mode).apply()
+  }
+
+  fun getEmergencyBreatherPrevDndFilter(context: Context): Int =
+    prefs(context).getInt(KEY_EMERGENCY_BREATHER_PREV_DND, -1)
+
+  fun setEmergencyBreatherPrevDndFilter(context: Context, filter: Int) {
+    prefs(context).edit().putInt(KEY_EMERGENCY_BREATHER_PREV_DND, filter).apply()
+  }
+
+  // --- Phase 3: Calendar & Schedule ---
+  fun getCalendarFocusBufferMinutes(context: Context): Int =
+    prefs(context).getInt(KEY_CAL_FOCUS_BUFFER_MIN, 0).coerceIn(0, 30)
+
+  fun setCalendarFocusBufferMinutes(context: Context, minutes: Int) {
+    val clamped = minutes.coerceIn(0, 30)
+    prefs(context).edit().putInt(KEY_CAL_FOCUS_BUFFER_MIN, clamped).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusBufferMinutes = clamped) }
+  }
+
+  fun getCalendarFocusCustomKeywords(context: Context): List<String> {
+    val raw = prefs(context).getString(KEY_CAL_FOCUS_CUSTOM_KW, "") ?: ""
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+  }
+
+  fun setCalendarFocusCustomKeywords(context: Context, keywords: List<String>) {
+    val clean = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    prefs(context).edit().putString(KEY_CAL_FOCUS_CUSTOM_KW, clean.joinToString(",")).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusCustomKeywords = clean) }
+  }
+
+  fun getCalendarFocusExcludeKeywords(context: Context): List<String> {
+    val raw = prefs(context).getString(KEY_CAL_FOCUS_EXCLUDE_KW, "") ?: ""
+    return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+  }
+
+  fun setCalendarFocusExcludeKeywords(context: Context, keywords: List<String>) {
+    val clean = keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    prefs(context).edit().putString(KEY_CAL_FOCUS_EXCLUDE_KW, clean.joinToString(",")).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusExcludeKeywords = clean) }
+  }
+
+  fun isCalendarFocusSoftExitEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_SOFT_EXIT, true)
+
+  fun setCalendarFocusSoftExitEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_SOFT_EXIT, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusSoftExitEnabled = enabled) }
+  }
+
+  fun isPerDayTargetsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_PER_DAY_TARGETS_ENABLED, false)
+
+  fun setPerDayTargetsEnabled(context: Context, enabled: Boolean, knownTodaySeconds: Long? = null) {
+    prefs(context).edit().putBoolean(KEY_PER_DAY_TARGETS_ENABLED, enabled).apply()
+    autoRearmIfTargetRaised(context, knownTodaySeconds)
+    TrackerStateHolder.update {
+      it.copy(perDayTargetsEnabled = enabled, effectiveTargetMinutes = getEffectiveTargetMinutes(context))
+    }
+  }
+
+  fun getPerDayTargetMinutes(context: Context): Map<Int, Int> {
+    val raw = prefs(context).getString(KEY_PER_DAY_TARGETS_JSON, "") ?: ""
+    if (raw.isBlank()) return emptyMap()
+    val result = mutableMapOf<Int, Int>()
+    raw.split(",").forEach { pair ->
+      val parts = pair.split(":")
+      if (parts.size == 2) {
+        val day = parts[0].toIntOrNull()
+        val min = parts[1].toIntOrNull()
+        if (day != null && day in Calendar.SUNDAY..Calendar.SATURDAY && min != null && min in 1..360) {
+          result[day] = min
+        }
+      }
+    }
+    return result
+  }
+
+  fun setPerDayTargetMinutes(context: Context, map: Map<Int, Int>, knownTodaySeconds: Long? = null) {
+    val clean = map.filter { (d, m) -> d in Calendar.SUNDAY..Calendar.SATURDAY && m in 1..360 }
+    val encoded = clean.entries.joinToString(",") { "${it.key}:${it.value}" }
+    prefs(context).edit().putString(KEY_PER_DAY_TARGETS_JSON, encoded).apply()
+    autoRearmIfTargetRaised(context, knownTodaySeconds)
+    TrackerStateHolder.update {
+      it.copy(perDayTargetMinutes = clean, effectiveTargetMinutes = getEffectiveTargetMinutes(context))
+    }
+  }
+
+  // --- Phase 4: Samira & Gamification ---
+  fun getPawPoints(context: Context): Int =
+    prefs(context).getInt(KEY_PAW_POINTS, 0).coerceAtLeast(0)
+
+  fun addPawPoints(context: Context, delta: Int): Int {
+    val next = (getPawPoints(context) + delta).coerceAtLeast(0)
+    prefs(context).edit().putInt(KEY_PAW_POINTS, next).apply()
+    TrackerStateHolder.update { it.copy(pawPoints = next) }
+    return next
+  }
+
+  fun spendPawPoints(context: Context, cost: Int): Boolean {
+    if (cost <= 0) return true
+    val current = getPawPoints(context)
+    if (current < cost) return false
+    val next = current - cost
+    prefs(context).edit().putInt(KEY_PAW_POINTS, next).apply()
+    TrackerStateHolder.update { it.copy(pawPoints = next) }
+    return true
+  }
+
+  fun getPurchasedSamiraItems(context: Context): Set<String> =
+    prefs(context).getStringSet(KEY_PURCHASED_SAMIRA_ITEMS, emptySet())?.toSet() ?: emptySet()
+
+  fun addPurchasedSamiraItem(context: Context, id: String) {
+    val next = getPurchasedSamiraItems(context) + id
+    prefs(context).edit().putStringSet(KEY_PURCHASED_SAMIRA_ITEMS, next).apply()
+    TrackerStateHolder.update { it.copy(purchasedSamiraItems = next) }
+  }
+
+  fun getBonusStreakFreezes(context: Context): Int =
+    prefs(context).getInt(KEY_BONUS_STREAK_FREEZES, 0).coerceAtLeast(0)
+
+  fun addBonusStreakFreeze(context: Context, count: Int = 1) {
+    val next = (getBonusStreakFreezes(context) + count).coerceAtLeast(0)
+    prefs(context).edit().putInt(KEY_BONUS_STREAK_FREEZES, next).apply()
+    TrackerStateHolder.update { it.copy(bonusStreakFreezes = next) }
+  }
+
+  fun isDailyQuestCompletedToday(context: Context): Boolean =
+    prefs(context).getString(KEY_DAILY_QUEST_DATE, "") == todayKey(context)
+
+  fun markDailyQuestCompletedToday(context: Context, rewardPaws: Int = 15): Boolean {
+    if (isDailyQuestCompletedToday(context)) return false
+    prefs(context).edit().putString(KEY_DAILY_QUEST_DATE, todayKey(context)).apply()
+    addPawPoints(context, rewardPaws)
+    TrackerStateHolder.update { it.copy(dailyQuestCompletedToday = true) }
+    return true
+  }
+
+  fun getMindfulStepBacksToday(context: Context): Int {
+    val p = prefs(context)
+    return if (p.getString(KEY_MINDFUL_STEPBACK_DATE, "") == todayKey(context)) {
+      p.getInt(KEY_MINDFUL_STEPBACK_COUNT, 0).coerceAtLeast(0)
+    } else 0
+  }
+
+  fun incrementMindfulStepBacksToday(context: Context): Int {
+    val today = todayKey(context)
+    val next = getMindfulStepBacksToday(context) + 1
+    prefs(context).edit().putString(KEY_MINDFUL_STEPBACK_DATE, today).putInt(KEY_MINDFUL_STEPBACK_COUNT, next).apply()
+    TrackerStateHolder.update { it.copy(mindfulStepBacksToday = next) }
+    return next
+  }
+
+  fun getPomodoroCompletedToday(context: Context): Int {
+    val p = prefs(context)
+    return if (p.getString(KEY_POMODORO_DONE_DATE, "") == todayKey(context)) {
+      p.getInt(KEY_POMODORO_DONE_COUNT, 0).coerceAtLeast(0)
+    } else 0
+  }
+
+  fun incrementPomodoroCompletedToday(context: Context): Int {
+    val today = todayKey(context)
+    val next = getPomodoroCompletedToday(context) + 1
+    prefs(context).edit().putString(KEY_POMODORO_DONE_DATE, today).putInt(KEY_POMODORO_DONE_COUNT, next).apply()
+    TrackerStateHolder.update { it.copy(pomodoroCompletedToday = next) }
+    return next
+  }
+
+  fun getPendingRecoveryStreak(context: Context): Int =
+    prefs(context).getInt(KEY_PENDING_RECOVERY_STREAK, 0).coerceAtLeast(0)
+
+  fun getPendingRecoveryDate(context: Context): String =
+    prefs(context).getString(KEY_PENDING_RECOVERY_DATE, "") ?: ""
+
+  fun setPendingRecovery(context: Context, streakDays: Int, dateKey: String) {
+    prefs(context).edit()
+      .putInt(KEY_PENDING_RECOVERY_STREAK, streakDays.coerceAtLeast(0))
+      .putString(KEY_PENDING_RECOVERY_DATE, dateKey)
+      .apply()
+    TrackerStateHolder.update {
+      it.copy(pendingRecoveryStreak = streakDays.coerceAtLeast(0), pendingRecoveryDate = dateKey)
+    }
+  }
+
+  // --- Phase 5: UI, Widget & Analytics ---
+  fun isMinimalistFocusView(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_MINIMALIST_FOCUS_VIEW, false)
+
+  fun setMinimalistFocusView(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_MINIMALIST_FOCUS_VIEW, enabled).apply()
+    TrackerStateHolder.update { it.copy(minimalistFocusView = enabled) }
+  }
+
+  val DEFAULT_HOME_CARD_ORDER = listOf("hero", "quick_actions", "stats", "calendar")
+
+  fun getHomeCardOrder(context: Context): List<String> {
+    val raw = prefs(context).getString(KEY_HOME_CARD_ORDER, "") ?: ""
+    if (raw.isBlank()) return DEFAULT_HOME_CARD_ORDER
+    val parsed = raw.split(",").map { it.trim() }.filter { it in DEFAULT_HOME_CARD_ORDER }.distinct()
+    val missing = DEFAULT_HOME_CARD_ORDER.filter { it !in parsed }
+    return parsed + missing
+  }
+
+  fun setHomeCardOrder(context: Context, order: List<String>) {
+    val clean = (order.filter { it in DEFAULT_HOME_CARD_ORDER } + DEFAULT_HOME_CARD_ORDER).distinct()
+    prefs(context).edit().putString(KEY_HOME_CARD_ORDER, clean.joinToString(",")).apply()
+    TrackerStateHolder.update { it.copy(homeCardOrder = clean) }
+  }
+
+  fun getActiveQuickProfile(context: Context): Int =
+    prefs(context).getInt(KEY_ACTIVE_QUICK_PROFILE, 0).coerceIn(0, 2)
+
+  fun setActiveQuickProfile(context: Context, idx: Int) {
+    prefs(context).edit().putInt(KEY_ACTIVE_QUICK_PROFILE, idx.coerceIn(0, 2)).apply()
   }
 }

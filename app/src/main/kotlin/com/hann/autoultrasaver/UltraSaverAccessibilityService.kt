@@ -136,8 +136,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             if (!globallyEnabled) {
               Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             }
-            // Give the system a brief window to finish an in-flight bind on cold start
-            if (!forceRebindIfListed && Looper.myLooper() != Looper.getMainLooper()) {
+            // Give the system a brief window to finish an in-flight bind on cold start or after restoring ACCESSIBILITY_ENABLED=1
+            if ((!forceRebindIfListed || !globallyEnabled) && Looper.myLooper() != Looper.getMainLooper()) {
               repeat(4) {
                 if (instance != null || isServiceBoundInSystem(context)) return@synchronized true
                 try { Thread.sleep(100L) } catch (_: InterruptedException) {}
@@ -271,6 +271,10 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       }
     }
 
+    fun refreshServiceInfo(context: Context) {
+      instance?.applyPackageFilter()
+    }
+
     fun triggerUltraBatterySaver(context: Context) {
       launchSuperPowerSettings(context, SaverPrefs.ACTION_ENABLE)
     }
@@ -375,14 +379,10 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             }
           }
         }
-        Intent.ACTION_SCREEN_ON,
-        Intent.ACTION_POWER_DISCONNECTED -> {
+        Intent.ACTION_SCREEN_ON -> {
           MonitorScheduler.cancelNightIdleCheck(appCtx)
-          if (action == Intent.ACTION_POWER_DISCONNECTED) {
-            SaverPrefs.clearChargeGuardSent(appCtx)
-          }
           BackgroundWork.run {
-            if (action == Intent.ACTION_SCREEN_ON && SaverPrefs.isPendingMidnightDisable(appCtx)) {
+            if (SaverPrefs.isPendingMidnightDisable(appCtx)) {
               val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
               if (km?.isKeyguardLocked != true) {
                 SaverPrefs.setPendingMidnightDisable(appCtx, false)
@@ -393,8 +393,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
                 }
               }
             }
-            if (action == Intent.ACTION_SCREEN_ON &&
-              SaverPrefs.isMorningSummaryEnabled(appCtx) &&
+            if (SaverPrefs.isMorningSummaryEnabled(appCtx) &&
               !SaverPrefs.wasMorningSummarySentToday(appCtx)
             ) {
               val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -415,9 +414,26 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             }
           }
         }
+        Intent.ACTION_POWER_DISCONNECTED -> {
+          SaverPrefs.clearChargeGuardSent(appCtx)
+          BackgroundWork.run {
+            if (SaverPrefs.isAutoMonitorEnabled(appCtx) && !SaverPrefs.isVacationMode(appCtx)) {
+              MonitorScheduler.evaluateAndScheduleNext(appCtx)
+            }
+          }
+        }
         Intent.ACTION_POWER_CONNECTED -> {
           BackgroundWork.run {
+            val batt = SmartConditions.readBatterySnapshot(appCtx)
+            val overheatActive = SmartConditions.shouldTriggerChargingOverheat(
+              isCharging = true,
+              isTempEnabled = SaverPrefs.isTempThresholdEnabled(appCtx),
+              tempCelsius = batt.tempCelsius,
+              thresholdCelsius = SaverPrefs.getTempThresholdCelsius(appCtx),
+              overheatGuardEnabled = SaverPrefs.isChargingOverheatGuardEnabled(appCtx)
+            )
             if (SaverPrefs.isAutoDisableNormalOnCharge(appCtx) &&
+              !overheatActive &&
               isNormalBatterySaverActive(appCtx) &&
               !OemBatterySaver.isUltraSaverActive(appCtx)
             ) {
@@ -438,14 +454,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     super.onServiceConnected()
     instance = this
     TrackerStateHolder.update { it.copy(isAccessibilityEnabled = true) }
-    try {
-      serviceInfo?.let { info ->
-        info.packageNames = OemBatterySaver.supportedAccessibilityPackages().toTypedArray()
-        setServiceInfo(info)
-      }
-    } catch (e: Exception) {
-      Log.w("OtoUltra", "Could not narrow accessibility package filter", e)
-    }
+    applyPackageFilter()
     if (!screenReceiverRegistered) {
       val filter = IntentFilter().apply {
         addAction(Intent.ACTION_SCREEN_ON)
@@ -488,7 +497,51 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     }
   }
 
+  private fun applyPackageFilter() {
+    try {
+      serviceInfo?.let { info ->
+        val base = OemBatterySaver.supportedAccessibilityPackages()
+        val extra = if (SaverPrefs.isMindfulPauseEnabled(this)) {
+          SaverPrefs.getMindfulPauseApps(this)
+        } else {
+          emptySet()
+        }
+        info.packageNames = (base + extra).distinct().toTypedArray()
+        setServiceInfo(info)
+      }
+    } catch (e: Exception) {
+      Log.w("OtoUltra", "Could not update accessibility package filter", e)
+    }
+  }
+
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+      val pkg = event.packageName?.toString() ?: ""
+      if (pkg.isNotEmpty() && SaverPrefs.isMindfulPauseEnabled(this) && !SaverPrefs.isVacationMode(this)) {
+        val selected = SaverPrefs.getMindfulPauseApps(this)
+        val now = System.currentTimeMillis()
+        if (MindfulPauseHelper.shouldTriggerPause(
+            packageName = pkg,
+            enabled = true,
+            selectedApps = selected,
+            nowMs = now,
+            ownPackageName = packageName
+          )
+        ) {
+          MindfulPauseHelper.markLaunched(pkg, now)
+          try {
+            startActivity(
+              Intent(this, MindfulPauseActivity::class.java).apply {
+                putExtra(MindfulPauseActivity.EXTRA_TARGET_PACKAGE, pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+              }
+            )
+          } catch (_: Exception) {
+          }
+          return
+        }
+      }
+    }
     processActiveWindow()
   }
 
@@ -572,8 +625,14 @@ class UltraSaverAccessibilityService : AccessibilityService() {
   override fun onInterrupt() = Unit
 
   private fun findSamsungMaximumModeRow(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-    val searchTerms = listOf("Maksimum", "Maximum", "Máximo", "Maximal", "Максимальное", "最大", "최대", "أقصى", "अधिकतम")
-    val acceptedExact = setOf("maksimum", "maximum", "máximo", "maximal", "максимальное", "最大", "최대", "أقصى", "अधिकतम")
+    val searchTerms = listOf(
+      "Maksimum", "Maximum", "Máximo", "Maximal", "Massimo", "Maksymalne",
+      "Максимальное", "最大", "최대", "أقصى", "अधिकतम"
+    )
+    val acceptedExact = setOf(
+      "maksimum", "maximum", "máximo", "maximal", "massimo", "maksymalne",
+      "максимальное", "最大", "최대", "أقصى", "अधिकतम"
+    )
     val candidates = searchTerms.flatMap { term ->
       root.findAccessibilityNodeInfosByText(term) ?: emptyList()
     }

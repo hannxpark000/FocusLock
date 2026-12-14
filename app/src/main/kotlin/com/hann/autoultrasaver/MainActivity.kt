@@ -1,4 +1,4 @@
-﻿package com.hann.autoultrasaver
+package com.hann.autoultrasaver
 
 import android.Manifest
 import android.app.AlarmManager
@@ -19,7 +19,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,9 +61,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -68,8 +73,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,6 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hann.autoultrasaver.ui.theme.AutoUltraSaverTheme
+import com.hann.autoultrasaver.ui.theme.LocalUiDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -88,28 +96,40 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val EmeraldDark = Color(0xFF064E3B)
-internal val EmeraldPrimary = Color(0xFF059669)
-private val EmeraldSoft = Color(0xFFD1FAE5)
 private val AmberSoft = Color(0xFFFEF3C7)
 private val AmberText = Color(0xFF92400E)
 private val OverLimitRed = Color(0xFFDC2626)
+private val OverLimitRedDark = Color(0xFFF87171)
+
+private fun formatPercent(pct: Int, s: AppStringsData): String =
+  if (s.localeTag == "tr") "%$pct" else "$pct%"
+
+private fun normalizeSearchQuery(raw: String): String =
+  OemBatterySaver.normalizeKeywordText(raw).replace('ı', 'i')
+
+private fun matchesSearch(text: String, normQuery: String): Boolean {
+  if (normQuery.isEmpty()) return true
+  return OemBatterySaver.normalizeKeywordText(text).replace('ı', 'i').contains(normQuery)
+}
 
 private enum class AppSection {
   HOME,
   CONDITIONS,
+  SCHEDULE,
   SETTINGS
 }
 
 private fun sectionTitle(section: AppSection, s: AppStringsData): String = when (section) {
   AppSection.HOME -> s.homeTitle
   AppSection.CONDITIONS -> s.conditionsTitle
+  AppSection.SCHEDULE -> s.scheduleTitle
   AppSection.SETTINGS -> s.settingsTitle
 }
 
 private fun sectionSubtitle(section: AppSection, s: AppStringsData): String = when (section) {
   AppSection.HOME -> s.homeSubtitle
   AppSection.CONDITIONS -> s.conditionsSubtitle
+  AppSection.SCHEDULE -> s.scheduleSubtitle
   AppSection.SETTINGS -> s.settingsSubtitle
 }
 
@@ -137,13 +157,23 @@ class MainActivity : ComponentActivity() {
     setContent {
       val themeConfig by remember {
         TrackerStateHolder.state
-          .map { Triple(it.themeMode, it.amoledDarkMode, it.accentColorIndex) }
+          .map {
+            listOf(
+              it.themeMode,
+              if (it.amoledDarkMode) 1 else 0,
+              it.accentColorIndex,
+              it.customAccentColor,
+              it.uiDensity
+            )
+          }
           .distinctUntilChanged()
-      }.collectAsState(initial = Triple(0, false, 0))
+      }.collectAsState(initial = listOf(0, 0, 0, 0xFFE11D48.toInt(), 0))
       AutoUltraSaverTheme(
-        themeMode = themeConfig.first,
-        amoledDark = themeConfig.second,
-        accentIndex = themeConfig.third
+        themeMode = themeConfig[0],
+        amoledDark = themeConfig[1] == 1,
+        accentIndex = themeConfig[2],
+        customAccentArgb = themeConfig[3],
+        uiDensity = themeConfig[4]
       ) {
         Surface(
           modifier = Modifier.fillMaxSize(),
@@ -172,9 +202,13 @@ class MainActivity : ComponentActivity() {
   private fun handleShortcutIntent(intent: Intent?) {
     when (intent?.action) {
       "com.hann.autoultrasaver.SHORTCUT_SNOOZE" -> {
+        val s = AppStrings.fromContext(this)
+        if (SaverPrefs.getFocusLockMode(this) != 0) {
+          Toast.makeText(this, s.strictLockActiveToast, Toast.LENGTH_SHORT).show()
+          return
+        }
         val min = SaverPrefs.getSnoozeStepMinutes(this)
         val ok = SaverPrefs.snoozeMinutes(this, min)
-        val s = AppStrings.fromContext(this)
         Toast.makeText(
           this,
           if (ok) s.snoozedToastFmt(min) else s.snoozeLimitReached,
@@ -186,9 +220,16 @@ class MainActivity : ComponentActivity() {
         UltraSaverAccessibilityService.triggerConfiguredSaver(this)
       }
       "com.hann.autoultrasaver.SHORTCUT_VACATION" -> {
-        val next = !SaverPrefs.isVacationMode(this)
-        SaverPrefs.setVacationMode(this, next)
         val s = AppStrings.fromContext(this)
+        val next = !SaverPrefs.isVacationMode(this)
+        if (next && SaverPrefs.getFocusLockMode(this) != 0) {
+          Toast.makeText(this, s.strictLockActiveToast, Toast.LENGTH_SHORT).show()
+          return
+        }
+        if (!next) {
+          MonitorScheduler.cancelVacationExpiry(this)
+        }
+        SaverPrefs.setVacationMode(this, next)
         Toast.makeText(this, if (next) s.statusFrozen else s.statusActive, Toast.LENGTH_SHORT).show()
       }
       "com.hann.autoultrasaver.SHORTCUT_NORMAL_SAVER" -> {
@@ -216,6 +257,8 @@ class MainActivity : ComponentActivity() {
           avgSessionMinutes = insights.avgSessionMinutes,
           topAppsToday = insights.topApps,
           hourlyBlocksToday = insights.hourlyBlocksMinutes,
+          hourly24MinutesToday = insights.hourly24Minutes,
+          categoryTotalsToday = insights.categoryTotalsSeconds,
           blockReason = blockReason,
           snoozedUntilMs = snoozedUntil,
           triggeredToday = triggeredToday
@@ -230,6 +273,8 @@ class MainActivity : ComponentActivity() {
     syncJob = lifecycleScope.launch(Dispatchers.IO) {
       val ctx = applicationContext
       SmartConditions.applyWifiProfileRuleIfNeeded(ctx)
+      SmartConditions.applyNetworkProfileRuleIfNeeded(ctx)
+      MonitorScheduler.restoreEmergencyBreatherIfNeeded(ctx)
       val autoEnabled = SaverPrefs.isAutoMonitorEnabled(ctx)
       val saverMode = SaverPrefs.getSaverMode(ctx)
       val lowBattNormalEnabled = SaverPrefs.isLowBatteryNormalEnabled(ctx)
@@ -248,7 +293,6 @@ class MainActivity : ComponentActivity() {
       val pauseCharging = SaverPrefs.isPauseWhileCharging(ctx)
       val pauseCallNav = SaverPrefs.isPauseInCallOrNav(ctx)
       val pauseBt = SaverPrefs.isPauseOnBluetoothAudio(ctx)
-      val pauseMedia = SaverPrefs.isPauseOnMediaPlayback(ctx)
       val streakFreezeEnabled = SaverPrefs.isStreakFreezeEnabled(ctx)
       val showHomeStats = SaverPrefs.isShowHomeStatsCard(ctx)
       val showHomePomodoro = SaverPrefs.isShowHomePomodoroCard(ctx)
@@ -288,7 +332,24 @@ class MainActivity : ComponentActivity() {
       val calVibrateEnabled = SaverPrefs.isCalendarReminderVibrateEnabled(ctx)
       if (rescheduleAlarms) {
         CalendarReminderHelper.scheduleNextReminder(ctx)
+        CalendarFocusHelper.evaluateAndSchedule(ctx)
       }
+      val mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(ctx)
+      val mindfulPauseApps = SaverPrefs.getMindfulPauseApps(ctx)
+      val mindfulPauseSeconds = SaverPrefs.getMindfulPauseSeconds(ctx)
+      val calFocusAuto = SaverPrefs.isCalendarFocusAutoEnabled(ctx)
+      val calFocusBusy = SaverPrefs.isCalendarFocusMatchBusy(ctx)
+      val calFocusDnd = SaverPrefs.isCalendarFocusAutoDnd(ctx)
+      val calFocusLock = SaverPrefs.isCalendarFocusAutoLock(ctx)
+      val calFocusActive = SaverPrefs.isCalendarFocusActive(ctx)
+      val calFocusActiveTitle = SaverPrefs.getCalendarFocusActiveTitle(ctx)
+      val calTtsEnabled = SaverPrefs.isCalendarReminderTtsEnabled(ctx)
+      val samiraAccessories = SaverPrefs.getSamiraEquippedAccessories(ctx)
+      val pomodoroAutoDnd = SaverPrefs.isPomodoroAutoDndEnabled(ctx)
+      val widgetShowCal = SaverPrefs.isWidgetShowNextCalendar(ctx)
+      val widgetShowSamira = SaverPrefs.isWidgetShowSamiraBadge(ctx)
+      val uiDensity = SaverPrefs.getUiDensity(ctx)
+      val customAccent = SaverPrefs.getCustomAccentColor(ctx)
       val appGroupLimits = SaverPrefs.getAppGroupLimits(ctx)
       val nightIdleEnabled = SaverPrefs.isNightIdleEnabled(ctx)
       val nightIdleStart = SaverPrefs.getNightIdleStartHour(ctx)
@@ -396,7 +457,6 @@ class MainActivity : ComponentActivity() {
           pauseWhileCharging = pauseCharging,
           pauseInCallOrNav = pauseCallNav,
           pauseOnBluetoothAudio = pauseBt,
-          pauseOnMediaPlayback = pauseMedia,
           streakFreezeEnabled = streakFreezeEnabled,
           streakFreezesLeft = SaverPrefs.getStreakFreezesLeftThisMonth(ctx),
           showHomeStatsCard = showHomeStats,
@@ -478,6 +538,59 @@ class MainActivity : ComponentActivity() {
           calendarSelectedIds = calSelectedIds,
           calendarReminderSoundEnabled = calSoundEnabled,
           calendarReminderVibrateEnabled = calVibrateEnabled,
+          mindfulPauseEnabled = mindfulPauseEnabled,
+          mindfulPauseApps = mindfulPauseApps,
+          mindfulPauseSeconds = mindfulPauseSeconds,
+          calendarFocusAutoEnabled = calFocusAuto,
+          calendarFocusMatchBusy = calFocusBusy,
+          calendarFocusAutoDnd = calFocusDnd,
+          calendarFocusAutoLock = calFocusLock,
+          calendarFocusActive = calFocusActive,
+          calendarFocusActiveTitle = calFocusActiveTitle,
+          calendarReminderTtsEnabled = calTtsEnabled,
+          samiraEquippedAccessories = samiraAccessories,
+          pomodoroAutoDndEnabled = pomodoroAutoDnd,
+          widgetShowNextCalendar = widgetShowCal,
+          widgetShowSamiraBadge = widgetShowSamira,
+          uiDensity = uiDensity,
+          customAccentColor = customAccent,
+          chargingOverheatGuardEnabled = SaverPrefs.isChargingOverheatGuardEnabled(ctx),
+          survivalPackEnabled = SaverPrefs.isSurvivalPackEnabled(ctx),
+          survivalPackApps = SaverPrefs.getSurvivalPackApps(ctx),
+          mobileDataRuleEnabled = SaverPrefs.isMobileDataRuleEnabled(ctx),
+          mobileDataProfileIndex = SaverPrefs.getMobileDataProfileIndex(ctx),
+          roamingRuleEnabled = SaverPrefs.isRoamingRuleEnabled(ctx),
+          roamingProfileIndex = SaverPrefs.getRoamingProfileIndex(ctx),
+          lastAlarmDriftMs = SaverPrefs.getLastAlarmDriftMs(ctx),
+          oemDriftBannerDismissed = SaverPrefs.isOemDriftBannerDismissed(ctx),
+          unplugBudgetPromptEnabled = SaverPrefs.isUnplugBudgetPromptEnabled(ctx),
+          unplugBudgetBannerPct = SaverPrefs.getUnplugBudgetBannerPct(ctx),
+          sleepGateEnabled = SaverPrefs.isSleepGateEnabled(ctx),
+          sleepGateHour = SaverPrefs.getSleepGateHour(ctx),
+          sleepGateMinute = SaverPrefs.getSleepGateMinute(ctx),
+          unlockBudgetEnabled = SaverPrefs.isUnlockBudgetEnabled(ctx),
+          unlockBudgetLimit = SaverPrefs.getUnlockBudgetLimit(ctx),
+          reclaimedMinutesTotal = SaverPrefs.getReclaimedMinutesTotal(ctx),
+          emergencyBreatherEndMs = SaverPrefs.getEmergencyBreatherEndMs(ctx),
+          calendarFocusBufferMinutes = SaverPrefs.getCalendarFocusBufferMinutes(ctx),
+          calendarFocusCustomKeywords = SaverPrefs.getCalendarFocusCustomKeywords(ctx),
+          calendarFocusExcludeKeywords = SaverPrefs.getCalendarFocusExcludeKeywords(ctx),
+          calendarFocusSoftExitEnabled = SaverPrefs.isCalendarFocusSoftExitEnabled(ctx),
+          perDayTargetsEnabled = SaverPrefs.isPerDayTargetsEnabled(ctx),
+          perDayTargetMinutes = SaverPrefs.getPerDayTargetMinutes(ctx),
+          pawPoints = SaverPrefs.getPawPoints(ctx),
+          purchasedSamiraItems = SaverPrefs.getPurchasedSamiraItems(ctx),
+          bonusStreakFreezes = SaverPrefs.getBonusStreakFreezes(ctx),
+          dailyQuestCompletedToday = SaverPrefs.isDailyQuestCompletedToday(ctx),
+          mindfulStepBacksToday = SaverPrefs.getMindfulStepBacksToday(ctx),
+          pomodoroCompletedToday = SaverPrefs.getPomodoroCompletedToday(ctx),
+          pendingRecoveryStreak = SaverPrefs.getPendingRecoveryStreak(ctx),
+          pendingRecoveryDate = SaverPrefs.getPendingRecoveryDate(ctx),
+          isChargingNow = SmartConditions.readBatterySnapshot(ctx).isCharging,
+          minimalistFocusView = SaverPrefs.isMinimalistFocusView(ctx),
+          homeCardOrder = SaverPrefs.getHomeCardOrder(ctx),
+          hourly24MinutesToday = insights.hourly24Minutes,
+          categoryTotalsToday = insights.categoryTotalsSeconds,
           hasInitialSync = true
         )
       }
@@ -664,7 +777,7 @@ private fun AutoUltraSaverAppContent(
         modifier = Modifier
           .fillMaxWidth()
           .navigationBarsPadding()
-          .padding(horizontal = 20.dp, vertical = 10.dp),
+          .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
       ) {
         Surface(
@@ -673,51 +786,79 @@ private fun AutoUltraSaverAppContent(
           tonalElevation = 4.dp,
           shadowElevation = 6.dp,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-          modifier = Modifier.fillMaxWidth()
+          modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+          BoxWithConstraints(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 6.dp, vertical = 5.dp)
           ) {
-            AppSection.entries.forEach { section ->
-              val selected = currentSection == section
-              val navIcon = when (section) {
-                AppSection.HOME -> Icons.Rounded.Home
-                AppSection.CONDITIONS -> Icons.Rounded.Build
-                AppSection.SETTINGS -> Icons.Rounded.Settings
-              }
-              val pillBg by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
-                animationSpec = tween(200),
-                label = "nav_pill"
-              )
-              val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-              Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = pillBg,
+            val slotWidth = maxWidth / AppSection.entries.size
+            val capsuleOffset by animateDpAsState(
+              targetValue = slotWidth * currentSection.ordinal,
+              animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+              ),
+              label = "nav_capsule_offset"
+            )
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+            ) {
+              Box(
                 modifier = Modifier
-                  .weight(1f)
+                  .offset { IntOffset(capsuleOffset.roundToPx(), 0) }
+                  .width(slotWidth)
+                  .fillMaxHeight()
+                  .padding(horizontal = 2.dp)
                   .clip(RoundedCornerShape(22.dp))
-                  .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentSectionOrdinal = section.ordinal
-                  }
+                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Column(
-                  modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                  Icon(navIcon, contentDescription = sectionTitle(section, s), tint = contentColor, modifier = Modifier.size(20.dp))
-                  Text(
-                    text = sectionTitle(section, s),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                AppSection.entries.forEach { section ->
+                  val selected = currentSection == section
+                  val navIcon = when (section) {
+                    AppSection.HOME -> Icons.Rounded.Home
+                    AppSection.CONDITIONS -> Icons.Rounded.Build
+                    AppSection.SCHEDULE -> Icons.Rounded.DateRange
+                    AppSection.SETTINGS -> Icons.Rounded.Settings
+                  }
+                  val contentColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(180),
+                    label = "nav_content_color"
                   )
+                  Column(
+                    modifier = Modifier
+                      .weight(1f)
+                      .clip(RoundedCornerShape(22.dp))
+                      .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentSectionOrdinal = section.ordinal
+                      }
+                      .padding(vertical = 8.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                  ) {
+                    Icon(navIcon, contentDescription = sectionTitle(section, s), tint = contentColor, modifier = Modifier.size(20.dp))
+                    Text(
+                      text = sectionTitle(section, s),
+                      style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        letterSpacing = 0.sp
+                      ),
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                      color = contentColor,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
                 }
               }
             }
@@ -846,6 +987,10 @@ private fun AutoUltraSaverAppContent(
                 onRequireFocusUnlock = { runProtected(it) },
                 onOpenExemptPicker = { showExemptDialog = true },
                 onOpenAppLimits = { showAppLimitsDialog = true }
+              )
+              AppSection.SCHEDULE -> ScheduleSection(
+                state = state,
+                onSettingsChanged = onSettingsChanged
               )
               AppSection.SETTINGS -> SettingsSection(
                 state = state,
@@ -1130,7 +1275,9 @@ private fun HomeSection(
   val isSnoozed = state.snoozedUntilMs > System.currentTimeMillis()
   val isOverLimit = state.elapsedSeconds >= targetSeconds
   val primaryColor = MaterialTheme.colorScheme.primary
-  val gaugeColor = if (isOverLimit) OverLimitRed else primaryColor
+  val isDarkHomeSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val overLimitColor = if (isDarkHomeSurface) OverLimitRedDark else OverLimitRed
+  val gaugeColor = if (isOverLimit) overLimitColor else primaryColor
 
   if (!allPermissionsReady) {
     Card(
@@ -1199,13 +1346,7 @@ private fun HomeSection(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(s.healthBatteryOpt, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             FilledTonalButton(
-              onClick = {
-                try {
-                  context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                } catch (_: Exception) {
-                  openAppBatterySettings(context)
-                }
-              },
+              onClick = { OemBatterySaver.requestBatteryOptimizationExemption(context) },
               shape = RoundedCornerShape(8.dp),
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) { Text(s.healthFixBtn) }
@@ -1226,6 +1367,92 @@ private fun HomeSection(
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) { Text(s.healthFixBtn) }
           }
+        }
+      }
+    }
+  }
+
+  // 1.4 OEM Battery Restriction Drift Detector Banner
+  if (state.lastAlarmDriftMs > MonitorScheduler.OEM_DRIFT_THRESHOLD_MS && !state.oemDriftBannerDismissed) {
+    val driftMin = (state.lastAlarmDriftMs / 60_000L).toInt().coerceAtLeast(15)
+    ElevatedCard(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(s.oemDriftBannerTitleFmt(driftMin), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(s.oemDriftBannerBody, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilledTonalButton(
+            onClick = { OemBatterySaver.requestBatteryOptimizationExemption(context) },
+            shape = RoundedCornerShape(10.dp)
+          ) { Text(s.oemDriftFixBtn) }
+          TextButton(onClick = { SaverPrefs.dismissOemDriftBanner(context) }) { Text(s.oemDriftDismissBtn) }
+        }
+      }
+    }
+  }
+
+  // 1.5 Unplug Dynamic Battery Budget Banner
+  if (state.unplugBudgetBannerPct in 1..69 && !state.isChargingNow) {
+    ElevatedCard(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = primaryColor.copy(alpha = 0.12f)),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(s.unplugBudgetTitleFmt(state.unplugBudgetBannerPct), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(s.unplugBudgetBody, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(
+            onClick = {
+              SaverPrefs.applyQuickProfile(context, 1, state.elapsedSeconds)
+              SaverPrefs.setUnplugBudgetBannerPct(context, 0)
+              onSettingsChanged()
+            },
+            shape = RoundedCornerShape(10.dp)
+          ) { Text(s.unplugBudgetApplyBtn) }
+          TextButton(onClick = { SaverPrefs.setUnplugBudgetBannerPct(context, 0) }) { Text(s.oemDriftDismissBtn) }
+        }
+      }
+    }
+  }
+
+  // 4.4 Streak Recovery ("Telafi Günü") Banner
+  val recoveryStatus = remember(
+    state.pendingRecoveryStreak,
+    state.pendingRecoveryDate,
+    state.elapsedSeconds,
+    targetSeconds,
+    state.pomodoroCompletedToday
+  ) {
+    StreakRankHelper.evaluateStreakRecovery(
+      pendingStreakDays = state.pendingRecoveryStreak,
+      recoveryDate = state.pendingRecoveryDate,
+      today = SaverPrefs.todayKey(context),
+      elapsedSeconds = state.elapsedSeconds,
+      targetSeconds = targetSeconds,
+      pomodoroCompletedToday = state.pomodoroCompletedToday
+    )
+  }
+  if (recoveryStatus.isActive) {
+    ElevatedCard(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(s.streakRecoveryTitleFmt(recoveryStatus.pendingStreakDays), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(s.streakRecoverySub, style = MaterialTheme.typography.bodySmall)
+        if (recoveryStatus.canClaimNow) {
+          Button(
+            onClick = {
+              SaverPrefs.claimStreakRecovery(context)
+              onSettingsChanged()
+            },
+            shape = RoundedCornerShape(10.dp)
+          ) { Text(s.streakRecoveryClaimBtn) }
         }
       }
     }
@@ -1295,7 +1522,7 @@ private fun HomeSection(
             color = gaugeColor.copy(alpha = 0.14f)
           ) {
             Text(
-              text = "%$pctDone",
+              text = formatPercent(pctDone, s),
               style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
               fontWeight = FontWeight.Bold,
               color = gaugeColor,
@@ -1325,10 +1552,22 @@ private fun HomeSection(
       if (state.useCircularGauge) {
         val gaugeTrackColor = MaterialTheme.colorScheme.surfaceVariant
         val gaugeEndColor = MaterialTheme.colorScheme.tertiary
+        val density = LocalDensity.current
+        val strokePx = remember(density) { with(density) { 12.dp.toPx() } }
+        val innerGapPx = remember(density) { with(density) { 8.dp.toPx() } }
+        val innerStrokeWidthPx = remember(density) { with(density) { 2.dp.toPx() } }
+        val trackStroke = remember(strokePx) {
+          androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = StrokeCap.Round)
+        }
+        val innerStroke = remember(innerStrokeWidthPx) {
+          androidx.compose.ui.graphics.drawscope.Stroke(width = innerStrokeWidthPx)
+        }
+        val progressBrush = remember(animatedGaugeColor, gaugeEndColor) {
+          androidx.compose.ui.graphics.Brush.linearGradient(listOf(animatedGaugeColor, gaugeEndColor))
+        }
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
           Box(contentAlignment = Alignment.Center, modifier = Modifier.size(192.dp)) {
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-              val strokePx = 12.dp.toPx()
               val inset = strokePx / 2f
               val arcSize = androidx.compose.ui.geometry.Size(size.width - strokePx, size.height - strokePx)
               val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
@@ -1339,9 +1578,9 @@ private fun HomeSection(
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = StrokeCap.Round)
+                style = trackStroke
               )
-              val innerInset = strokePx + 8.dp.toPx()
+              val innerInset = strokePx + innerGapPx
               drawArc(
                 color = gaugeTrackColor.copy(alpha = 0.55f),
                 startAngle = 0f,
@@ -1349,18 +1588,16 @@ private fun HomeSection(
                 useCenter = false,
                 topLeft = androidx.compose.ui.geometry.Offset(innerInset, innerInset),
                 size = androidx.compose.ui.geometry.Size(size.width - innerInset * 2f, size.height - innerInset * 2f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                style = innerStroke
               )
               drawArc(
-                brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                  listOf(animatedGaugeColor, gaugeEndColor)
-                ),
+                brush = progressBrush,
                 startAngle = -90f,
                 sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f),
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx, cap = StrokeCap.Round)
+                style = trackStroke
               )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -1368,7 +1605,7 @@ private fun HomeSection(
                 text = formatFriendlyDuration(state.elapsedSeconds, s),
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = if (isOverLimit) OverLimitRed else MaterialTheme.colorScheme.onSurface,
+                color = if (isOverLimit) overLimitColor else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 textAlign = TextAlign.Center
               )
@@ -1385,7 +1622,7 @@ private fun HomeSection(
           text = formatFriendlyDuration(state.elapsedSeconds, s),
           style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
           fontWeight = FontWeight.Bold,
-          color = if (isOverLimit) OverLimitRed else MaterialTheme.colorScheme.onSurface,
+          color = if (isOverLimit) overLimitColor else MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
@@ -1419,13 +1656,15 @@ private fun HomeSection(
         )
         Text(s.targetFmt(formatTargetLabel(state.effectiveTargetMinutes, s)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = primaryColor)
       }
+      val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+      val paceWarnColor = if (isDarkSurface) Color(0xFFFBBF24) else Color(0xFFB45309)
       val metaPills = buildList<Pair<String, Color>> {
         if (state.rolloverBonusMinutes > 0) add(s.rolloverBonusFmt(state.rolloverBonusMinutes).trim() to primaryColor)
         if (state.todayBonusMinutes > 0) add(s.todayBonusFmt(state.todayBonusMinutes) to primaryColor)
         state.paceDeltaPct?.let { delta ->
           if (kotlin.math.abs(delta) >= 5) {
             val paceText = if (delta > 0) s.paceFasterFmt(delta) else s.paceSlowerFmt(-delta)
-            val paceColor = if (delta > 0) Color(0xFFD97706) else primaryColor
+            val paceColor = if (delta > 0) paceWarnColor else primaryColor
             add(paceText to paceColor)
           }
         }
@@ -1569,6 +1808,11 @@ private fun HomeSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
+            val catPose = CatPose.resolve(
+              isVacation = state.isVacationMode,
+              isFocusActive = (state.pomodoroEndMs > System.currentTimeMillis()) || state.calendarFocusActive,
+              isCharging = state.isChargingNow
+            )
             RankCatMascot(
               rankLevel = currentRank?.level ?: 0,
               accentColor = primaryColor,
@@ -1583,7 +1827,13 @@ private fun HomeSection(
                 },
               size = 46.dp,
               mood = catMood,
-              tapTrigger = catTapCount
+              pose = catPose,
+              tapTrigger = catTapCount,
+              equippedAccessories = SamiraWardrobe.resolveVisibleAccessories(
+                currentRank?.level ?: 0,
+                state.samiraEquippedAccessories,
+                purchasedIds = state.purchasedSamiraItems
+              )
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(
@@ -1622,13 +1872,25 @@ private fun HomeSection(
                   modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
-                      FeedbackHelper.shareFocusCardImage(
-                        context = context,
-                        streakDays = state.streakDays,
-                        todaySeconds = state.elapsedSeconds,
-                        targetMinutes = state.effectiveTargetMinutes,
-                        weekDeltaPct = state.weekOverWeekDeltaPct
+                      val todayFocusScore = StreakRankHelper.computeFocusScore(
+                        elapsedSeconds = state.elapsedSeconds,
+                        targetSeconds = state.effectiveTargetMinutes.coerceAtLeast(1) * 60L,
+                        unlockCount = state.unlockCountToday,
+                        avgSessionMinutes = state.avgSessionMinutes,
+                        streakDays = state.streakDays
                       )
+                      val appCtx = context.applicationContext
+                      BackgroundWork.run {
+                        FeedbackHelper.shareFocusCardImage(
+                          context = appCtx,
+                          streakDays = state.streakDays,
+                          todaySeconds = state.elapsedSeconds,
+                          targetMinutes = state.effectiveTargetMinutes,
+                          weekDeltaPct = state.weekOverWeekDeltaPct,
+                          focusScore = todayFocusScore,
+                          catName = state.catName
+                        )
+                      }
                     }
                     .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
@@ -1672,7 +1934,7 @@ private fun HomeSection(
           if (state.nightIdleEnabled) add(String.format(Locale.US, "%02d:00", state.nightIdleStartHour))
           if (state.breakWindowEnabled) add(String.format(Locale.US, "%02d–%02d", state.breakStartHour, state.breakEndHour))
           if (state.wifiRuleEnabled && state.wifiRules.isNotEmpty()) add("Wi-Fi (${state.wifiRules.size})")
-          if (state.chargeGuardEnabled) add("%${state.chargeGuardPercent}")
+          if (state.chargeGuardEnabled) add(formatPercent(state.chargeGuardPercent, s))
         }
         if (activeRuleChips.isNotEmpty()) {
           Row(
@@ -1703,11 +1965,195 @@ private fun HomeSection(
         accentColor = primaryColor,
         mood = catMood,
         streakFreezeEnabled = state.streakFreezeEnabled,
-        freezesLeft = state.streakFreezesLeft,
+        freezesLeft = state.streakFreezesLeft + state.bonusStreakFreezes,
         catName = state.catName,
+        equippedAccessoryIds = state.samiraEquippedAccessories,
+        pawPoints = state.pawPoints,
+        purchasedItemIds = state.purchasedSamiraItems,
         onSaveCatName = { SaverPrefs.setCatName(context, it) },
+        onToggleAccessory = { acc ->
+          val currentSet = state.samiraEquippedAccessories
+          val updated = if (acc.id in currentSet) currentSet - acc.id else currentSet + acc.id
+          SaverPrefs.setSamiraEquippedAccessories(context, updated)
+        },
+        onPurchaseAccessory = { acc ->
+          if (SaverPrefs.spendPawPoints(context, acc.pawCost)) {
+            SaverPrefs.addPurchasedSamiraItem(context, acc.id)
+            SaverPrefs.setSamiraEquippedAccessories(context, state.samiraEquippedAccessories + acc.id)
+            onSettingsChanged()
+          }
+        },
+        onBuyExtraFreeze = {
+          if (SaverPrefs.spendPawPoints(context, SamiraWardrobe.EXTRA_FREEZE_PAW_COST)) {
+            SaverPrefs.addBonusStreakFreeze(context, 1)
+            onSettingsChanged()
+          }
+        },
         onDismiss = { showRankDialog = false }
       )
+    }
+
+    // 4.1 Samira Daily Micro-Quest + 2.4 Reclaimed Time Piggy Bank + 2.3 Unlock Budget + 2.5 Emergency Breather
+    val todayDateKey = remember { SaverPrefs.todayKey(context) }
+    val questType = remember(todayDateKey) { SamiraQuestHelper.questForDateKey(todayDateKey) }
+    val questStatus = remember(
+      questType,
+      state.unlockCountToday,
+      state.pomodoroCompletedToday,
+      state.elapsedSeconds,
+      state.effectiveTargetMinutes,
+      state.mindfulStepBacksToday
+    ) {
+      SamiraQuestHelper.evaluateQuest(
+        type = questType,
+        unlockCountToday = state.unlockCountToday,
+        pomodoroCompletedToday = state.pomodoroCompletedToday,
+        elapsedSeconds = state.elapsedSeconds,
+        targetMinutes = state.effectiveTargetMinutes,
+        mindfulStepBacksToday = state.mindfulStepBacksToday
+      )
+    }
+    LaunchedEffect(questStatus.isCompleted, state.dailyQuestCompletedToday) {
+      if (questStatus.isCompleted && !state.dailyQuestCompletedToday) {
+        SaverPrefs.markDailyQuestCompletedToday(context, questType.rewardPaws)
+      }
+    }
+    val questDesc = when (questType) {
+      DailyMicroQuestType.UNDER_UNLOCKS -> s.dailyQuestUnderUnlocksFmt(questStatus.progressCurrent, questStatus.progressTarget)
+      DailyMicroQuestType.COMPLETE_POMODORO -> s.dailyQuestPomodoroFmt(questStatus.progressCurrent, questStatus.progressTarget)
+      DailyMicroQuestType.UNDER_TARGET_BUDGET -> s.dailyQuestUnderTargetFmt(questStatus.progressCurrent, questStatus.progressTarget)
+      DailyMicroQuestType.MINDFUL_STEP_BACK -> s.dailyQuestStepBackFmt(questStatus.progressCurrent, questStatus.progressTarget)
+    }
+    Surface(
+      shape = RoundedCornerShape(14.dp),
+      color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "🎯 ${s.dailyQuestTitle}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+          )
+          Text(
+            text = if (state.dailyQuestCompletedToday || questStatus.isCompleted) s.dailyQuestCompleted else questDesc,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (state.dailyQuestCompletedToday || questStatus.isCompleted) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+          )
+        }
+        Surface(
+          shape = RoundedCornerShape(999.dp),
+          color = primaryColor.copy(alpha = 0.14f)
+        ) {
+          Text(
+            text = "${state.pawPoints} 🐾",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = primaryColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+          )
+        }
+      }
+    }
+
+    // 2.4 Reclaimed Time Piggy Bank + 2.3 Unlock Budget Row
+    val piggyBank = remember(state.weeklyHistory, state.effectiveTargetMinutes, state.reclaimedMinutesTotal) {
+      WeeklyReportCoachHelper.computeReclaimedTimePiggyBank(
+        weeklyHistory = state.weeklyHistory,
+        targetMinutes = state.effectiveTargetMinutes,
+        storedBonusReclaimedMinutes = state.reclaimedMinutesTotal
+      )
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = primaryColor.copy(alpha = 0.08f),
+        modifier = Modifier.weight(1f)
+      ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text("🐷 ${s.piggyBankTitle}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+          Text(s.piggyBankMinFmt(piggyBank.totalReclaimedMinutes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = primaryColor)
+          Text(s.piggyBankEquivFmt(piggyBank.pagesEquivalent, piggyBank.walksEquivalent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      if (state.unlockBudgetEnabled) {
+        val uStatus = SmartConditions.evaluateUnlockBudget(state.unlockCountToday, state.unlockBudgetLimit)
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = if (uStatus.is80Reached) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+          modifier = Modifier.weight(0.85f)
+        ) {
+          Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("🔓 ${s.unlockBudgetTitle}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(
+              s.unlockBudgetProgressFmt(uStatus.unlockCount, uStatus.limit),
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.ExtraBold,
+              color = if (uStatus.is100Reached) overLimitColor else primaryColor
+            )
+            LinearProgressIndicator(
+              progress = { uStatus.ratio.coerceIn(0f, 1f) },
+              modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp))
+            )
+          }
+        }
+      }
+    }
+
+    // 2.5 Emergency 5-Minute Breather
+    val breatherLifecycleActive = rememberIsLifecycleActive()
+    var breatherNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.emergencyBreatherEndMs, breatherLifecycleActive) {
+      breatherNowMs = System.currentTimeMillis()
+      while (breatherLifecycleActive && state.emergencyBreatherEndMs > breatherNowMs) {
+        delay(1000L)
+        breatherNowMs = System.currentTimeMillis()
+      }
+      if (state.emergencyBreatherEndMs in 1L..breatherNowMs) {
+        MonitorScheduler.restoreEmergencyBreatherIfNeeded(context)
+        onSettingsChanged()
+      }
+    }
+    val breatherActive = state.emergencyBreatherEndMs > breatherNowMs
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (breatherActive) {
+        val remSec = ((state.emergencyBreatherEndMs - breatherNowMs) / 1000L).coerceAtLeast(0L)
+        val remStr = "%d:%02d".format(remSec / 60L, remSec % 60L)
+        OutlinedButton(
+          onClick = {
+            MonitorScheduler.restoreEmergencyBreatherIfNeeded(context, force = true)
+            onSettingsChanged()
+          },
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text(
+            "🌬️ ${s.emergencyBreatherActiveFmt(remStr)} · ${s.emergencyBreatherStopBtn}",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      } else {
+        OutlinedButton(
+          onClick = {
+            MonitorScheduler.startEmergencyBreather(context, 5)
+            onSettingsChanged()
+          },
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text(
+            "🌬️ ${s.emergencyBreatherBtn}",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
     }
   }
 
@@ -1719,7 +2165,11 @@ private fun HomeSection(
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier.fillMaxWidth()
   ) {
-    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val isCompact = LocalUiDensity.current == 1
+    Column(
+      modifier = Modifier.padding(if (isCompact) 14.dp else 20.dp),
+      verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
+    ) {
       Text(
         text = if (state.weekendModeEnabled) s.weekdayLimitTitle else s.dailyLimitTitle,
         style = MaterialTheme.typography.titleMedium,
@@ -1754,6 +2204,38 @@ private fun HomeSection(
         }
       }
 
+      val coachSuggestion = remember(state.weeklyHistory, state.targetMinutes) {
+        WeeklyReportCoachHelper.computeSmartTargetSuggestion(state.weeklyHistory, state.targetMinutes)
+      }
+      if (coachSuggestion != null) {
+        val coachText = if (coachSuggestion.direction == CoachDirection.TIGHTEN) {
+          s.coachChipTightenFmt(coachSuggestion.avgDailyMinutes, coachSuggestion.suggestedMinutes)
+        } else {
+          s.coachChipStepFmt(coachSuggestion.avgDailyMinutes, coachSuggestion.suggestedMinutes)
+        }
+        Surface(
+          onClick = {
+            onRequireFocusUnlock {
+              SaverPrefs.setTargetMinutes(context, coachSuggestion.suggestedMinutes, state.elapsedSeconds)
+              onSettingsChanged()
+              Toast.makeText(context, s.coachAppliedToastFmt(coachSuggestion.suggestedMinutes), Toast.LENGTH_SHORT).show()
+            }
+          },
+          shape = RoundedCornerShape(12.dp),
+          color = primaryColor.copy(alpha = 0.11f),
+          border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text(
+            text = "✨ $coachText",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = primaryColor,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+          )
+        }
+      }
+
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       Text(s.modeOnLimitTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1766,12 +2248,23 @@ private fun HomeSection(
       var showSaveCustomProfile by remember { mutableStateOf(false) }
       Text(s.quickProfilesTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(0 to s.profileNormal, 1 to s.profileFocus, 2 to s.profileTravel).forEach { (pid, plabel) ->
+        listOf(
+          Triple(0, s.profileNormal, 60),
+          Triple(1, s.profileFocus, 30),
+          Triple(2, s.profileTravel, 120)
+        ).forEach { (pid, plabel, profileMin) ->
           OutlinedButton(
             onClick = {
-              SaverPrefs.applyQuickProfile(context, pid, state.elapsedSeconds)
-              onSettingsChanged()
-              Toast.makeText(context, s.profileAppliedFmt(plabel), Toast.LENGTH_SHORT).show()
+              val applyAction = {
+                SaverPrefs.applyQuickProfile(context, pid, state.elapsedSeconds)
+                onSettingsChanged()
+                Toast.makeText(context, s.profileAppliedFmt(plabel), Toast.LENGTH_SHORT).show()
+              }
+              if (profileMin > state.targetMinutes) {
+                onRequireFocusUnlock(applyAction)
+              } else {
+                applyAction()
+              }
             },
             shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -1793,9 +2286,16 @@ private fun HomeSection(
               verticalAlignment = Alignment.CenterVertically,
               modifier = Modifier
                 .clickable {
-                  SaverPrefs.applyNamedCustomProfile(context, cp, state.elapsedSeconds)
-                  onSettingsChanged()
-                  Toast.makeText(context, s.profileAppliedFmt(cp.name), Toast.LENGTH_SHORT).show()
+                  val applyCustom = {
+                    SaverPrefs.applyNamedCustomProfile(context, cp, state.elapsedSeconds)
+                    onSettingsChanged()
+                    Toast.makeText(context, s.profileAppliedFmt(cp.name), Toast.LENGTH_SHORT).show()
+                  }
+                  if (cp.targetMinutes > state.targetMinutes) {
+                    onRequireFocusUnlock(applyCustom)
+                  } else {
+                    applyCustom()
+                  }
                 }
                 .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
             ) {
@@ -1852,61 +2352,147 @@ private fun HomeSection(
       targetMinutes = state.effectiveTargetMinutes,
       weeklyHistory = state.weeklyHistory,
       weekDeltaPct = state.weekOverWeekDeltaPct,
+      streakDays = state.streakDays,
       monthlyStats = state.monthlyStats,
       hourlyBlocks = state.hourlyBlocksToday,
+      hourly24Minutes = state.hourly24MinutesToday,
+      categoryTotals = state.categoryTotalsToday,
+      catName = state.catName,
       accentColor = primaryColor,
       onShowAllApps = onShowAllApps,
       onAppClick = { selectedAppForDetail = it },
-      onExportCsv = onExportCsv
+      onExportCsv = onExportCsv,
+      onAddBreakHour = { hour ->
+        onRequireFocusUnlock {
+          SaverPrefs.setBreakWindowEnabled(context, true)
+          SaverPrefs.setBreakStartHour(context, hour)
+          SaverPrefs.setBreakEndHour(context, (hour + 1) % 24)
+          onSettingsChanged()
+          Toast.makeText(context, s.heatmapBreakAddedFmt(hour), Toast.LENGTH_SHORT).show()
+        }
+      }
     )
   }
   val pomodoroCard: @Composable () -> Unit = {
     PomodoroFocusCard(
       pomodoroEndMs = state.pomodoroEndMs,
       autoSaverEnabled = state.pomodoroAutoSaverEnabled,
+      autoDndEnabled = state.pomodoroAutoDndEnabled,
       accentColor = primaryColor,
       onToggleAutoSaver = { SaverPrefs.setPomodoroAutoSaverEnabled(context, it) },
+      onToggleAutoDnd = { enabled ->
+        if (enabled && !UltraSaverAccessibilityService.hasDndAccess(context)) {
+          UltraSaverAccessibilityService.openDndSettings(context)
+        } else {
+          SaverPrefs.setPomodoroAutoDndEnabled(context, enabled)
+        }
+      },
       onStart = { mins -> MonitorScheduler.startPomodoro(context, mins) },
       onCancel = { MonitorScheduler.cancelPomodoro(context) }
     )
   }
 
+  val cardGap = if (LocalUiDensity.current == 1) 10.dp else 16.dp
+  val calendarFocusBanner: @Composable () -> Unit = {
+    if (state.calendarFocusActive && state.calendarFocusActiveTitle.isNotBlank()) {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = primaryColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(
+          text = "📅 ${s.calFocusActiveBannerFmt(state.calendarFocusActiveTitle)}",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+          color = primaryColor,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+      }
+    }
+  }
+  val minimalistExitPill: @Composable () -> Unit = {
+    Surface(
+      shape = RoundedCornerShape(999.dp),
+      color = primaryColor.copy(alpha = 0.12f),
+      modifier = Modifier
+        .clip(RoundedCornerShape(999.dp))
+        .clickable {
+          SaverPrefs.setMinimalistFocusView(context, false)
+          onSettingsChanged()
+        }
+    ) {
+      Text(
+        text = "✨ ${s.minimalistModeTitle} · ${s.minimalistExitBtn}",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = primaryColor,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+      )
+    }
+  }
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val isTabletWide = maxWidth >= 600.dp
     if (isTabletWide) {
-      Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-          Box(modifier = Modifier.weight(1f)) { heroCard() }
-          Box(modifier = Modifier.weight(1f)) { rankCard() }
-        }
-        when {
-          state.showHomeStatsCard && state.showHomePomodoroCard -> {
+      Column(verticalArrangement = Arrangement.spacedBy(cardGap), modifier = Modifier.fillMaxWidth()) {
+        calendarFocusBanner()
+        if (state.minimalistFocusView) {
+          minimalistExitPill()
+          if (state.showHomePomodoroCard) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-              Box(modifier = Modifier.weight(1f)) { limitCard() }
+              Box(modifier = Modifier.weight(1f)) { heroCard() }
               Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
             }
-            statsCard()
+          } else {
+            heroCard()
           }
-          state.showHomeStatsCard -> {
-            limitCard()
-            statsCard()
+        } else {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(modifier = Modifier.weight(1f)) { heroCard() }
+            Box(modifier = Modifier.weight(1f)) { rankCard() }
           }
-          state.showHomePomodoroCard -> {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-              Box(modifier = Modifier.weight(1f)) { limitCard() }
-              Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
+          when {
+            state.showHomeStatsCard && state.showHomePomodoroCard -> {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(modifier = Modifier.weight(1f)) { limitCard() }
+                Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
+              }
+              statsCard()
             }
+            state.showHomeStatsCard -> {
+              limitCard()
+              statsCard()
+            }
+            state.showHomePomodoroCard -> {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(modifier = Modifier.weight(1f)) { limitCard() }
+                Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
+              }
+            }
+            else -> limitCard()
           }
-          else -> limitCard()
         }
       }
     } else {
-      Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-        heroCard()
-        rankCard()
-        limitCard()
-        if (state.showHomeStatsCard) statsCard()
-        if (state.showHomePomodoroCard) pomodoroCard()
+      Column(verticalArrangement = Arrangement.spacedBy(cardGap), modifier = Modifier.fillMaxWidth()) {
+        calendarFocusBanner()
+        if (state.minimalistFocusView) {
+          minimalistExitPill()
+          heroCard()
+          if (state.showHomePomodoroCard) pomodoroCard()
+        } else {
+          state.homeCardOrder.forEach { cardKey ->
+            when (cardKey) {
+              "hero" -> heroCard()
+              "quick_actions" -> {
+                rankCard()
+                limitCard()
+              }
+              "stats" -> if (state.showHomeStatsCard) statsCard()
+              "calendar" -> if (state.showHomePomodoroCard) pomodoroCard()
+            }
+          }
+        }
       }
     }
   }
@@ -1932,37 +2518,71 @@ private fun ConditionsSection(
   val context = LocalContext.current
   val s = LocalAppStrings.current
   var condQuery by remember { mutableStateOf("") }
-  val q = condQuery.trim()
+  val q = normalizeSearchQuery(condQuery)
   val showBatteryCard = q.isEmpty() ||
-    s.batteryAutoCardTitle.contains(q, ignoreCase = true) ||
-    s.normalSaverBtn.contains(q, ignoreCase = true) ||
-    s.ultraModeChip.contains(q, ignoreCase = true) ||
-    s.chargeGuardSub.contains(q, ignoreCase = true) ||
-    s.disableNormalOnChargeTitle.contains(q, ignoreCase = true)
+    matchesSearch(s.batteryAutoCardTitle, q) ||
+    matchesSearch(s.normalSaverBtn, q) ||
+    matchesSearch(s.ultraModeChip, q) ||
+    matchesSearch(s.chargeGuardTitleFmt(state.chargeGuardPercent), q) ||
+    matchesSearch(s.chargeGuardSub, q) ||
+    matchesSearch(s.unplugBudgetToggleTitle, q) ||
+    matchesSearch(s.unplugBudgetToggleSub, q) ||
+    matchesSearch(s.survivalPackTitle, q) ||
+    matchesSearch(s.survivalPackSubEmpty, q) ||
+    matchesSearch(s.disableNormalOnChargeTitle, q) ||
+    matchesSearch(s.disableNormalOnChargeSub, q) ||
+    matchesSearch(s.normalBelowTitle(state.lowBatteryNormalPercent), q) ||
+    matchesSearch(s.normalBelowSub, q) ||
+    matchesSearch(s.ultraBelowTitle(state.lowBatteryUltraPercent), q) ||
+    matchesSearch(s.ultraBelowSub, q)
   val showProtectionCard = q.isEmpty() ||
-    s.condProtectionCardTitle.contains(q, ignoreCase = true) ||
-    s.autoProtectionTitle.contains(q, ignoreCase = true) ||
-    s.vacationModeTitle.contains(q, ignoreCase = true) ||
-    s.dndOnSaverTitle.contains(q, ignoreCase = true) ||
-    s.streakFreezeTitle.contains(q, ignoreCase = true)
+    matchesSearch(s.condProtectionCardTitle, q) ||
+    matchesSearch(s.autoProtectionTitle, q) ||
+    matchesSearch(s.autoProtectionSub, q) ||
+    matchesSearch(s.vacationModeTitle, q) ||
+    matchesSearch(s.vacationModeSub, q) ||
+    matchesSearch(s.dndOnSaverTitle, q) ||
+    matchesSearch(s.dndOnSaverSub, q) ||
+    matchesSearch(s.streakFreezeTitle, q) ||
+    matchesSearch(s.streakFreezeSub, q) ||
+    matchesSearch(s.focusLockTitle, q) ||
+    matchesSearch(s.focusLockOff, q) ||
+    matchesSearch(s.focusLockMath, q) ||
+    matchesSearch(s.focusLockPin, q) ||
+    matchesSearch(s.focusLockStrict, q) ||
+    matchesSearch(s.focusLockBiometric, q)
   val showPauseCard = q.isEmpty() ||
-    s.condPauseCardTitle.contains(q, ignoreCase = true) ||
-    s.pauseChargingTitle.contains(q, ignoreCase = true) ||
-    s.pauseCallNavTitle.contains(q, ignoreCase = true) ||
-    s.pauseBtTitle.contains(q, ignoreCase = true) ||
-    s.pauseMediaTitle.contains(q, ignoreCase = true) ||
-    s.batteryThreshSub.contains(q, ignoreCase = true) ||
-    s.tempThreshTitle.contains(q, ignoreCase = true)
+    matchesSearch(s.condPauseCardTitle, q) ||
+    matchesSearch(s.pauseChargingTitle, q) ||
+    matchesSearch(s.pauseChargingSub, q) ||
+    matchesSearch(s.pauseCallNavTitle, q) ||
+    matchesSearch(s.pauseCallNavSub, q) ||
+    matchesSearch(s.pauseBtTitle, q) ||
+    matchesSearch(s.pauseBtSub, q) ||
+    matchesSearch(s.batteryThreshTitle(state.batteryThresholdPercent), q) ||
+    matchesSearch(s.batteryThreshSub, q) ||
+    matchesSearch(s.tempThreshTitle, q) ||
+    matchesSearch(s.tempThreshTitleFmt(state.tempThresholdCelsius), q) ||
+    matchesSearch(s.chargingOverheatGuardTitle, q) ||
+    matchesSearch(s.chargingOverheatGuardSub, q) ||
+    matchesSearch(s.btSpecificTitle, q)
   val showAppsContextCard = q.isEmpty() ||
-    s.condAppsContextCardTitle.contains(q, ignoreCase = true) ||
-    s.exemptAppsTitle.contains(q, ignoreCase = true) ||
-    s.appLimitsTitle.contains(q, ignoreCase = true) ||
-    s.groupLimitsTitle.contains(q, ignoreCase = true) ||
-    s.wifiRulesTitle.contains(q, ignoreCase = true)
-  val showTimeWindowsCard = q.isEmpty() ||
-    s.condTimeWindowsCardTitle.contains(q, ignoreCase = true) ||
-    s.nightIdleTitle.contains(q, ignoreCase = true) ||
-    s.breakWindowTitle.contains(q, ignoreCase = true)
+    matchesSearch(s.condAppsContextCardTitle, q) ||
+    matchesSearch(s.exemptAppsTitle, q) ||
+    matchesSearch(s.appLimitsTitle, q) ||
+    matchesSearch(s.groupLimitsTitle, q) ||
+    matchesSearch(s.groupLimitsSub, q) ||
+    matchesSearch(s.mindfulPauseTitle, q) ||
+    matchesSearch(s.mindfulPauseSub, q) ||
+    matchesSearch(s.mindfulPauseAppsTitle, q) ||
+    matchesSearch(s.sleepGateTitle, q) ||
+    matchesSearch(s.unlockBudgetTitle, q) ||
+    matchesSearch(s.wifiRulesTitle, q) ||
+    matchesSearch(s.wifiRulesSub, q) ||
+    matchesSearch(s.mobileDataRuleTitle, q) ||
+    matchesSearch(s.mobileDataRuleSub, q) ||
+    matchesSearch(s.roamingRuleTitle, q) ||
+    matchesSearch(s.roamingRuleSub, q)
 
   var expandedCondList by rememberSaveable { mutableStateOf(listOf(0, 1)) }
   val expandedCond = expandedCondList.toSet()
@@ -2014,7 +2634,7 @@ private fun ConditionsSection(
       if (state.lowBatteryNormalEnabled) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(15, 20, 25, 30).forEach { pct ->
-            FilterChip(selected = state.lowBatteryNormalPercent == pct, onClick = { SaverPrefs.setLowBatteryNormalPercent(context, pct); onSettingsChanged() }, label = { Text("%$pct") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = state.lowBatteryNormalPercent == pct, onClick = { SaverPrefs.setLowBatteryNormalPercent(context, pct); onSettingsChanged() }, label = { Text(formatPercent(pct, s)) }, modifier = Modifier.weight(1f))
           }
         }
       }
@@ -2026,7 +2646,7 @@ private fun ConditionsSection(
       if (state.lowBatteryUltraEnabled) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(5, 10, 15, 20).forEach { pct ->
-            FilterChip(selected = state.lowBatteryUltraPercent == pct, onClick = { SaverPrefs.setLowBatteryUltraPercent(context, pct); onSettingsChanged() }, label = { Text("%$pct") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = state.lowBatteryUltraPercent == pct, onClick = { SaverPrefs.setLowBatteryUltraPercent(context, pct); onSettingsChanged() }, label = { Text(formatPercent(pct, s)) }, modifier = Modifier.weight(1f))
           }
         }
       }
@@ -2046,17 +2666,57 @@ private fun ConditionsSection(
             FilterChip(
               selected = state.chargeGuardPercent == pct,
               onClick = { SaverPrefs.setChargeGuardPercent(context, pct); onSettingsChanged() },
-              label = { Text("%$pct") },
+              label = { Text(formatPercent(pct, s)) },
               modifier = Modifier.weight(1f)
             )
           }
         }
       }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      // 1.5 Unplug Dynamic Battery Budget Toggle
+      SettingToggleRow(s.unplugBudgetToggleTitle, s.unplugBudgetToggleSub, state.unplugBudgetPromptEnabled) {
+        SaverPrefs.setUnplugBudgetPromptEnabled(context, it); onSettingsChanged()
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      // 1.2 Low Battery Survival Pack
+      var showSurvivalPicker by remember { mutableStateOf(false) }
+      Row(
+        modifier = Modifier.fillMaxWidth().clickable { showSurvivalPicker = true },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+          Text(s.survivalPackTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+          Text(
+            if (state.survivalPackApps.isEmpty()) s.survivalPackSubEmpty else s.survivalPackSubCountFmt(state.survivalPackApps.size),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
+        }
+        FilledTonalButton(
+          onClick = { showSurvivalPicker = true },
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+        ) { Text(s.choose) }
+      }
+      if (showSurvivalPicker) {
+        MindfulPauseAppsPickerDialog(
+          initialSelected = state.survivalPackApps,
+          titleOverride = s.survivalPackTitle,
+          onSave = { pkgs ->
+            SaverPrefs.setSurvivalPackApps(context, pkgs)
+            onSettingsChanged()
+          },
+          onDismiss = { showSurvivalPicker = false }
+        )
+      }
   }
   }
 
   if (showProtectionCard) add {
-  val protActive = listOf(state.isAutoMonitorEnabled, state.isVacationMode, state.dndOnSaverEnabled, state.streakFreezeEnabled).count { it }
+  val protActive = listOf(state.isAutoMonitorEnabled, state.isVacationMode, state.dndOnSaverEnabled, state.streakFreezeEnabled, state.focusLockMode != 0).count { it }
   ExpandableCategoryCard(
     title = s.condProtectionCardTitle,
     icon = Icons.Rounded.CheckCircle,
@@ -2074,9 +2734,14 @@ private fun ConditionsSection(
         }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.vacationModeTitle, s.vacationModeSub, state.isVacationMode) {
-        if (!it) MonitorScheduler.cancelVacationExpiry(context)
-        SaverPrefs.setVacationMode(context, it); onSettingsChanged()
+      SettingToggleRow(s.vacationModeTitle, s.vacationModeSub, state.isVacationMode) { enabled ->
+        if (enabled) {
+          onRequireFocusUnlock { SaverPrefs.setVacationMode(context, true); onSettingsChanged() }
+        } else {
+          MonitorScheduler.cancelVacationExpiry(context)
+          SaverPrefs.setVacationMode(context, false)
+          onSettingsChanged()
+        }
       }
       if (state.isVacationMode) {
         if (state.vacationUntilMs > System.currentTimeMillis()) {
@@ -2137,16 +2802,52 @@ private fun ConditionsSection(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       SettingToggleRow(
         s.streakFreezeTitle,
-        "${s.streakFreezeSub}\n${s.streakFreezeLeftFmt(state.streakFreezesLeft)}",
+        "${s.streakFreezeSub}\n${s.streakFreezeLeftFmt(state.streakFreezesLeft + state.bonusStreakFreezes)}",
         state.streakFreezeEnabled
       ) {
         SaverPrefs.setStreakFreezeEnabled(context, it); onSettingsChanged()
+      }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      Text(s.focusLockTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+      fun selectFocusLock(targetMode: Int) {
+        if (targetMode == state.focusLockMode) return
+        if (state.focusLockMode != 0) {
+          onRequireFocusUnlock { SaverPrefs.setFocusLockMode(context, targetMode) }
+        } else {
+          SaverPrefs.setFocusLockMode(context, targetMode)
+        }
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          CompactChoiceChip(label = s.focusLockOff, selected = state.focusLockMode == 0, onClick = { selectFocusLock(0) }, modifier = Modifier.weight(1f))
+          CompactChoiceChip(label = s.focusLockMath, selected = state.focusLockMode == 1, onClick = { selectFocusLock(1) }, modifier = Modifier.weight(1f))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          CompactChoiceChip(label = s.focusLockPin, selected = state.focusLockMode == 2, onClick = { selectFocusLock(2) }, modifier = Modifier.weight(1f))
+          CompactChoiceChip(label = s.focusLockStrict, selected = state.focusLockMode == 3, onClick = { selectFocusLock(3) }, modifier = Modifier.weight(1f))
+        }
+        CompactChoiceChip(label = s.focusLockBiometric, selected = state.focusLockMode == 4, onClick = { selectFocusLock(4) }, modifier = Modifier.fillMaxWidth())
+      }
+      if (state.focusLockMode == 2) {
+        var pinDraft by remember(state.focusLockPin) { mutableStateOf(state.focusLockPin) }
+        OutlinedTextField(
+          value = pinDraft,
+          onValueChange = {
+            val digits = it.filter { ch -> ch.isDigit() }.take(4)
+            pinDraft = digits
+            if (digits.length == 4) SaverPrefs.setFocusLockPin(context, digits)
+          },
+          label = { Text(s.focusPinHint) },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
       }
   }
   }
 
   if (showPauseCard) add {
-  val pauseActive = listOf(state.pauseWhileCharging, state.pauseInCallOrNav, state.pauseOnBluetoothAudio, state.pauseOnMediaPlayback, state.batteryThresholdEnabled, state.tempThresholdEnabled).count { it }
+  val pauseActive = listOf(state.pauseWhileCharging, state.pauseInCallOrNav, state.pauseOnBluetoothAudio, state.batteryThresholdEnabled, state.tempThresholdEnabled).count { it }
   ExpandableCategoryCard(
     title = s.condPauseCardTitle,
     icon = Icons.Rounded.Notifications,
@@ -2162,10 +2863,6 @@ private fun ConditionsSection(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       SettingToggleRow(s.pauseCallNavTitle, s.pauseCallNavSub, state.pauseInCallOrNav) {
         SaverPrefs.setPauseInCallOrNav(context, it); onSettingsChanged()
-      }
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.pauseMediaTitle, s.pauseMediaSub, state.pauseOnMediaPlayback) {
-        SaverPrefs.setPauseOnMediaPlayback(context, it); onSettingsChanged()
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       var showBtPicker by remember { mutableStateOf(false) }
@@ -2209,7 +2906,7 @@ private fun ConditionsSection(
       if (state.batteryThresholdEnabled) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(20, 30, 40, 50).forEach { pct ->
-            FilterChip(selected = state.batteryThresholdPercent == pct, onClick = { SaverPrefs.setBatteryThresholdPercent(context, pct); onSettingsChanged() }, label = { Text("%$pct") }, modifier = Modifier.weight(1f))
+            FilterChip(selected = state.batteryThresholdPercent == pct, onClick = { SaverPrefs.setBatteryThresholdPercent(context, pct); onSettingsChanged() }, label = { Text(formatPercent(pct, s)) }, modifier = Modifier.weight(1f))
           }
         }
       }
@@ -2231,6 +2928,15 @@ private fun ConditionsSection(
               modifier = Modifier.weight(1f)
             )
           }
+        }
+        // 1.1 Charging Overheat Guard
+        SettingToggleRow(
+          s.chargingOverheatGuardTitle,
+          s.chargingOverheatGuardSub,
+          state.chargingOverheatGuardEnabled
+        ) {
+          SaverPrefs.setChargingOverheatGuardEnabled(context, it)
+          onSettingsChanged()
         }
       }
   }
@@ -2282,6 +2988,90 @@ private fun ConditionsSection(
         }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      var showMindfulPausePicker by remember { mutableStateOf(false) }
+      SettingToggleRow(
+        title = s.mindfulPauseTitle,
+        subtitle = s.mindfulPauseSub,
+        checked = state.mindfulPauseEnabled
+      ) { enabled ->
+        SaverPrefs.setMindfulPauseEnabled(context, enabled)
+        onSettingsChanged()
+      }
+      if (state.mindfulPauseEnabled) {
+        Row(
+          modifier = Modifier.fillMaxWidth().clickable { showMindfulPausePicker = true },
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(s.mindfulPauseAppsTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+              if (state.mindfulPauseApps.isEmpty()) s.mindfulPauseAppsSubEmpty else s.mindfulPauseAppsSubCountFmt(state.mindfulPauseApps.size),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          FilledTonalButton(
+            onClick = { showMindfulPausePicker = true },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+          ) {
+            Text(s.choose)
+          }
+        }
+      }
+      if (showMindfulPausePicker) {
+        MindfulPauseAppsPickerDialog(
+          initialSelected = state.mindfulPauseApps,
+          onSave = { pkgs ->
+            SaverPrefs.setMindfulPauseApps(context, pkgs)
+            onSettingsChanged()
+          },
+          onDismiss = { showMindfulPausePicker = false }
+        )
+      }
+
+      // 2.2 Night Sleep Gate (Gradual Fade)
+      SettingToggleRow(
+        title = s.sleepGateTitle,
+        subtitle = s.sleepGateSubFmt(state.sleepGateHour, state.sleepGateMinute),
+        checked = state.sleepGateEnabled
+      ) {
+        SaverPrefs.setSleepGateEnabled(context, it)
+        onSettingsChanged()
+      }
+      if (state.sleepGateEnabled) {
+        HourStepper(
+          label = s.sleepGateTitle.substringBefore(" "),
+          hour = state.sleepGateHour,
+          onMinus = { SaverPrefs.setSleepGateTime(context, (state.sleepGateHour + 23) % 24, state.sleepGateMinute) },
+          onPlus = { SaverPrefs.setSleepGateTime(context, (state.sleepGateHour + 1) % 24, state.sleepGateMinute) }
+        )
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      // 2.3 Daily Unlock Budget
+      SettingToggleRow(
+        title = s.unlockBudgetTitle,
+        subtitle = s.unlockBudgetSubFmt(state.unlockBudgetLimit),
+        checked = state.unlockBudgetEnabled
+      ) {
+        SaverPrefs.setUnlockBudgetEnabled(context, it)
+        onSettingsChanged()
+      }
+      if (state.unlockBudgetEnabled) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(30, 50, 75, 100).forEach { lim ->
+            FilterChip(
+              selected = state.unlockBudgetLimit == lim,
+              onClick = { SaverPrefs.setUnlockBudgetLimit(context, lim); onSettingsChanged() },
+              label = { Text("$lim") },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       var showGroupLimitsDialog by remember { mutableStateOf(false) }
       Row(
         modifier = Modifier.fillMaxWidth().clickable { showGroupLimitsDialog = true },
@@ -2320,6 +3110,39 @@ private fun ConditionsSection(
           onSettingsChanged()
         }
       }
+      // 1.3 Mobile Data & Roaming Profile Triggers
+      SettingToggleRow(s.mobileDataRuleTitle, s.mobileDataRuleSub, state.mobileDataRuleEnabled) {
+        SaverPrefs.setMobileDataRuleEnabled(context, it)
+        onSettingsChanged()
+      }
+      if (state.mobileDataRuleEnabled) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(0 to s.profileNormal, 1 to s.profileFocus, 2 to s.profileTravel).forEach { (pid, lbl) ->
+            FilterChip(
+              selected = state.mobileDataProfileIndex == pid,
+              onClick = { SaverPrefs.setMobileDataProfileIndex(context, pid); onSettingsChanged() },
+              label = { Text(lbl, maxLines = 1) },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      }
+      SettingToggleRow(s.roamingRuleTitle, s.roamingRuleSub, state.roamingRuleEnabled) {
+        SaverPrefs.setRoamingRuleEnabled(context, it)
+        onSettingsChanged()
+      }
+      if (state.roamingRuleEnabled) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(0 to s.profileNormal, 1 to s.profileFocus, 2 to s.profileTravel).forEach { (pid, lbl) ->
+            FilterChip(
+              selected = state.roamingProfileIndex == pid,
+              onClick = { SaverPrefs.setRoamingProfileIndex(context, pid); onSettingsChanged() },
+              label = { Text(lbl, maxLines = 1) },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      }
       if (state.wifiRuleEnabled) {
         Row(
           modifier = Modifier.fillMaxWidth().clickable { showWifiRulesDialog = true },
@@ -2346,62 +3169,749 @@ private fun ConditionsSection(
   }
   }
 
-  if (showTimeWindowsCard) add {
-  val twActive = listOf(state.nightIdleEnabled, state.breakWindowEnabled).count { it }
-  ExpandableCategoryCard(
-    title = s.condTimeWindowsCardTitle,
-    icon = Icons.Rounded.DateRange,
-    badgeText = if (twActive > 0) "$twActive" else null,
-    highlighted = q.isNotEmpty(),
-    expanded = q.isNotEmpty() || expandedCond.contains(4),
-    onToggle = { toggleCond(4) }
-  ) {
+  }
+  if (condCards.isEmpty()) {
+    EmptySearchCard(onClear = { condQuery = "" })
+  } else {
+    BentoCardGrid(condCards)
+  }
+}
 
-      SettingToggleRow(
-        s.nightIdleTitle,
-        s.nightIdleSubFmt(state.nightIdleStartHour, state.nightIdleDelayMinutes),
-        state.nightIdleEnabled
-      ) {
-        SaverPrefs.setNightIdleEnabled(context, it); onSettingsChanged()
+@Composable
+private fun ScheduleSection(
+  state: TrackerUiState,
+  onSettingsChanged: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  var scheduleQuery by remember { mutableStateOf("") }
+  val sq = normalizeSearchQuery(scheduleQuery)
+  val showScheduleCard = sq.isEmpty() ||
+    matchesSearch(s.scheduleResetTitle, sq) ||
+    matchesSearch(s.autoReturnTitle, sq) ||
+    matchesSearch(s.rolloverTitle, sq) ||
+    matchesSearch(s.weekendLimitTitle, sq) ||
+    matchesSearch(s.activeWindowTitle, sq) ||
+    matchesSearch(s.eveningSummaryTitle, sq) ||
+    matchesSearch(s.morningSummaryTitle, sq)
+  val showTimeWindowsCard = sq.isEmpty() ||
+    matchesSearch(s.condTimeWindowsCardTitle, sq) ||
+    matchesSearch(s.nightIdleTitle, sq) ||
+    matchesSearch(s.breakWindowTitle, sq)
+  val showAlertsCard = sq.isEmpty() ||
+    matchesSearch(s.alertsSnoozeTitle, sq) ||
+    matchesSearch(s.countdownDurationTitle, sq) ||
+    matchesSearch(s.customCountdownMsgTitle, sq) ||
+    matchesSearch(s.snoozeDurationTitle, sq) ||
+    matchesSearch(s.maxSnoozesTitle, sq) ||
+    matchesSearch(s.milestoneAlertsTitle, sq) ||
+    matchesSearch(s.weeklySummaryTitle, sq) ||
+    matchesSearch(s.vibrateTitle, sq) ||
+    matchesSearch(s.soundTitle, sq) ||
+    matchesSearch(s.holdToSnoozeTitle, sq) ||
+    matchesSearch(s.perDayTargetsTitle, sq) ||
+    matchesSearch(s.perDayTargetsSub, sq)
+  val showCalendarCard = sq.isEmpty() ||
+    matchesSearch(s.calRemCardTitle, sq) ||
+    matchesSearch(s.calRemEnableTitle, sq) ||
+    matchesSearch(s.calRemLeadTitle, sq) ||
+    matchesSearch(s.calRemPickCalendarsTitle, sq) ||
+    matchesSearch(s.calRemSoundTitle, sq) ||
+    matchesSearch(s.calRemVibrateTitle, sq) ||
+    matchesSearch(s.calRemTtsTitle, sq) ||
+    matchesSearch(s.calRemTtsSub, sq) ||
+    matchesSearch(s.calRemPreviewBtn, sq) ||
+    matchesSearch(s.calFocusAutoTitle, sq) ||
+    matchesSearch(s.calFocusAutoSub, sq) ||
+    matchesSearch(s.calFocusMatchBusyTitle, sq) ||
+    matchesSearch(s.calFocusAutoDndTitle, sq) ||
+    matchesSearch(s.calFocusAutoLockTitle, sq) ||
+    matchesSearch(s.calFocusBufferTitle, sq) ||
+    matchesSearch(s.calFocusKeywordsTitle, sq) ||
+    matchesSearch(s.calFocusKeywordsSub, sq) ||
+    matchesSearch(s.calFocusSoftExitTitle, sq) ||
+    matchesSearch(s.calFocusSoftExitSub, sq)
+
+  var expandedScheduleList by rememberSaveable { mutableStateOf(listOf(0, 3)) }
+  val expandedSchedule = expandedScheduleList.toSet()
+  fun toggleScheduleCard(idx: Int) {
+    expandedScheduleList = if (expandedSchedule.contains(idx)) expandedScheduleList - idx else expandedScheduleList + idx
+  }
+
+  OutlinedTextField(
+    value = scheduleQuery,
+    onValueChange = { scheduleQuery = it },
+    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+    trailingIcon = {
+      if (scheduleQuery.isNotEmpty()) {
+        IconButton(onClick = { scheduleQuery = "" }) {
+          Text("✕", style = MaterialTheme.typography.labelLarge)
+        }
       }
-      if (state.nightIdleEnabled) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          listOf(22, 23).forEach { hr ->
+    },
+    placeholder = { Text(s.searchSettingsHint) },
+    singleLine = true,
+    shape = RoundedCornerShape(14.dp),
+    modifier = Modifier.fillMaxWidth()
+  )
+
+  val scheduleCards = buildList<@Composable () -> Unit> {
+    if (showScheduleCard) add {
+      ExpandableCategoryCard(
+        title = s.scheduleResetTitle,
+        icon = Icons.Rounded.DateRange,
+        highlighted = sq.isNotEmpty(),
+        expanded = sq.isNotEmpty() || expandedSchedule.contains(0),
+        onToggle = { toggleScheduleCard(0) }
+      ) {
+        SettingToggleRow(s.autoReturnTitle, s.autoReturnSubFmt(state.resetHour), state.isAutoDisableAtMidnight) {
+          SaverPrefs.setAutoDisableAtMidnight(context, it); onSettingsChanged()
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(0, 2, 4, 6).forEach { hr ->
             CompactChoiceChip(
               label = String.format(Locale.US, "%02d:00", hr),
-              selected = state.nightIdleStartHour == hr,
-              onClick = { SaverPrefs.setNightIdleStartHour(context, hr); onSettingsChanged() },
-              modifier = Modifier.weight(1f)
-            )
-          }
-          listOf(15, 20, 30).forEach { dm ->
-            CompactChoiceChip(
-              label = "$dm ${s.minUnit}",
-              selected = state.nightIdleDelayMinutes == dm,
-              onClick = { SaverPrefs.setNightIdleDelayMinutes(context, dm); onSettingsChanged() },
+              selected = state.resetHour == hr,
+              onClick = { SaverPrefs.setResetHour(context, hr); onSettingsChanged() },
               modifier = Modifier.weight(1f)
             )
           }
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(s.rolloverTitle, s.rolloverSub, state.rolloverEnabled) {
+          SaverPrefs.setRolloverEnabled(context, it); onSettingsChanged()
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(s.weekendLimitTitle, s.weekendLimitSubFmt(formatTargetLabel(state.weekendTargetMinutes, s)), state.weekendModeEnabled) {
+          SaverPrefs.setWeekendModeEnabled(context, it, state.elapsedSeconds); onSettingsChanged()
+        }
+        if (state.weekendModeEnabled) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(s.weekendLabelFmt(formatTargetLabel(state.weekendTargetMinutes, s)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              FilledTonalButton(onClick = { SaverPrefs.setWeekendTargetMinutes(context, state.weekendTargetMinutes - 15, state.elapsedSeconds); onSettingsChanged() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(10.dp)) { Text("-15 ${s.minUnit}") }
+              FilledTonalButton(onClick = { SaverPrefs.setWeekendTargetMinutes(context, state.weekendTargetMinutes + 15, state.elapsedSeconds); onSettingsChanged() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(10.dp)) { Text("+15 ${s.minUnit}") }
+            }
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(s.activeWindowTitle, s.activeWindowSubFmt(state.scheduleStartHour, state.scheduleEndHour), state.scheduleEnabled) {
+          SaverPrefs.setScheduleEnabled(context, it); onSettingsChanged()
+        }
+        if (state.scheduleEnabled) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HourStepper(s.startLabel, state.scheduleStartHour, { SaverPrefs.setScheduleStartHour(context, state.scheduleStartHour - 1); onSettingsChanged() }, { SaverPrefs.setScheduleStartHour(context, state.scheduleStartHour + 1); onSettingsChanged() }, Modifier.weight(1f))
+            HourStepper(s.endLabel, state.scheduleEndHour, { SaverPrefs.setScheduleEndHour(context, state.scheduleEndHour - 1); onSettingsChanged() }, { SaverPrefs.setScheduleEndHour(context, state.scheduleEndHour + 1); onSettingsChanged() }, Modifier.weight(1f))
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(
+          s.eveningSummaryTitle,
+          s.eveningSummarySubFmt(state.eveningSummaryHour),
+          state.eveningSummaryEnabled
+        ) {
+          SaverPrefs.setEveningSummaryEnabled(context, it); onSettingsChanged()
+        }
+        if (state.eveningSummaryEnabled) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(20, 21, 22).forEach { hr ->
+              CompactChoiceChip(
+                label = String.format(Locale.US, "%02d:30", hr),
+                selected = state.eveningSummaryHour == hr,
+                onClick = { SaverPrefs.setEveningSummaryHour(context, hr); onSettingsChanged() },
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(
+          s.morningSummaryTitle,
+          s.morningSummarySub,
+          state.morningSummaryEnabled
+        ) {
+          SaverPrefs.setMorningSummaryEnabled(context, it); onSettingsChanged()
+        }
       }
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(
-        s.breakWindowTitle,
-        s.breakWindowSubFmt(state.breakStartHour, state.breakEndHour),
-        state.breakWindowEnabled
+    }
+
+    if (showTimeWindowsCard) add {
+      val twActive = listOf(state.nightIdleEnabled, state.breakWindowEnabled).count { it }
+      ExpandableCategoryCard(
+        title = s.condTimeWindowsCardTitle,
+        icon = Icons.Rounded.DateRange,
+        badgeText = if (twActive > 0) "$twActive" else null,
+        highlighted = sq.isNotEmpty(),
+        expanded = sq.isNotEmpty() || expandedSchedule.contains(1),
+        onToggle = { toggleScheduleCard(1) }
       ) {
-        SaverPrefs.setBreakWindowEnabled(context, it); onSettingsChanged()
-      }
-      if (state.breakWindowEnabled) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          HourStepper(s.startLabel, state.breakStartHour, { SaverPrefs.setBreakStartHour(context, state.breakStartHour - 1); onSettingsChanged() }, { SaverPrefs.setBreakStartHour(context, state.breakStartHour + 1); onSettingsChanged() }, Modifier.weight(1f))
-          HourStepper(s.endLabel, state.breakEndHour, { SaverPrefs.setBreakEndHour(context, state.breakEndHour - 1); onSettingsChanged() }, { SaverPrefs.setBreakEndHour(context, state.breakEndHour + 1); onSettingsChanged() }, Modifier.weight(1f))
+        SettingToggleRow(
+          s.nightIdleTitle,
+          s.nightIdleSubFmt(state.nightIdleStartHour, state.nightIdleDelayMinutes),
+          state.nightIdleEnabled
+        ) {
+          SaverPrefs.setNightIdleEnabled(context, it); onSettingsChanged()
+        }
+        if (state.nightIdleEnabled) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(22, 23).forEach { hr ->
+              CompactChoiceChip(
+                label = String.format(Locale.US, "%02d:00", hr),
+                selected = state.nightIdleStartHour == hr,
+                onClick = { SaverPrefs.setNightIdleStartHour(context, hr); onSettingsChanged() },
+                modifier = Modifier.weight(1f)
+              )
+            }
+            listOf(15, 20, 30).forEach { dm ->
+              CompactChoiceChip(
+                label = "$dm ${s.minUnit}",
+                selected = state.nightIdleDelayMinutes == dm,
+                onClick = { SaverPrefs.setNightIdleDelayMinutes(context, dm); onSettingsChanged() },
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(
+          s.breakWindowTitle,
+          s.breakWindowSubFmt(state.breakStartHour, state.breakEndHour),
+          state.breakWindowEnabled
+        ) {
+          SaverPrefs.setBreakWindowEnabled(context, it); onSettingsChanged()
+        }
+        if (state.breakWindowEnabled) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HourStepper(s.startLabel, state.breakStartHour, { SaverPrefs.setBreakStartHour(context, state.breakStartHour - 1); onSettingsChanged() }, { SaverPrefs.setBreakStartHour(context, state.breakStartHour + 1); onSettingsChanged() }, Modifier.weight(1f))
+            HourStepper(s.endLabel, state.breakEndHour, { SaverPrefs.setBreakEndHour(context, state.breakEndHour - 1); onSettingsChanged() }, { SaverPrefs.setBreakEndHour(context, state.breakEndHour + 1); onSettingsChanged() }, Modifier.weight(1f))
+          }
         }
       }
+    }
+
+    if (showAlertsCard) add {
+      ExpandableCategoryCard(
+        title = s.alertsSnoozeTitle,
+        icon = Icons.Rounded.Notifications,
+        highlighted = sq.isNotEmpty(),
+        expanded = sq.isNotEmpty() || expandedSchedule.contains(2),
+        onToggle = { toggleScheduleCard(2) }
+      ) {
+        Text(s.countdownDurationTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(5, 10, 30).forEach { sec ->
+            FilterChip(selected = state.countdownSeconds == sec, onClick = { SaverPrefs.setCountdownSeconds(context, sec) }, label = { Text("$sec ${s.secUnit}") }, modifier = Modifier.weight(1f))
+          }
+        }
+        var customMsgDraft by remember { mutableStateOf(state.customCountdownMessage) }
+        LaunchedEffect(state.customCountdownMessage) {
+          if (customMsgDraft.trim() != state.customCountdownMessage) {
+            customMsgDraft = state.customCountdownMessage
+          }
+        }
+        Text(s.customCountdownMsgTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+          value = customMsgDraft,
+          onValueChange = {
+            if (it.length <= 80) {
+              customMsgDraft = it
+              SaverPrefs.setCustomCountdownMessage(context, it)
+            }
+          },
+          placeholder = { Text(s.customCountdownMsgHint) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        Text(s.snoozeDurationTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(5, 15, 30).forEach { min ->
+            FilterChip(selected = state.snoozeStepMinutes == min, onClick = { SaverPrefs.setSnoozeStepMinutes(context, min) }, label = { Text("$min ${s.minUnit}") }, modifier = Modifier.weight(1f))
+          }
+        }
+
+        Text(s.maxSnoozesTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf(0 to s.unlimited, 2 to s.maxNFmt(2), 3 to s.maxNFmt(3)).forEach { (lim, lbl) ->
+            FilterChip(selected = state.maxDailySnoozes == lim, onClick = { SaverPrefs.setMaxDailySnoozes(context, lim); onSettingsChanged() }, label = { Text(lbl) }, modifier = Modifier.weight(1f))
+          }
+        }
+
+        SettingToggleRow(s.milestoneAlertsTitle, s.milestoneAlertsSub, state.milestoneAlertsEnabled) { SaverPrefs.setMilestoneAlertsEnabled(context, it) }
+        SettingToggleRow(s.weeklySummaryTitle, s.weeklySummarySub, state.weeklySummaryEnabled) { SaverPrefs.setWeeklySummaryEnabled(context, it) }
+        SettingToggleRow(s.vibrateTitle, s.vibrateSub, state.countdownVibrateEnabled) { SaverPrefs.setCountdownVibrateEnabled(context, it) }
+        SettingToggleRow(s.soundTitle, s.soundSub, state.countdownSoundEnabled) { SaverPrefs.setCountdownSoundEnabled(context, it) }
+        SettingToggleRow(s.holdToSnoozeTitle, s.holdToSnoozeSub, state.holdToSnooze) { SaverPrefs.setHoldToSnooze(context, it) }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        // 3.4 Weekly 7-Day (Mon-Sun) Limit Strip
+        SettingToggleRow(s.perDayTargetsTitle, s.perDayTargetsSub, state.perDayTargetsEnabled) {
+          SaverPrefs.setPerDayTargetsEnabled(context, it, state.elapsedSeconds)
+          onSettingsChanged()
+        }
+        if (state.perDayTargetsEnabled) {
+          val dayOrder = remember(s.localeTag) {
+            val locale = Locale.forLanguageTag(s.localeTag)
+            val sdf = SimpleDateFormat("EEE", locale)
+            val cal = java.util.Calendar.getInstance()
+            listOf(
+              java.util.Calendar.MONDAY,
+              java.util.Calendar.TUESDAY,
+              java.util.Calendar.WEDNESDAY,
+              java.util.Calendar.THURSDAY,
+              java.util.Calendar.FRIDAY,
+              java.util.Calendar.SATURDAY,
+              java.util.Calendar.SUNDAY
+            ).map { day ->
+              cal.set(java.util.Calendar.DAY_OF_WEEK, day)
+              day to sdf.format(cal.time).replace(".", "").take(3)
+            }
+          }
+          val presets = listOf(30, 45, 60, 90, 120, 150, 180)
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            dayOrder.forEach { (calDay, label) ->
+              val currentMin = state.perDayTargetMinutes[calDay] ?: state.targetMinutes
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                modifier = Modifier
+                  .weight(1f)
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    val idx = presets.indexOfFirst { it >= currentMin }
+                    val nextMin = presets[(idx + 1) % presets.size]
+                    val nextMap = state.perDayTargetMinutes.toMutableMap().apply { put(calDay, nextMin) }
+                    SaverPrefs.setPerDayTargetMinutes(context, nextMap, state.elapsedSeconds)
+                    onSettingsChanged()
+                  }
+              ) {
+                Column(
+                  modifier = Modifier.padding(vertical = 8.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                  Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                  Text("$currentMin${s.minUnit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (showCalendarCard) add {
+      var hasCalPerm by remember { mutableStateOf(CalendarReminderHelper.hasCalendarPermission(context)) }
+      var canFsi by remember { mutableStateOf(CalendarReminderHelper.canUseFullScreenIntent(context)) }
+      var calResumeTick by remember { mutableIntStateOf(0) }
+      var showCalPickerDialog by remember { mutableStateOf(false) }
+      var availableCalendars by remember { mutableStateOf<List<CalendarAccountInfo>>(emptyList()) }
+      var nextCalReminder by remember { mutableStateOf<ScheduledCalendarReminder?>(null) }
+
+      val calLifecycleOwner = LocalLifecycleOwner.current
+      DisposableEffect(calLifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+          if (event == Lifecycle.Event.ON_RESUME) calResumeTick += 1
+        }
+        calLifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { calLifecycleOwner.lifecycle.removeObserver(obs) }
+      }
+
+      val calScope = rememberCoroutineScope()
+      var pendingCalPermForFocus by remember { mutableStateOf(false) }
+      val calPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+      ) { granted ->
+        hasCalPerm = granted
+        if (granted) {
+          if (pendingCalPermForFocus) {
+            SaverPrefs.setCalendarFocusAutoEnabled(context, true)
+            BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+          } else {
+            SaverPrefs.setCalendarReminderEnabled(context, true)
+          }
+          onSettingsChanged()
+        }
+        pendingCalPermForFocus = false
+      }
+
+      LaunchedEffect(
+        state.calendarReminderEnabled,
+        state.calendarReminderLeadMinutes,
+        state.calendarSelectedIds,
+        hasCalPerm,
+        calResumeTick
+      ) {
+        hasCalPerm = CalendarReminderHelper.hasCalendarPermission(context)
+        canFsi = CalendarReminderHelper.canUseFullScreenIntent(context)
+        if (hasCalPerm && state.calendarReminderEnabled) {
+          nextCalReminder = withContext(Dispatchers.IO) {
+            CalendarReminderHelper.findNextReminder(context)
+          }
+        } else {
+          nextCalReminder = null
+        }
+      }
+
+      ExpandableCategoryCard(
+        title = s.calRemCardTitle,
+        icon = Icons.Rounded.Notifications,
+        badgeText = if (state.calendarReminderEnabled) s.statusActive else null,
+        highlighted = sq.isNotEmpty(),
+        expanded = sq.isNotEmpty() || expandedSchedule.contains(3),
+        onToggle = { toggleScheduleCard(3) }
+      ) {
+        SettingToggleRow(
+          title = s.calRemEnableTitle,
+          subtitle = s.calRemEnableSub,
+          checked = state.calendarReminderEnabled
+        ) { enabled ->
+          if (enabled && !CalendarReminderHelper.hasCalendarPermission(context)) {
+            pendingCalPermForFocus = false
+            calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+          } else {
+            SaverPrefs.setCalendarReminderEnabled(context, enabled)
+            if (!enabled) {
+              CalendarReminderHelper.cancelScheduledReminder(context)
+              NotificationHelper.cancelCalendarReminder(context)
+            }
+            onSettingsChanged()
+          }
+        }
+
+        if (!hasCalPerm) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = s.calRemPermMissing,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            FilledTonalButton(
+              onClick = {
+                pendingCalPermForFocus = false
+                calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+              },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(s.calRemPermGrantBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+
+        if (!canFsi) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = s.calRemFsiMissing,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            FilledTonalButton(
+              onClick = { CalendarReminderHelper.openFullScreenIntentSettings(context) },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(s.calRemFsiGrantBtn, maxLines = 1)
+            }
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Text(
+          text = s.calRemLeadTitle,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.Medium
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(
+            -1 to s.calRemLeadCalendar,
+            0 to s.calRemLeadAtEvent,
+            5 to "5m",
+            10 to "10m",
+            15 to "15m"
+          ).forEach { (leadVal, lbl) ->
+            val chipLabel = when (leadVal) {
+              5, 10, 15 -> "$leadVal${s.minUnit}"
+              else -> lbl
+            }
+            CompactChoiceChip(
+              label = chipLabel,
+              selected = state.calendarReminderLeadMinutes == leadVal,
+              onClick = {
+                SaverPrefs.setCalendarReminderLeadMinutes(context, leadVal)
+                onSettingsChanged()
+              },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+
+        if (hasCalPerm) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable {
+                calScope.launch {
+                  availableCalendars = withContext(Dispatchers.IO) {
+                    CalendarReminderHelper.loadAvailableCalendars(context.applicationContext)
+                  }
+                  showCalPickerDialog = true
+                }
+              }
+              .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(s.calRemPickCalendarsTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+              Text(
+                text = if (state.calendarSelectedIds.isEmpty()) {
+                  s.calRemPickCalendarsAllSub
+                } else {
+                  s.calRemPickCalendarsCountFmt(state.calendarSelectedIds.size)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            FilledTonalButton(
+              onClick = {
+                calScope.launch {
+                  availableCalendars = withContext(Dispatchers.IO) {
+                    CalendarReminderHelper.loadAvailableCalendars(context.applicationContext)
+                  }
+                  showCalPickerDialog = true
+                }
+              },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+              Text(s.choose)
+            }
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(s.calRemSoundTitle, "", state.calendarReminderSoundEnabled) {
+          SaverPrefs.setCalendarReminderSoundEnabled(context, it)
+        }
+        SettingToggleRow(s.calRemVibrateTitle, "", state.calendarReminderVibrateEnabled) {
+          SaverPrefs.setCalendarReminderVibrateEnabled(context, it)
+        }
+        SettingToggleRow(s.calRemTtsTitle, s.calRemTtsSub, state.calendarReminderTtsEnabled) {
+          SaverPrefs.setCalendarReminderTtsEnabled(context, it)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingToggleRow(
+          title = s.calFocusAutoTitle,
+          subtitle = s.calFocusAutoSub,
+          checked = state.calendarFocusAutoEnabled
+        ) { enabled ->
+          if (enabled && !CalendarReminderHelper.hasCalendarPermission(context)) {
+            pendingCalPermForFocus = true
+            calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
+          } else {
+            SaverPrefs.setCalendarFocusAutoEnabled(context, enabled)
+            BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+            onSettingsChanged()
+          }
+        }
+        if (state.calendarFocusAutoEnabled) {
+          SettingToggleRow(s.calFocusMatchBusyTitle, s.calFocusMatchBusySub, state.calendarFocusMatchBusy) {
+            SaverPrefs.setCalendarFocusMatchBusy(context, it)
+            BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+          }
+          SettingToggleRow(s.calFocusAutoDndTitle, "", state.calendarFocusAutoDnd) { enabled ->
+            if (enabled && !UltraSaverAccessibilityService.hasDndAccess(context)) {
+              UltraSaverAccessibilityService.openDndSettings(context)
+            } else {
+              SaverPrefs.setCalendarFocusAutoDnd(context, enabled)
+              BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+            }
+          }
+          SettingToggleRow(s.calFocusAutoLockTitle, "", state.calendarFocusAutoLock) {
+            SaverPrefs.setCalendarFocusAutoLock(context, it)
+            BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+          }
+          // 3.1 Prep Buffer (0 / 5 / 10 / 15m)
+          Text(s.calFocusBufferTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 5, 10, 15).forEach { buf ->
+              FilterChip(
+                selected = state.calendarFocusBufferMinutes == buf,
+                onClick = {
+                  SaverPrefs.setCalendarFocusBufferMinutes(context, buf)
+                  BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+                },
+                label = {
+                  Text(
+                    if (buf == 0) s.calFocusBufferNone else s.calFocusBufferMinFmt(buf),
+                    maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall
+                  )
+                },
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+          // 3.2 Custom Keywords & Exclusions
+          var showCalKeywordsDialog by remember { mutableStateOf(false) }
+          Row(
+            modifier = Modifier.fillMaxWidth().clickable { showCalKeywordsDialog = true },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(s.calFocusKeywordsTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+              Text(s.calFocusKeywordsSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilledTonalButton(
+              onClick = { showCalKeywordsDialog = true },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) { Text(s.choose) }
+          }
+          if (showCalKeywordsDialog) {
+            CalendarFocusKeywordsDialog(
+              initialInclude = state.calendarFocusCustomKeywords,
+              initialExclude = state.calendarFocusExcludeKeywords,
+              onSave = { inc, exc ->
+                SaverPrefs.setCalendarFocusCustomKeywords(context, inc)
+                SaverPrefs.setCalendarFocusExcludeKeywords(context, exc)
+                BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+              },
+              onDismiss = { showCalKeywordsDialog = false }
+            )
+          }
+          // 3.3 Soft Exit Summary
+          SettingToggleRow(s.calFocusSoftExitTitle, s.calFocusSoftExitSub, state.calendarFocusSoftExitEnabled) {
+            SaverPrefs.setCalendarFocusSoftExitEnabled(context, it)
+          }
+        }
+
+        if (state.calendarReminderEnabled && hasCalPerm) {
+          val nextText = nextCalReminder?.let {
+            s.calRemNextFmt(it.title, CalendarReminderHelper.formatShortTime(it.triggerAtMs))
+          } ?: s.calRemNoUpcoming
+          Text(
+            text = nextText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary
+          )
+        }
+
+        OutlinedButton(
+          onClick = { CalendarReminderHelper.launchPreview(context) },
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Text(s.calRemPreviewBtn, maxLines = 1)
+        }
+      }
+
+      if (showCalPickerDialog) {
+        var tempSelected by remember(state.calendarSelectedIds) { mutableStateOf(state.calendarSelectedIds) }
+        AlertDialog(
+          onDismissRequest = { showCalPickerDialog = false },
+          title = { Text(s.calRemPickCalendarsTitle) },
+          text = {
+            if (availableCalendars.isEmpty()) {
+              Text(s.calRemNoCalendarsFound, style = MaterialTheme.typography.bodyMedium)
+            } else {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .heightIn(max = 320.dp)
+                  .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                availableCalendars.forEach { cal ->
+                  val idStr = cal.id.toString()
+                  val checked = tempSelected.contains(idStr)
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(10.dp))
+                      .clickable {
+                        tempSelected = if (checked) tempSelected - idStr else tempSelected + idStr
+                      }
+                      .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Checkbox(
+                      checked = checked,
+                      onCheckedChange = { isChecked ->
+                        tempSelected = if (isChecked) tempSelected + idStr else tempSelected - idStr
+                      }
+                    )
+                    Box(
+                      modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(cal.color))
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(cal.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      if (cal.accountName.isNotBlank()) {
+                        Text(cal.accountName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      }
+                    }
+                    if (cal.isGoogle) {
+                      Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(6.dp)
+                      ) {
+                        Text(
+                          text = s.calRemGoogleBadge,
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onPrimaryContainer,
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          confirmButton = {
+            TextButton(onClick = {
+              SaverPrefs.setCalendarSelectedIds(context, tempSelected)
+              showCalPickerDialog = false
+              onSettingsChanged()
+            }) {
+              Text(s.ok)
+            }
+          },
+          dismissButton = {
+            TextButton(onClick = { showCalPickerDialog = false }) {
+              Text(s.cancel)
+            }
+          }
+        )
+      }
+    }
   }
+  if (scheduleCards.isEmpty()) {
+    EmptySearchCard(onClear = { scheduleQuery = "" })
+  } else {
+    BentoCardGrid(scheduleCards)
   }
-  }
-  BentoCardGrid(condCards)
 }
 
 @Composable
@@ -2422,50 +3932,53 @@ private fun SettingsSection(
   val context = LocalContext.current
   val s = LocalAppStrings.current
   var settingsQuery by remember { mutableStateOf("") }
-  val sq = settingsQuery.trim()
-  val showScheduleCard = sq.isEmpty() ||
-    s.scheduleResetTitle.contains(sq, ignoreCase = true) ||
-    s.autoReturnTitle.contains(sq, ignoreCase = true) ||
-    s.rolloverTitle.contains(sq, ignoreCase = true) ||
-    s.weekendLimitTitle.contains(sq, ignoreCase = true) ||
-    s.activeWindowTitle.contains(sq, ignoreCase = true) ||
-    s.eveningSummaryTitle.contains(sq, ignoreCase = true)
-  val showAlertsCard = sq.isEmpty() ||
-    s.alertsSnoozeTitle.contains(sq, ignoreCase = true) ||
-    s.countdownDurationTitle.contains(sq, ignoreCase = true) ||
-    s.customCountdownMsgTitle.contains(sq, ignoreCase = true) ||
-    s.focusLockTitle.contains(sq, ignoreCase = true)
+  val sq = normalizeSearchQuery(settingsQuery)
   val showAppearanceCard = sq.isEmpty() ||
-    s.appearanceTitle.contains(sq, ignoreCase = true) ||
-    s.languageTitle.contains(sq, ignoreCase = true) ||
-    s.amoledTitle.contains(sq, ignoreCase = true) ||
-    s.accentColorTitle.contains(sq, ignoreCase = true) ||
-    s.widgetThemeTitle.contains(sq, ignoreCase = true) ||
-    s.miniWidgetEtaTitle.contains(sq, ignoreCase = true)
+    matchesSearch(s.appearanceTitle, sq) ||
+    matchesSearch(s.languageTitle, sq) ||
+    matchesSearch(s.themeModeTitle, sq) ||
+    matchesSearch(s.amoledTitle, sq) ||
+    matchesSearch(s.circularGaugeTitle, sq) ||
+    matchesSearch(s.uiDensityTitle, sq) ||
+    matchesSearch(s.uiDensitySpacious, sq) ||
+    matchesSearch(s.uiDensityCompact, sq) ||
+    matchesSearch(s.accentColorTitle, sq) ||
+    matchesSearch(s.accentCustom, sq) ||
+    matchesSearch(s.minimalistModeTitle, sq) ||
+    matchesSearch(s.minimalistModeSub, sq) ||
+    matchesSearch(s.homeCardOrderTitle, sq) ||
+    matchesSearch(s.homeCardOrderSub, sq) ||
+    matchesSearch(s.widgetThemeTitle, sq) ||
+    matchesSearch(s.miniWidgetEtaTitle, sq) ||
+    matchesSearch(s.widgetShowCalTitle, sq) ||
+    matchesSearch(s.widgetShowSamiraTitle, sq) ||
+    matchesSearch(s.homeCardsTitle, sq) ||
+    matchesSearch(s.showStatsCardTitle, sq) ||
+    matchesSearch(s.showPomodoroCardTitle, sq)
   val showBackupCard = sq.isEmpty() ||
-    s.settingsBackupCardTitle.contains(sq, ignoreCase = true) ||
-    s.backupBtn.contains(sq, ignoreCase = true) ||
-    s.restoreBtn.contains(sq, ignoreCase = true) ||
-    s.autoBackupTitle.contains(sq, ignoreCase = true) ||
-    s.autoUpdateTitle.contains(sq, ignoreCase = true)
+    matchesSearch(s.settingsBackupCardTitle, sq) ||
+    matchesSearch(s.backupBtn, sq) ||
+    matchesSearch(s.restoreBtn, sq) ||
+    matchesSearch(s.autoBackupTitle, sq) ||
+    matchesSearch(s.autoBackupSub, sq) ||
+    matchesSearch(s.autoUpdateTitle, sq) ||
+    matchesSearch(s.autoUpdateSub, sq) ||
+    matchesSearch(s.checkUpdateFmt(UpdateChecker.currentVersionName(context)), sq)
   val showHelpCard = sq.isEmpty() ||
-    s.settingsHelpCardTitle.contains(sq, ignoreCase = true) ||
-    s.autostartBtn.contains(sq, ignoreCase = true) ||
-    s.batterySettingsBtn.contains(sq, ignoreCase = true) ||
-    s.appHealthBtn.contains(sq, ignoreCase = true) ||
-    s.logsBtn.contains(sq, ignoreCase = true) ||
-    s.simulatorBtn.contains(sq, ignoreCase = true) ||
-    s.feedbackBtn.contains(sq, ignoreCase = true) ||
-    s.guideNotesBtn.contains(sq, ignoreCase = true) ||
-    s.whatsNewBtn.contains(sq, ignoreCase = true)
-  val showCalendarCard = sq.isEmpty() ||
-    s.calRemCardTitle.contains(sq, ignoreCase = true) ||
-    s.calRemEnableTitle.contains(sq, ignoreCase = true) ||
-    s.calRemLeadTitle.contains(sq, ignoreCase = true) ||
-    s.calRemPickCalendarsTitle.contains(sq, ignoreCase = true) ||
-    s.calRemPreviewBtn.contains(sq, ignoreCase = true)
+    matchesSearch(s.settingsHelpCardTitle, sq) ||
+    matchesSearch(s.autostartBtn, sq) ||
+    matchesSearch(s.batterySettingsBtn, sq) ||
+    matchesSearch(s.appHealthBtn, sq) ||
+    matchesSearch(s.logsBtn, sq) ||
+    matchesSearch(s.simulatorBtn, sq) ||
+    matchesSearch(s.normalSaverBtn, sq) ||
+    matchesSearch(s.tryUltraBtn, sq) ||
+    matchesSearch(s.privacyInfoBtn, sq) ||
+    matchesSearch(s.feedbackBtn, sq) ||
+    matchesSearch(s.guideNotesBtn, sq) ||
+    matchesSearch(s.whatsNewBtn, sq)
 
-  var expandedSettingsList by rememberSaveable { mutableStateOf(listOf(0, 2)) }
+  var expandedSettingsList by rememberSaveable { mutableStateOf(listOf(0)) }
   val expandedSettings = expandedSettingsList.toSet()
   fun toggleSettingCard(idx: Int) {
     expandedSettingsList = if (expandedSettings.contains(idx)) expandedSettingsList - idx else expandedSettingsList + idx
@@ -2506,482 +4019,13 @@ private fun SettingsSection(
   )
 
   val settingsCards = buildList<@Composable () -> Unit> {
-  // Schedule & Reset Card
-  if (showScheduleCard) add {
-  ExpandableCategoryCard(
-    title = s.scheduleResetTitle,
-    icon = Icons.Rounded.DateRange,
-    highlighted = sq.isNotEmpty(),
-    expanded = sq.isNotEmpty() || expandedSettings.contains(0),
-    onToggle = { toggleSettingCard(0) }
-  ) {
-
-      SettingToggleRow(s.autoReturnTitle, s.autoReturnSubFmt(state.resetHour), state.isAutoDisableAtMidnight) {
-        SaverPrefs.setAutoDisableAtMidnight(context, it)
-      }
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(0, 2, 4, 6).forEach { hr ->
-          CompactChoiceChip(
-            label = String.format(Locale.US, "%02d:00", hr),
-            selected = state.resetHour == hr,
-            onClick = { SaverPrefs.setResetHour(context, hr); onSettingsChanged() },
-            modifier = Modifier.weight(1f)
-          )
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.rolloverTitle, s.rolloverSub, state.rolloverEnabled) {
-        SaverPrefs.setRolloverEnabled(context, it); onSettingsChanged()
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.weekendLimitTitle, s.weekendLimitSubFmt(formatTargetLabel(state.weekendTargetMinutes, s)), state.weekendModeEnabled) {
-        SaverPrefs.setWeekendModeEnabled(context, it, state.elapsedSeconds); onSettingsChanged()
-      }
-      if (state.weekendModeEnabled) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text(s.weekendLabelFmt(formatTargetLabel(state.weekendTargetMinutes, s)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { SaverPrefs.setWeekendTargetMinutes(context, state.weekendTargetMinutes - 15, state.elapsedSeconds); onSettingsChanged() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(10.dp)) { Text("-15 ${s.minUnit}") }
-            FilledTonalButton(onClick = { SaverPrefs.setWeekendTargetMinutes(context, state.weekendTargetMinutes + 15, state.elapsedSeconds); onSettingsChanged() }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(10.dp)) { Text("+15 ${s.minUnit}") }
-          }
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.activeWindowTitle, s.activeWindowSubFmt(state.scheduleStartHour, state.scheduleEndHour), state.scheduleEnabled) {
-        SaverPrefs.setScheduleEnabled(context, it); onSettingsChanged()
-      }
-      if (state.scheduleEnabled) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          HourStepper(s.startLabel, state.scheduleStartHour, { SaverPrefs.setScheduleStartHour(context, state.scheduleStartHour - 1); onSettingsChanged() }, { SaverPrefs.setScheduleStartHour(context, state.scheduleStartHour + 1); onSettingsChanged() }, Modifier.weight(1f))
-          HourStepper(s.endLabel, state.scheduleEndHour, { SaverPrefs.setScheduleEndHour(context, state.scheduleEndHour - 1); onSettingsChanged() }, { SaverPrefs.setScheduleEndHour(context, state.scheduleEndHour + 1); onSettingsChanged() }, Modifier.weight(1f))
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(
-        s.eveningSummaryTitle,
-        s.eveningSummarySubFmt(state.eveningSummaryHour),
-        state.eveningSummaryEnabled
-      ) {
-        SaverPrefs.setEveningSummaryEnabled(context, it); onSettingsChanged()
-      }
-      if (state.eveningSummaryEnabled) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(20, 21, 22).forEach { hr ->
-            CompactChoiceChip(
-              label = String.format(Locale.US, "%02d:30", hr),
-              selected = state.eveningSummaryHour == hr,
-              onClick = { SaverPrefs.setEveningSummaryHour(context, hr); onSettingsChanged() },
-              modifier = Modifier.weight(1f)
-            )
-          }
-        }
-      }
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(
-        s.morningSummaryTitle,
-        s.morningSummarySub,
-        state.morningSummaryEnabled
-      ) {
-        SaverPrefs.setMorningSummaryEnabled(context, it); onSettingsChanged()
-      }
-  }
-  }
-
-  // Countdown & Alerts Card
-  if (showAlertsCard) add {
-  ExpandableCategoryCard(
-    title = s.alertsSnoozeTitle,
-    icon = Icons.Rounded.Notifications,
-    highlighted = sq.isNotEmpty(),
-    expanded = sq.isNotEmpty() || expandedSettings.contains(1),
-    onToggle = { toggleSettingCard(1) }
-  ) {
-
-      Text(s.countdownDurationTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(5, 10, 30).forEach { sec ->
-          FilterChip(selected = state.countdownSeconds == sec, onClick = { SaverPrefs.setCountdownSeconds(context, sec) }, label = { Text("$sec ${s.secUnit}") }, modifier = Modifier.weight(1f))
-        }
-      }
-      var customMsgDraft by remember { mutableStateOf(state.customCountdownMessage) }
-      LaunchedEffect(state.customCountdownMessage) {
-        if (customMsgDraft.trim() != state.customCountdownMessage) {
-          customMsgDraft = state.customCountdownMessage
-        }
-      }
-      Text(s.customCountdownMsgTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      OutlinedTextField(
-        value = customMsgDraft,
-        onValueChange = {
-          if (it.length <= 80) {
-            customMsgDraft = it
-            SaverPrefs.setCustomCountdownMessage(context, it)
-          }
-        },
-        placeholder = { Text(s.customCountdownMsgHint) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth()
-      )
-
-      Text(s.snoozeDurationTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(5, 15, 30).forEach { min ->
-          FilterChip(selected = state.snoozeStepMinutes == min, onClick = { SaverPrefs.setSnoozeStepMinutes(context, min) }, label = { Text("$min ${s.minUnit}") }, modifier = Modifier.weight(1f))
-        }
-      }
-
-      Text(s.maxSnoozesTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(0 to s.unlimited, 2 to s.maxNFmt(2), 3 to s.maxNFmt(3)).forEach { (lim, lbl) ->
-          FilterChip(selected = state.maxDailySnoozes == lim, onClick = { SaverPrefs.setMaxDailySnoozes(context, lim); onSettingsChanged() }, label = { Text(lbl) }, modifier = Modifier.weight(1f))
-        }
-      }
-
-      SettingToggleRow(s.milestoneAlertsTitle, s.milestoneAlertsSub, state.milestoneAlertsEnabled) { SaverPrefs.setMilestoneAlertsEnabled(context, it) }
-      SettingToggleRow(s.weeklySummaryTitle, s.weeklySummarySub, state.weeklySummaryEnabled) { SaverPrefs.setWeeklySummaryEnabled(context, it) }
-      SettingToggleRow(s.vibrateTitle, s.vibrateSub, state.countdownVibrateEnabled) { SaverPrefs.setCountdownVibrateEnabled(context, it) }
-      SettingToggleRow(s.soundTitle, s.soundSub, state.countdownSoundEnabled) { SaverPrefs.setCountdownSoundEnabled(context, it) }
-      SettingToggleRow(s.holdToSnoozeTitle, s.holdToSnoozeSub, state.holdToSnooze) { SaverPrefs.setHoldToSnooze(context, it) }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      Text(s.focusLockTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          CompactChoiceChip(label = s.focusLockOff, selected = state.focusLockMode == 0, onClick = { SaverPrefs.setFocusLockMode(context, 0) }, modifier = Modifier.weight(1f))
-          CompactChoiceChip(label = s.focusLockMath, selected = state.focusLockMode == 1, onClick = { SaverPrefs.setFocusLockMode(context, 1) }, modifier = Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          CompactChoiceChip(label = s.focusLockPin, selected = state.focusLockMode == 2, onClick = { SaverPrefs.setFocusLockMode(context, 2) }, modifier = Modifier.weight(1f))
-          CompactChoiceChip(label = s.focusLockStrict, selected = state.focusLockMode == 3, onClick = { SaverPrefs.setFocusLockMode(context, 3) }, modifier = Modifier.weight(1f))
-        }
-        CompactChoiceChip(label = s.focusLockBiometric, selected = state.focusLockMode == 4, onClick = { SaverPrefs.setFocusLockMode(context, 4) }, modifier = Modifier.fillMaxWidth())
-      }
-      if (state.focusLockMode == 2) {
-        var pinDraft by remember(state.focusLockPin) { mutableStateOf(state.focusLockPin) }
-        OutlinedTextField(
-          value = pinDraft,
-          onValueChange = {
-            val digits = it.filter { ch -> ch.isDigit() }.take(4)
-            pinDraft = digits
-            if (digits.length == 4) SaverPrefs.setFocusLockPin(context, digits)
-          },
-          label = { Text(s.focusPinHint) },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-  }
-  }
-
-  // Appearance Card
-  // Takvim Tam Ekran Hatırlatıcı
-  if (showCalendarCard) add {
-    var hasCalPerm by remember { mutableStateOf(CalendarReminderHelper.hasCalendarPermission(context)) }
-    var canFsi by remember { mutableStateOf(CalendarReminderHelper.canUseFullScreenIntent(context)) }
-    var calResumeTick by remember { mutableIntStateOf(0) }
-    var showCalPickerDialog by remember { mutableStateOf(false) }
-    var availableCalendars by remember { mutableStateOf<List<CalendarAccountInfo>>(emptyList()) }
-    var nextCalReminder by remember { mutableStateOf<ScheduledCalendarReminder?>(null) }
-
-    val calLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(calLifecycleOwner) {
-      val obs = LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_RESUME) calResumeTick += 1
-      }
-      calLifecycleOwner.lifecycle.addObserver(obs)
-      onDispose { calLifecycleOwner.lifecycle.removeObserver(obs) }
-    }
-
-    val calPermLauncher = rememberLauncherForActivityResult(
-      ActivityResultContracts.RequestPermission()
-    ) { granted ->
-      hasCalPerm = granted
-      if (granted) {
-        SaverPrefs.setCalendarReminderEnabled(context, true)
-        onSettingsChanged()
-      }
-    }
-
-    LaunchedEffect(
-      state.calendarReminderEnabled,
-      state.calendarReminderLeadMinutes,
-      state.calendarSelectedIds,
-      hasCalPerm,
-      calResumeTick
-    ) {
-      hasCalPerm = CalendarReminderHelper.hasCalendarPermission(context)
-      canFsi = CalendarReminderHelper.canUseFullScreenIntent(context)
-      if (hasCalPerm && state.calendarReminderEnabled) {
-        nextCalReminder = withContext(Dispatchers.IO) {
-          CalendarReminderHelper.findNextReminder(context)
-        }
-      } else {
-        nextCalReminder = null
-      }
-    }
-
-    ExpandableCategoryCard(
-      title = s.calRemCardTitle,
-      icon = Icons.Rounded.Notifications,
-      badgeText = if (state.calendarReminderEnabled) s.statusActive else null,
-      highlighted = sq.isNotEmpty(),
-      expanded = sq.isNotEmpty() || expandedSettings.contains(4),
-      onToggle = { toggleSettingCard(4) }
-    ) {
-      SettingToggleRow(
-        title = s.calRemEnableTitle,
-        subtitle = s.calRemEnableSub,
-        checked = state.calendarReminderEnabled
-      ) { enabled ->
-        if (enabled && !CalendarReminderHelper.hasCalendarPermission(context)) {
-          calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR)
-        } else {
-          SaverPrefs.setCalendarReminderEnabled(context, enabled)
-          if (!enabled) {
-            CalendarReminderHelper.cancelScheduledReminder(context)
-            NotificationHelper.cancelCalendarReminder(context)
-          }
-          onSettingsChanged()
-        }
-      }
-
-      if (!hasCalPerm) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = s.calRemPermMissing,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
-          )
-          FilledTonalButton(
-            onClick = { calPermLauncher.launch(android.Manifest.permission.READ_CALENDAR) },
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-          ) {
-            Text(s.calRemPermGrantBtn, maxLines = 1)
-          }
-        }
-      }
-
-      if (!canFsi) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = s.calRemFsiMissing,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
-          )
-          FilledTonalButton(
-            onClick = { CalendarReminderHelper.openFullScreenIntentSettings(context) },
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-          ) {
-            Text(s.calRemFsiGrantBtn, maxLines = 1)
-          }
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      Text(
-        text = s.calRemLeadTitle,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.Medium
-      )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(
-          -1 to s.calRemLeadCalendar,
-          0 to s.calRemLeadAtEvent,
-          5 to "5m",
-          10 to "10m",
-          15 to "15m"
-        ).forEach { (leadVal, lbl) ->
-          val chipLabel = when (leadVal) {
-            5, 10, 15 -> "${leadVal}${if (s.isEnglish) "m" else " dk"}"
-            else -> lbl
-          }
-          CompactChoiceChip(
-            label = chipLabel,
-            selected = state.calendarReminderLeadMinutes == leadVal,
-            onClick = {
-              SaverPrefs.setCalendarReminderLeadMinutes(context, leadVal)
-              onSettingsChanged()
-            },
-            modifier = Modifier.weight(1f)
-          )
-        }
-      }
-
-      if (hasCalPerm) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable {
-              availableCalendars = CalendarReminderHelper.loadAvailableCalendars(context)
-              showCalPickerDialog = true
-            }
-            .padding(vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(s.calRemPickCalendarsTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-              text = if (state.calendarSelectedIds.isEmpty()) {
-                s.calRemPickCalendarsAllSub
-              } else {
-                s.calRemPickCalendarsCountFmt(state.calendarSelectedIds.size)
-              },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-          }
-          FilledTonalButton(
-            onClick = {
-              availableCalendars = CalendarReminderHelper.loadAvailableCalendars(context)
-              showCalPickerDialog = true
-            },
-            shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-          ) {
-            Text(s.choose)
-          }
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-      SettingToggleRow(s.calRemSoundTitle, "", state.calendarReminderSoundEnabled) {
-        SaverPrefs.setCalendarReminderSoundEnabled(context, it)
-      }
-      SettingToggleRow(s.calRemVibrateTitle, "", state.calendarReminderVibrateEnabled) {
-        SaverPrefs.setCalendarReminderVibrateEnabled(context, it)
-      }
-
-      if (state.calendarReminderEnabled && hasCalPerm) {
-        val nextText = nextCalReminder?.let {
-          s.calRemNextFmt(it.title, CalendarReminderHelper.formatShortTime(it.triggerAtMs))
-        } ?: s.calRemNoUpcoming
-        Text(
-          text = nextText,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.primary
-        )
-      }
-
-      OutlinedButton(
-        onClick = { CalendarReminderHelper.launchPreview(context) },
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Text(s.calRemPreviewBtn, maxLines = 1)
-      }
-    }
-
-    if (showCalPickerDialog) {
-      var tempSelected by remember(state.calendarSelectedIds) { mutableStateOf(state.calendarSelectedIds) }
-      AlertDialog(
-        onDismissRequest = { showCalPickerDialog = false },
-        title = { Text(s.calRemPickCalendarsTitle) },
-        text = {
-          if (availableCalendars.isEmpty()) {
-            Text(s.calRemNoCalendarsFound, style = MaterialTheme.typography.bodyMedium)
-          } else {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()),
-              verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              availableCalendars.forEach { cal ->
-                val idStr = cal.id.toString()
-                val checked = tempSelected.contains(idStr)
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                      tempSelected = if (checked) tempSelected - idStr else tempSelected + idStr
-                    }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Checkbox(
-                    checked = checked,
-                    onCheckedChange = { isChecked ->
-                      tempSelected = if (isChecked) tempSelected + idStr else tempSelected - idStr
-                    }
-                  )
-                  Box(
-                    modifier = Modifier
-                      .size(10.dp)
-                      .clip(CircleShape)
-                      .background(Color(cal.color))
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(cal.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (cal.accountName.isNotBlank()) {
-                      Text(cal.accountName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                  }
-                  if (cal.isGoogle) {
-                    Surface(
-                      color = MaterialTheme.colorScheme.primaryContainer,
-                      shape = RoundedCornerShape(6.dp)
-                    ) {
-                      Text(
-                        text = s.calRemGoogleBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        confirmButton = {
-          TextButton(onClick = {
-            SaverPrefs.setCalendarSelectedIds(context, tempSelected)
-            showCalPickerDialog = false
-            onSettingsChanged()
-          }) {
-            Text(s.ok)
-          }
-        },
-        dismissButton = {
-          TextButton(onClick = { showCalPickerDialog = false }) {
-            Text(s.cancel)
-          }
-        }
-      )
-    }
-  }
-
   if (showAppearanceCard) add {
   ExpandableCategoryCard(
     title = s.appearanceTitle,
     icon = Icons.Rounded.Settings,
     highlighted = sq.isNotEmpty(),
-    expanded = sq.isNotEmpty() || expandedSettings.contains(2),
-    onToggle = { toggleSettingCard(2) }
+    expanded = sq.isNotEmpty() || expandedSettings.contains(0),
+    onToggle = { toggleSettingCard(0) }
   ) {
 
       var showLanguageDialog by remember { mutableStateOf(false) }
@@ -3033,6 +4077,7 @@ private fun SettingsSection(
       SettingToggleRow(s.circularGaugeTitle, s.circularGaugeSub, state.useCircularGauge) { SaverPrefs.setCircularGauge(context, it) }
 
       Text(s.accentColorTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+      var showCustomAccentDialog by remember { mutableStateOf(false) }
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3043,10 +4088,84 @@ private fun SettingsSection(
           add(2 to s.accentPurple)
           add(3 to s.accentOrange)
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(4 to s.accentDynamicLabel)
+          add(5 to s.accentCustom)
         }
         accentList.forEach { (idx, name) ->
-          FilterChip(selected = state.accentColorIndex == idx, onClick = { SaverPrefs.setAccentColorIndex(context, idx) }, label = { Text(name, maxLines = 1) })
+          FilterChip(
+            selected = state.accentColorIndex == idx,
+            onClick = {
+              SaverPrefs.setAccentColorIndex(context, idx)
+              if (idx == 5) showCustomAccentDialog = true
+            },
+            label = {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (idx == 5) {
+                  Box(
+                    modifier = Modifier
+                      .size(10.dp)
+                      .clip(CircleShape)
+                      .background(Color(state.customAccentColor))
+                  )
+                }
+                Text(name, maxLines = 1)
+              }
+            }
+          )
         }
+      }
+      if (showCustomAccentDialog) {
+        CustomAccentColorDialog(
+          initialArgb = state.customAccentColor,
+          onApply = { argb ->
+            SaverPrefs.setCustomAccentColor(context, argb)
+            SaverPrefs.setAccentColorIndex(context, 5)
+          },
+          onDismiss = { showCustomAccentDialog = false }
+        )
+      }
+
+      Text(s.uiDensityTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0 to s.uiDensitySpacious, 1 to s.uiDensityCompact).forEach { (dMode, lbl) ->
+          FilterChip(
+            selected = state.uiDensity == dMode,
+            onClick = { SaverPrefs.setUiDensity(context, dMode) },
+            label = { Text(lbl, maxLines = 1) },
+            modifier = Modifier.weight(1f)
+          )
+        }
+      }
+
+      // 5.4 Minimalist Focus View & Home Card Order
+      SettingToggleRow(s.minimalistModeTitle, s.minimalistModeSub, state.minimalistFocusView) {
+        SaverPrefs.setMinimalistFocusView(context, it)
+        onSettingsChanged()
+      }
+      var showCardOrderDialog by remember { mutableStateOf(false) }
+      Row(
+        modifier = Modifier.fillMaxWidth().clickable { showCardOrderDialog = true },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+          Text(s.homeCardOrderTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+          Text(s.homeCardOrderSub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FilledTonalButton(
+          onClick = { showCardOrderDialog = true },
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        ) { Text(s.choose) }
+      }
+      if (showCardOrderDialog) {
+        HomeCardOrderDialog(
+          initialOrder = state.homeCardOrder,
+          onSave = { order ->
+            SaverPrefs.setHomeCardOrder(context, order)
+            onSettingsChanged()
+          },
+          onDismiss = { showCardOrderDialog = false }
+        )
       }
 
       Text(s.widgetThemeTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -3100,6 +4219,18 @@ private fun SettingsSection(
           MiniSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
         }
       }
+      SettingToggleRow(s.widgetShowCalTitle, s.widgetShowCalSub, state.widgetShowNextCalendar) {
+        SaverPrefs.setWidgetShowNextCalendar(context, it)
+        BackgroundWork.run {
+          UltraSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
+        }
+      }
+      SettingToggleRow(s.widgetShowSamiraTitle, s.widgetShowSamiraSub, state.widgetShowSamiraBadge) {
+        SaverPrefs.setWidgetShowSamiraBadge(context, it)
+        BackgroundWork.run {
+          UltraSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
+        }
+      }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       Text(s.homeCardsTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       SettingToggleRow(s.showStatsCardTitle, s.showStatsCardSub, state.showHomeStatsCard) {
@@ -3117,8 +4248,8 @@ private fun SettingsSection(
     title = s.settingsBackupCardTitle,
     icon = Icons.Rounded.Refresh,
     highlighted = sq.isNotEmpty(),
-    expanded = sq.isNotEmpty() || expandedSettings.contains(3),
-    onToggle = { toggleSettingCard(3) }
+    expanded = sq.isNotEmpty() || expandedSettings.contains(1),
+    onToggle = { toggleSettingCard(1) }
   ) {
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3195,8 +4326,8 @@ private fun SettingsSection(
     title = s.settingsHelpCardTitle,
     icon = Icons.Rounded.Info,
     highlighted = sq.isNotEmpty(),
-    expanded = sq.isNotEmpty() || expandedSettings.contains(4),
-    onToggle = { toggleSettingCard(4) }
+    expanded = sq.isNotEmpty() || expandedSettings.contains(2),
+    onToggle = { toggleSettingCard(2) }
   ) {
       Text(
         s.deviceProfileFmt(OemBatterySaver.oemDisplayName(), OemBatterySaver.ultraFeatureLabel(english = s.isEnglish)),
@@ -3277,7 +4408,40 @@ private fun SettingsSection(
   }
   }
   }
-  BentoCardGrid(settingsCards)
+  if (settingsCards.isEmpty()) {
+    EmptySearchCard(onClear = { settingsQuery = "" })
+  } else {
+    BentoCardGrid(settingsCards)
+  }
+}
+
+@Composable
+private fun EmptySearchCard(onClear: () -> Unit) {
+  val s = LocalAppStrings.current
+  OutlinedCard(
+    shape = RoundedCornerShape(20.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 18.dp, vertical = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Text(
+        text = s.searchNoResults,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.weight(1f).padding(end = 12.dp)
+      )
+      TextButton(onClick = onClear) {
+        Text(s.clear)
+      }
+    }
+  }
 }
 
 @Composable
@@ -3332,7 +4496,11 @@ private fun ExpandableCategoryCard(
       .fillMaxWidth()
       .animateContentSize(animationSpec = tween(220))
   ) {
-    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val isCompact = LocalUiDensity.current == 1
+    Column(
+      modifier = Modifier.padding(if (isCompact) 14.dp else 20.dp),
+      verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
+    ) {
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -3425,8 +4593,22 @@ private fun MiniStatChip(label: String, value: String, modifier: Modifier = Modi
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      Text(
+        text = value,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
     }
   }
 }
@@ -3438,12 +4620,17 @@ private fun UnifiedStatsCard(
   targetMinutes: Int = 60,
   weeklyHistory: List<DailyUsageEntry>,
   weekDeltaPct: Int?,
+  streakDays: Int = 0,
   monthlyStats: MonthlyStats?,
   hourlyBlocks: List<Int>,
+  hourly24Minutes: List<Int> = emptyList(),
+  categoryTotals: Map<AppCategoryBucket, Long> = emptyMap(),
+  catName: String = "",
   accentColor: Color,
   onShowAllApps: () -> Unit,
   onAppClick: (AppUsageItem) -> Unit,
-  onExportCsv: () -> Unit
+  onExportCsv: () -> Unit,
+  onAddBreakHour: (Int) -> Unit = {}
 ) {
   val s = LocalAppStrings.current
   var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -3454,7 +4641,11 @@ private fun UnifiedStatsCard(
     colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     modifier = Modifier.fillMaxWidth()
   ) {
-    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val isCompact = LocalUiDensity.current == 1
+    Column(
+      modifier = Modifier.padding(if (isCompact) 14.dp else 20.dp),
+      verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3491,6 +4682,9 @@ private fun UnifiedStatsCard(
           if (topApps.isEmpty()) {
             EmptyStateBox(s.notEnoughDataToday)
           } else {
+            if (categoryTotals.values.sum() > 0L) {
+              CategoryBreakdownBar(categoryTotals = categoryTotals)
+            }
             TopAppsContent(apps = topApps, appLimits = appLimits, accentColor = accentColor, onAppClick = onAppClick)
           }
         }
@@ -3503,6 +4697,8 @@ private fun UnifiedStatsCard(
               topApps = topApps,
               targetMinutes = targetMinutes,
               weekDeltaPct = weekDeltaPct,
+              streakDays = streakDays,
+              catName = catName,
               accentColor = accentColor,
               onExportCsv = onExportCsv
             )
@@ -3516,10 +4712,15 @@ private fun UnifiedStatsCard(
           }
         }
         else -> {
-          if (hourlyBlocks.none { it > 0 }) {
+          if (hourlyBlocks.none { it > 0 } && hourly24Minutes.none { it > 0 }) {
             EmptyStateBox(s.notEnoughDataToday)
           } else {
-            HourlyUsageContent(blocksMinutes = hourlyBlocks, accentColor = accentColor)
+            HourlyUsageContent(
+              blocksMinutes = hourlyBlocks,
+              hourly24Minutes = hourly24Minutes,
+              accentColor = accentColor,
+              onAddBreakHour = onAddBreakHour
+            )
           }
         }
       }
@@ -3580,9 +4781,12 @@ private fun TopAppsContent(
       } else {
         (app.seconds.toFloat() / maxSec.toFloat()).coerceIn(0.04f, 1f)
       }
+      val isDarkAppsSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+      val warnAmber = if (isDarkAppsSurface) Color(0xFFFBBF24) else Color(0xFFB45309)
+      val overRed = if (isDarkAppsSurface) OverLimitRedDark else OverLimitRed
       val barColor = when {
-        limitSec != null && app.seconds >= limitSec -> OverLimitRed
-        limitSec != null && app.seconds * 100L >= limitSec * 80L -> Color(0xFFD97706)
+        limitSec != null && app.seconds >= limitSec -> overRed
+        limitSec != null && app.seconds * 100L >= limitSec * 80L -> warnAmber
         else -> accentColor
       }
       Column(
@@ -3601,7 +4805,7 @@ private fun TopAppsContent(
               formatFriendlyDuration(app.seconds, s)
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (limitSec != null && app.seconds >= limitSec) OverLimitRed else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (limitSec != null && app.seconds >= limitSec) overRed else MaterialTheme.colorScheme.onSurfaceVariant
           )
         }
         LinearProgressIndicator(
@@ -3619,8 +4823,10 @@ private fun TopAppsContent(
 private fun PomodoroFocusCard(
   pomodoroEndMs: Long,
   autoSaverEnabled: Boolean,
+  autoDndEnabled: Boolean,
   accentColor: Color,
   onToggleAutoSaver: (Boolean) -> Unit,
+  onToggleAutoDnd: (Boolean) -> Unit,
   onStart: (Int) -> Unit,
   onCancel: () -> Unit
 ) {
@@ -3695,6 +4901,17 @@ private fun PomodoroFocusCard(
         Spacer(Modifier.width(4.dp))
         Text(s.pomodoroAutoSaverLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      Row(
+        modifier = Modifier.fillMaxWidth().clickable { onToggleAutoDnd(!autoDndEnabled) },
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Checkbox(checked = autoDndEnabled, onCheckedChange = onToggleAutoDnd)
+        Spacer(Modifier.width(4.dp))
+        Column {
+          Text(s.pomodoroAutoDndTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+          Text(s.pomodoroAutoDndSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
     }
   }
 }
@@ -3711,7 +4928,7 @@ private fun MonthlySummaryContent(stats: MonthlyStats, targetMinutes: Int = 60, 
       )
       MiniStatChip(
         label = s.monthlyGoalRateLabel,
-        value = "%${stats.goalMetPct}",
+        value = formatPercent(stats.goalMetPct, s),
         modifier = Modifier.weight(1f)
       )
       MiniStatChip(
@@ -3777,6 +4994,9 @@ private fun MonthlySummaryContent(stats: MonthlyStats, targetMinutes: Int = 60, 
           }
         }
         val goalFrac = (targetMinutes.toFloat() / maxMin.toFloat()).coerceIn(0.05f, 1f)
+        val monthlyDashEffect = remember {
+          androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+        }
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
           val y = size.height * (1f - goalFrac)
           drawLine(
@@ -3784,7 +5004,7 @@ private fun MonthlySummaryContent(stats: MonthlyStats, targetMinutes: Int = 60, 
             start = androidx.compose.ui.geometry.Offset(0f, y),
             end = androidx.compose.ui.geometry.Offset(size.width, y),
             strokeWidth = 2f,
-            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            pathEffect = monthlyDashEffect
           )
         }
       }
@@ -3798,6 +5018,8 @@ private fun WeeklyHistoryContent(
   topApps: List<AppUsageItem>,
   targetMinutes: Int = 60,
   weekDeltaPct: Int?,
+  streakDays: Int = 0,
+  catName: String = "",
   accentColor: Color,
   onExportCsv: () -> Unit
 ) {
@@ -3892,7 +5114,7 @@ private fun WeeklyHistoryContent(
             )
             Spacer(modifier = Modifier.height(4.dp))
             val weekTopColor = when {
-              isSelected -> EmeraldDark
+              isSelected -> MaterialTheme.colorScheme.tertiary
               entry.triggeredAtTime != null -> accentColor
               else -> accentColor.copy(alpha = 0.55f)
             }
@@ -3910,6 +5132,9 @@ private fun WeeklyHistoryContent(
       }
       if (selectedAppPkg == null) {
         val goalRatio = ((targetMinutes * 60f) / maxSec.toFloat()).coerceIn(0.06f, 1f)
+        val weeklyDashEffect = remember {
+          androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+        }
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(84.dp).align(Alignment.BottomCenter).padding(bottom = 22.dp)) {
           val y = size.height * (1f - goalRatio)
           drawLine(
@@ -3917,7 +5142,7 @@ private fun WeeklyHistoryContent(
             start = androidx.compose.ui.geometry.Offset(0f, y),
             end = androidx.compose.ui.geometry.Offset(size.width, y),
             strokeWidth = 2.5f,
-            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            pathEffect = weeklyDashEffect
           )
         }
       }
@@ -3929,51 +5154,247 @@ private fun WeeklyHistoryContent(
         Text("${selected.dayLabel}: ${formatFriendlyDuration(selected.seconds, s)} • $triggerText", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
       }
     }
+
+    if (selectedAppPkg == null && entries.isNotEmpty()) {
+      val report = remember(entries, targetMinutes, topApps, streakDays, weekDeltaPct) {
+        WeeklyReportCoachHelper.computeWeeklyReport(
+          weeklyHistory = entries,
+          targetMinutes = targetMinutes,
+          topApp = topApps.firstOrNull(),
+          streakDays = streakDays,
+          weekOverWeekDeltaPct = weekDeltaPct
+        )
+      }
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accentColor.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(s.weeklyReportTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = accentColor)
+              Text(
+                s.weeklyReportDaysUnderFmt(report.daysUnderTarget, report.activeDaysCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            FilledTonalButton(
+              onClick = {
+                shareScope.launch(Dispatchers.IO) {
+                  val rankName = StreakRankHelper.tierName(StreakRankHelper.currentTier(streakDays)?.level ?: 0, s)
+                  WeeklyReportImageHelper.shareWeeklyReportPng(
+                    context = context.applicationContext,
+                    report = report,
+                    streakDays = streakDays,
+                    rankName = rankName,
+                    catName = catName,
+                    s = s
+                  )
+                }
+              },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(s.weeklyReportSharePngBtn, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            }
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStatChip(
+              label = s.weeklyReportTotalLabel,
+              value = formatFriendlyDuration(report.totalWeeklySeconds, s),
+              modifier = Modifier.weight(1f)
+            )
+            val savedText = when {
+              report.savedVsLastWeekSeconds != null && report.savedVsLastWeekSeconds >= 0L ->
+                "-${formatFriendlyDuration(report.savedVsLastWeekSeconds, s)}"
+              report.savedVsLastWeekSeconds != null ->
+                "+${formatFriendlyDuration(-report.savedVsLastWeekSeconds, s)}"
+              report.weekDeltaPct != null ->
+                "${if (report.weekDeltaPct > 0) "+" else ""}${report.weekDeltaPct}%"
+              else -> "-"
+            }
+            MiniStatChip(
+              label = s.weeklyReportSavedLabel,
+              value = savedText,
+              modifier = Modifier.weight(1f)
+            )
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStatChip(
+              label = s.weeklyReportTopAppLabel,
+              value = report.topApp?.appName ?: "-",
+              modifier = Modifier.weight(1f)
+            )
+            MiniStatChip(
+              label = s.weeklyReportAvgScoreLabel,
+              value = "★ ${report.avgFocusScore}/100",
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+      }
+    }
   }
 }
 
 @Composable
-private fun HourlyUsageContent(blocksMinutes: List<Int>, accentColor: Color) {
+private fun CategoryBreakdownBar(categoryTotals: Map<AppCategoryBucket, Long>) {
+  val s = LocalAppStrings.current
+  val total = categoryTotals.values.sum().coerceAtLeast(1L)
+  val ordered = listOf(
+    AppCategoryBucket.SOCIAL to (s.categorySocial to Color(0xFFEC4899)),
+    AppCategoryBucket.VIDEO to (s.categoryVideo to Color(0xFFEF4444)),
+    AppCategoryBucket.GAME to (s.categoryGame to Color(0xFF8B5CF6)),
+    AppCategoryBucket.PRODUCTIVITY to (s.categoryProductivity to Color(0xFF10B981)),
+    AppCategoryBucket.OTHER to (s.categoryOther to Color(0xFF64748B))
+  ).filter { (bucket, _) -> (categoryTotals[bucket] ?: 0L) > 0L }
+
+  if (ordered.isEmpty()) return
+
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(s.categoryBreakdownTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(10.dp)
+        .clip(RoundedCornerShape(999.dp)),
+      horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+      ordered.forEach { (bucket, pair) ->
+        val sec = categoryTotals[bucket] ?: 0L
+        val weight = (sec.toFloat() / total.toFloat()).coerceAtLeast(0.04f)
+        Box(
+          modifier = Modifier
+            .weight(weight)
+            .fillMaxHeight()
+            .background(pair.second)
+        )
+      }
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      ordered.forEach { (bucket, pair) ->
+        val sec = categoryTotals[bucket] ?: 0L
+        val pct = ((sec * 100L) / total).toInt().coerceAtLeast(1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(pair.second))
+          Text("${pair.first} ${formatPercent(pct, s)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HourlyUsageContent(
+  blocksMinutes: List<Int>,
+  hourly24Minutes: List<Int> = emptyList(),
+  accentColor: Color,
+  onAddBreakHour: (Int) -> Unit = {}
+) {
   val s = LocalAppStrings.current
   val labels = listOf("00-04", "04-08", "08-12", "12-16", "16-20", "20-24")
   val maxMin = (blocksMinutes.maxOrNull() ?: 30).coerceAtLeast(30)
   val peakIdx = blocksMinutes.indices.maxByOrNull { blocksMinutes[it] } ?: -1
 
-  Row(
-    modifier = Modifier.fillMaxWidth().height(110.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalAlignment = Alignment.Bottom
-  ) {
-        blocksMinutes.take(6).forEachIndexed { idx, mins ->
-          val ratio = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1f)
-          val isPeak = idx == peakIdx && mins > 0
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom
-          ) {
-            Text(
-              text = if (isPeak) "★ ${mins}${s.minUnit.first()}" else "${mins}${s.minUnit.first()}",
-              style = MaterialTheme.typography.labelSmall,
-              color = if (isPeak) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-              fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
-              maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            val hourTopColor = if (isPeak) accentColor else accentColor.copy(alpha = 0.55f)
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(0.55f)
-                .height((62f * ratio).dp)
-                .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-                .background(
-                  androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(hourTopColor, hourTopColor.copy(alpha = 0.5f))
-                  )
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth().height(110.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.Bottom
+    ) {
+      blocksMinutes.take(6).forEachIndexed { idx, mins ->
+        val ratio = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1f)
+        val isPeak = idx == peakIdx && mins > 0
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Bottom
+        ) {
+          Text(
+            text = if (isPeak) "★ ${mins}${s.minUnit.first()}" else "${mins}${s.minUnit.first()}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isPeak) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
+          )
+          Spacer(modifier = Modifier.height(4.dp))
+          val hourTopColor = if (isPeak) accentColor else accentColor.copy(alpha = 0.55f)
+          Box(
+            modifier = Modifier
+              .fillMaxWidth(0.55f)
+              .height((62f * ratio).dp)
+              .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+              .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                  listOf(hourTopColor, hourTopColor.copy(alpha = 0.5f))
                 )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-        Text(labels[idx], style = MaterialTheme.typography.labelSmall, maxLines = 1)
+              )
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(labels[idx], style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+      }
+    }
+
+    if (hourly24Minutes.size == 24) {
+      val max24 = (hourly24Minutes.maxOrNull() ?: 15).coerceAtLeast(15)
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(s.heatmap24Title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Text(s.heatmap24TapHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (row in 0 until 4) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (col in 0 until 6) {
+              val hour = row * 6 + col
+              val mins = hourly24Minutes[hour]
+              val intensity = (mins.toFloat() / max24.toFloat()).coerceIn(0f, 1f)
+              val cellColor = if (mins <= 0) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+              } else {
+                accentColor.copy(alpha = (0.18f + 0.72f * intensity).coerceIn(0.18f, 0.9f))
+              }
+              val highIntensityText = if (accentColor.luminance() > 0.52f) Color(0xFF0B0F17) else Color.White
+              val cellTitleColor = if (mins > 0 && intensity >= 0.45f) highIntensityText else MaterialTheme.colorScheme.onSurface
+              val cellSubColor = if (mins > 0 && intensity >= 0.45f) highIntensityText.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = cellColor,
+                modifier = Modifier
+                  .weight(1f)
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { onAddBreakHour(hour) }
+              ) {
+                Column(
+                  modifier = Modifier.padding(vertical = 6.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                  Text(
+                    text = String.format(Locale.US, "%02d", hour),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cellTitleColor,
+                    maxLines = 1
+                  )
+                  Text(
+                    text = if (mins > 0) "$mins${s.minUnit}" else "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cellSubColor,
+                    maxLines = 1
+                  )
+                }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -3996,13 +5417,14 @@ private fun HourStepper(label: String, hour: Int, onMinus: () -> Unit, onPlus: (
 private fun StatusPill(isReady: Boolean, triggeredToday: Boolean, isSnoozed: Boolean, isVacation: Boolean) {
   val s = LocalAppStrings.current
   val primary = MaterialTheme.colorScheme.primary
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val bg = when {
-    isVacation || triggeredToday || isSnoozed -> AmberSoft
+    isVacation || triggeredToday || isSnoozed -> if (isDark) Color(0xFFF59E0B).copy(alpha = 0.22f) else AmberSoft
     isReady -> primary.copy(alpha = 0.14f)
     else -> MaterialTheme.colorScheme.surfaceVariant
   }
   val fg = when {
-    isVacation || triggeredToday || isSnoozed -> AmberText
+    isVacation || triggeredToday || isSnoozed -> if (isDark) Color(0xFFFDE68A) else AmberText
     isReady -> primary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
   }
@@ -4026,7 +5448,9 @@ private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean, 
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
       Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (subtitle.isNotBlank()) {
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
     }
     Switch(checked = checked, onCheckedChange = {
       haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

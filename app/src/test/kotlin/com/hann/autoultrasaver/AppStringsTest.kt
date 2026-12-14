@@ -87,7 +87,7 @@ class AppStringsTest {
         assertTrue("oemDiagTitle blank for mode $mode", s.oemDiagTitle.isNotBlank())
         assertTrue("focusLockBiometric blank for mode $mode", s.focusLockBiometric.isNotBlank())
         assertTrue("morningSummaryTitle blank for mode $mode", s.morningSummaryTitle.isNotBlank())
-        assertTrue("whatsNew 2.18 missing for mode $mode", s.whatsNewBodyForVersion("2.18").isNotBlank())
+        assertTrue("whatsNew 2.19 missing for mode $mode", s.whatsNewBodyForVersion("2.19").isNotBlank())
         assertTrue("sessionLimitTitleFmt missing min for mode $mode", s.sessionLimitTitleFmt(30).contains("30"))
         assertTrue("countdownReasonSessionLimitFmt missing min for mode $mode", s.countdownReasonSessionLimitFmt(30).contains("30"))
         assertTrue("focusScoreLabel blank for mode $mode", s.focusScoreLabel.isNotBlank())
@@ -100,13 +100,29 @@ class AppStringsTest {
         assertTrue("appearanceTitle blank for mode $mode", s.appearanceTitle.isNotBlank())
         assertTrue("settingsBackupCardTitle blank for mode $mode", s.settingsBackupCardTitle.isNotBlank())
         assertTrue("settingsHelpCardTitle blank for mode $mode", s.settingsHelpCardTitle.isNotBlank())
+        assertTrue("conditionsTitle blank for mode $mode", s.conditionsTitle.isNotBlank())
+        assertTrue("conditionsSubtitle blank for mode $mode", s.conditionsSubtitle.isNotBlank())
+        assertTrue("scheduleTitle blank for mode $mode", s.scheduleTitle.isNotBlank())
+        assertTrue("scheduleSubtitle blank for mode $mode", s.scheduleSubtitle.isNotBlank())
+        assertTrue("settingsTitle blank for mode $mode", s.settingsTitle.isNotBlank())
+        assertTrue("settingsSubtitle blank for mode $mode", s.settingsSubtitle.isNotBlank())
+        assertTrue("searchNoResults blank for mode $mode", s.searchNoResults.isNotBlank())
+        assertTrue("homeTitle too long for 360dp nav in mode $mode: ${s.homeTitle}", s.homeTitle.length <= 16)
+        assertTrue("conditionsTitle too long for 360dp nav in mode $mode: ${s.conditionsTitle}", s.conditionsTitle.length <= 16)
+        assertTrue("scheduleTitle too long for 360dp nav in mode $mode: ${s.scheduleTitle}", s.scheduleTitle.length <= 16)
+        assertTrue("settingsTitle too long for 360dp nav in mode $mode: ${s.settingsTitle}", s.settingsTitle.length <= 16)
         if (mode != 2) {
           assertTrue("monthlyTrendLabel not translated for mode $mode", s.monthlyTrendLabel != EnStrings.monthlyTrendLabel)
           assertTrue("focusScoreLabel not translated for mode $mode", s.focusScoreLabel != EnStrings.focusScoreLabel)
           assertTrue("heroStyleSegmented not translated for mode $mode", s.heroStyleSegmented != EnStrings.heroStyleSegmented)
           assertTrue("cardStyleGlass not translated for mode $mode", s.cardStyleGlass != EnStrings.cardStyleGlass)
+          assertTrue("scheduleTitle not translated for mode $mode", s.scheduleTitle != EnStrings.scheduleTitle)
+          assertTrue("conditionsTitle not translated for mode $mode", s.conditionsTitle != EnStrings.conditionsTitle)
+          assertTrue("searchNoResults not translated for mode $mode", s.searchNoResults != EnStrings.searchNoResults)
         }
       }
+      assertTrue("TrStrings.guide1Body should mention Zamanlama", TrStrings.guide1Body.contains(TrStrings.scheduleTitle))
+      assertTrue("EnStrings.guide1Body should mention Schedule", EnStrings.guide1Body.contains(EnStrings.scheduleTitle))
     } finally {
       Locale.setDefault(prev)
     }

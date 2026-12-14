@@ -60,6 +60,22 @@ enum class CatMood {
   }
 }
 
+enum class CatPose {
+  NORMAL,
+  FOCUS,
+  CHARGING,
+  VACATION;
+
+  companion object {
+    fun resolve(isVacation: Boolean, isFocusActive: Boolean, isCharging: Boolean): CatPose = when {
+      isVacation -> VACATION
+      isFocusActive -> FOCUS
+      isCharging -> CHARGING
+      else -> NORMAL
+    }
+  }
+}
+
 @Composable
 internal fun rememberIsLifecycleActive(): Boolean {
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -90,11 +106,23 @@ internal fun RankCatMascot(
   modifier: Modifier = Modifier,
   size: Dp = 44.dp,
   mood: CatMood = CatMood.HAPPY,
-  tapTrigger: Int = 0
+  pose: CatPose = CatPose.NORMAL,
+  tapTrigger: Int = 0,
+  equippedAccessories: Set<SamiraAccessory>? = null
 ) {
   val isActive = rememberIsLifecycleActive()
   val density = LocalDensity.current
   val px = with(density) { size.toPx() }.coerceAtLeast(1f)
+  val activeAccessories = remember(equippedAccessories, rankLevel) {
+    equippedAccessories ?: SamiraWardrobe.unlockedAccessories(rankLevel)
+  }
+  val showCape = remember(activeAccessories, rankLevel) { SamiraAccessory.CAPE in activeAccessories && rankLevel >= 3 }
+  val showCrown = remember(activeAccessories, rankLevel) { SamiraAccessory.CROWN in activeAccessories && rankLevel >= 5 }
+  val showCollar = remember(activeAccessories) { SamiraAccessory.COLLAR in activeAccessories }
+  val showDiamond = remember(activeAccessories, rankLevel) { SamiraAccessory.DIAMOND in activeAccessories && rankLevel >= 4 }
+  val showScarf = remember(activeAccessories) { SamiraAccessory.SCARF in activeAccessories }
+  val showBook = remember(activeAccessories) { SamiraAccessory.BOOK in activeAccessories }
+  val showSunglasses = remember(activeAccessories) { SamiraAccessory.SUNGLASSES in activeAccessories }
 
   // Lifecycle-gated infinite transitions: zero frames scheduled when screen is off or backgrounded.
   val breathState: State<Float>
@@ -408,7 +436,7 @@ internal fun RankCatMascot(
     }
 
     // 2. Royal Capelet behind body (Tier >= 3)
-    if (rankLevel >= 3) {
+    if (showCape) {
       val capeFlare = w * (0.24f + if (rankLevel >= 5) 0.06f else 0.02f)
       capePath.reset()
       capePath.moveTo(cx - w * 0.14f, h * 0.60f + yOff)
@@ -736,7 +764,7 @@ internal fun RankCatMascot(
       drawLine(palette.whisker, Offset(cx + w * 0.22f, h * 0.505f + yOff), Offset(cx + w * 0.35f, h * 0.515f + yOff), wStroke, StrokeCap.Round)
 
       // Ornate Royal Crown for Tier >= 5
-      if (rankLevel >= 5) {
+      if (showCrown) {
         crownPath.reset()
         crownPath.moveTo(cx - w * 0.13f, h * 0.245f + yOff)
         crownPath.lineTo(cx - w * 0.155f, h * 0.095f + yOff)
@@ -754,14 +782,53 @@ internal fun RankCatMascot(
           center = Offset(cx, h * 0.18f + yOff)
         )
       }
+
+      if (showSunglasses) {
+        val glassY = h * 0.375f + yOff
+        drawRoundRect(
+          color = Color(0xFF0F172A),
+          topLeft = Offset(cx - w * 0.18f, glassY),
+          size = Size(w * 0.145f, h * 0.088f),
+          cornerRadius = CornerRadius(w * 0.03f, w * 0.03f)
+        )
+        drawRoundRect(
+          color = Color(0xFF0F172A),
+          topLeft = Offset(cx + w * 0.035f, glassY),
+          size = Size(w * 0.145f, h * 0.088f),
+          cornerRadius = CornerRadius(w * 0.03f, w * 0.03f)
+        )
+        drawLine(
+          color = Color(0xFF334155),
+          start = Offset(cx - w * 0.035f, glassY + h * 0.03f),
+          end = Offset(cx + w * 0.035f, glassY + h * 0.03f),
+          strokeWidth = w * 0.022f
+        )
+      }
     }
 
     // 7. Curved Collar & Bell / Diamond Crystal Pendant
-    collarPath.reset()
-    collarPath.moveTo(cx - w * 0.145f, h * 0.625f + yOff)
-    collarPath.quadraticTo(cx, h * 0.658f + yOff, cx + w * 0.145f, h * 0.625f + yOff)
-    drawPath(collarPath, color = palette.collar, style = brushes.collarStroke)
-    if (rankLevel == 4) {
+    if (showScarf) {
+      // Cozy Winter Scarf
+      drawRoundRect(
+        color = Color(0xFFE11D48),
+        topLeft = Offset(cx - w * 0.16f, h * 0.605f + yOff),
+        size = Size(w * 0.32f, h * 0.068f),
+        cornerRadius = CornerRadius(w * 0.03f, w * 0.03f)
+      )
+      drawRoundRect(
+        color = Color(0xFFFB7185),
+        topLeft = Offset(cx + w * 0.04f, h * 0.635f + yOff),
+        size = Size(w * 0.075f, h * 0.135f),
+        cornerRadius = CornerRadius(w * 0.025f, w * 0.025f)
+      )
+    }
+    if (showCollar) {
+      collarPath.reset()
+      collarPath.moveTo(cx - w * 0.145f, h * 0.625f + yOff)
+      collarPath.quadraticTo(cx, h * 0.658f + yOff, cx + w * 0.145f, h * 0.625f + yOff)
+      drawPath(collarPath, color = palette.collar, style = brushes.collarStroke)
+    }
+    if (showDiamond) {
       // Diamond pendant
       val dy = h * 0.665f + yOff
       diamondPath.reset()
@@ -772,12 +839,75 @@ internal fun RankCatMascot(
       diamondPath.close()
       drawPath(diamondPath, color = Color(0xFF38BDF8))
       drawPath(diamondPath, color = Color.White.copy(alpha = 0.8f), style = brushes.tuftStroke)
-    } else {
+    } else if (showCollar) {
       // Golden bell with highlight
       val bellCenter = Offset(cx, h * 0.66f + yOff)
       drawCircle(color = palette.gold, radius = w * 0.046f, center = bellCenter)
       drawCircle(color = palette.inkOutline, radius = w * 0.046f, center = bellCenter, style = brushes.tuftStroke)
       drawCircle(color = palette.goldHighlight, radius = w * 0.015f, center = Offset(cx - w * 0.014f, bellCenter.y - w * 0.014f))
+    }
+
+    if (showBook) {
+      // Cozy Focus Book beside paws
+      val bkLeft = cx - w * 0.30f
+      val bkTop = h * 0.74f + yOff
+      drawRoundRect(
+        color = Color(0xFF2563EB),
+        topLeft = Offset(bkLeft, bkTop),
+        size = Size(w * 0.15f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.02f, w * 0.02f)
+      )
+      drawRoundRect(
+        color = Color(0xFFF8FAFC),
+        topLeft = Offset(bkLeft + w * 0.02f, bkTop + h * 0.015f),
+        size = Size(w * 0.11f, h * 0.075f),
+        cornerRadius = CornerRadius(w * 0.01f, w * 0.01f)
+      )
+    }
+
+    // 7b. Contextual Pose Cues (Focus / Charging / Vacation)
+    when (pose) {
+      CatPose.FOCUS -> {
+        // Focused indigo ring cue above head
+        drawCircle(
+          color = Color(0xFF818CF8).copy(alpha = 0.65f),
+          radius = w * 0.065f,
+          center = Offset(cx - w * 0.28f, h * 0.24f + yOff),
+          style = brushes.tuftStroke
+        )
+        drawCircle(
+          color = Color(0xFFA5B4FC),
+          radius = w * 0.024f,
+          center = Offset(cx - w * 0.28f, h * 0.24f + yOff)
+        )
+      }
+      CatPose.CHARGING -> {
+        // Warm amber energy spark
+        drawCircle(
+          color = Color(0xFFFBBF24).copy(alpha = 0.28f),
+          radius = w * 0.09f,
+          center = Offset(cx - w * 0.29f, h * 0.27f + yOff)
+        )
+        drawCircle(
+          color = Color(0xFFF59E0B),
+          radius = w * 0.042f,
+          center = Offset(cx - w * 0.29f, h * 0.27f + yOff)
+        )
+      }
+      CatPose.VACATION -> {
+        // Sunny vacation orb
+        drawCircle(
+          color = Color(0xFF38BDF8).copy(alpha = 0.26f),
+          radius = w * 0.095f,
+          center = Offset(cx - w * 0.29f, h * 0.23f + yOff)
+        )
+        drawCircle(
+          color = Color(0xFFFACC15),
+          radius = w * 0.050f,
+          center = Offset(cx - w * 0.29f, h * 0.23f + yOff)
+        )
+      }
+      CatPose.NORMAL -> Unit
     }
 
     // 8. Floating Sleepy "Z" mark

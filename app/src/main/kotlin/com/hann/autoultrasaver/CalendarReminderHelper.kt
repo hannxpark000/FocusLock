@@ -42,7 +42,8 @@ data class CalendarEventOccurrence(
   val calendarName: String,
   val calendarColor: Int,
   val reminderMinutesList: List<Int> = emptyList(),
-  val isDeclined: Boolean = false
+  val isDeclined: Boolean = false,
+  val availability: Int = CalendarContract.Events.AVAILABILITY_BUSY
 ) {
   val instanceKey: String get() = "${eventId}_${startMs}"
 }
@@ -276,7 +277,8 @@ object CalendarReminderHelper {
       CalendarContract.Instances.ALL_DAY,
       CalendarContract.Instances.CALENDAR_ID,
       CalendarContract.Instances.SELF_ATTENDEE_STATUS,
-      CalendarContract.Instances.STATUS
+      CalendarContract.Instances.STATUS,
+      CalendarContract.Instances.AVAILABILITY
     )
 
     val rawOccurrences = mutableListOf<CalendarEventOccurrence>()
@@ -300,6 +302,7 @@ object CalendarReminderHelper {
         val calIdIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_ID)
         val statusIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
         val eventStatusIdx = cursor.getColumnIndex(CalendarContract.Instances.STATUS)
+        val availIdx = cursor.getColumnIndex(CalendarContract.Instances.AVAILABILITY)
 
         while (cursor.moveToNext()) {
           val calId = cursor.getLong(calIdIdx)
@@ -310,6 +313,7 @@ object CalendarReminderHelper {
           val allDay = cursor.getInt(allDayIdx) == 1
           val status = if (cursor.isNull(statusIdx)) 0 else cursor.getInt(statusIdx)
           val isDeclined = status == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+          val avail = if (availIdx >= 0 && !cursor.isNull(availIdx)) cursor.getInt(availIdx) else CalendarContract.Events.AVAILABILITY_BUSY
           val meta = calMetaMap[calId]
           rawOccurrences.add(
             CalendarEventOccurrence(
@@ -322,7 +326,8 @@ object CalendarReminderHelper {
               calendarId = calId,
               calendarName = meta?.displayName ?: "Calendar",
               calendarColor = meta?.color ?: DEFAULT_CALENDAR_COLOR,
-              isDeclined = isDeclined
+              isDeclined = isDeclined,
+              availability = avail
             )
           )
         }
@@ -586,14 +591,20 @@ class CalendarReminderReceiver : BroadcastReceiver() {
       NotificationHelper.showCalendarReminderFullScreen(appCtx, reminder)
 
       val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
-      if (pm?.isInteractive == true && Settings.canDrawOverlays(appCtx)) {
+      val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+      val unlocked = km?.isKeyguardLocked != true
+      if (pm?.isInteractive == true && unlocked &&
+        (Settings.canDrawOverlays(appCtx) || UltraSaverAccessibilityService.instance != null)
+      ) {
+        val launchCtx = UltraSaverAccessibilityService.instance ?: appCtx
         try {
-          appCtx.startActivity(CalendarReminderHelper.buildActivityIntent(appCtx, reminder, previewMode = false))
+          launchCtx.startActivity(CalendarReminderHelper.buildActivityIntent(launchCtx, reminder, previewMode = false))
         } catch (_: Exception) {
         }
       }
 
-      CalendarReminderHelper.scheduleNextReminder(appCtx, excludedKeys = setOf(instanceKey))
+      // markCalendarReminderFired already recorded instanceKey|triggerAtMs so multi-reminder events still fire later alerts
+      CalendarReminderHelper.scheduleNextReminder(appCtx)
     }
   }
 }
