@@ -25,7 +25,8 @@ object CalendarFocusHelper {
     occ: CalendarEventOccurrence,
     matchBusy: Boolean,
     keywords: List<String> = DEFAULT_KEYWORDS,
-    excludeKeywords: List<String> = emptyList()
+    excludeKeywords: List<String> = emptyList(),
+    aiDecisions: Map<String, Boolean> = emptyMap()
   ): Boolean {
     if (occ.allDay || occ.isDeclined) return false
     if (occ.endMs <= occ.startMs) return false
@@ -36,6 +37,12 @@ object CalendarFocusHelper {
       }
     ) {
       return false
+    }
+    if (aiDecisions.isNotEmpty()) {
+      val isBusy = occ.availability == CalendarContract.Events.AVAILABILITY_BUSY
+      val key = GeminiMediaDecisionHelper.cacheKeyForEvent(occ.title, occ.location, isBusy)
+      val aiResult = aiDecisions[key]
+      if (aiResult != null) return aiResult
     }
     if (matchBusy && occ.availability == CalendarContract.Events.AVAILABILITY_BUSY) {
       return true
@@ -52,14 +59,15 @@ object CalendarFocusHelper {
     matchBusy: Boolean,
     keywords: List<String> = DEFAULT_KEYWORDS,
     excludeKeywords: List<String> = emptyList(),
-    bufferMinutes: Int = 0
+    bufferMinutes: Int = 0,
+    aiDecisions: Map<String, Boolean> = emptyMap()
   ): CalendarEventOccurrence? {
     val bufferMs = bufferMinutes.coerceIn(0, 30) * 60_000L
     return occurrences
       .filter {
         (it.startMs - bufferMs) <= nowMs &&
           nowMs < it.endMs &&
-          matchesFocusRule(it, matchBusy, keywords, excludeKeywords)
+          matchesFocusRule(it, matchBusy, keywords, excludeKeywords, aiDecisions)
       }
       .maxByOrNull { it.endMs }
   }
@@ -70,11 +78,12 @@ object CalendarFocusHelper {
     matchBusy: Boolean,
     keywords: List<String> = DEFAULT_KEYWORDS,
     excludeKeywords: List<String> = emptyList(),
-    bufferMinutes: Int = 0
+    bufferMinutes: Int = 0,
+    aiDecisions: Map<String, Boolean> = emptyMap()
   ): CalendarEventOccurrence? {
     val bufferMs = bufferMinutes.coerceIn(0, 30) * 60_000L
     return occurrences
-      .filter { (it.startMs - bufferMs) > nowMs && matchesFocusRule(it, matchBusy, keywords, excludeKeywords) }
+      .filter { (it.startMs - bufferMs) > nowMs && matchesFocusRule(it, matchBusy, keywords, excludeKeywords, aiDecisions) }
       .minByOrNull { it.startMs - bufferMs }
   }
 
@@ -103,7 +112,9 @@ object CalendarFocusHelper {
       includeCalendarReminders = false
     )
 
-    val active = findActiveFocusEvent(occs, nowMs, matchBusy, keywords, excludeKw, bufferMin)
+    val aiDecisions = resolveAiDecisionsIfEnabled(appCtx, occs, excludeKw)
+
+    val active = findActiveFocusEvent(occs, nowMs, matchBusy, keywords, excludeKw, bufferMin, aiDecisions)
     if (active != null) {
       activateForEvent(appCtx, active)
       scheduleAlarmAt(appCtx, active.endMs)
@@ -113,12 +124,53 @@ object CalendarFocusHelper {
     // No active matching event -> restore if we had activated earlier
     restoreIfActive(appCtx)
 
-    val next = findNextFocusEvent(occs, nowMs, matchBusy, keywords, excludeKw, bufferMin)
+    val next = findNextFocusEvent(occs, nowMs, matchBusy, keywords, excludeKw, bufferMin, aiDecisions)
     if (next != null) {
       scheduleAlarmAt(appCtx, (next.startMs - bufferMs).coerceAtLeast(nowMs + 1_000L))
     } else {
       cancelAlarm(appCtx)
     }
+  }
+
+  private fun resolveAiDecisionsIfEnabled(
+    context: Context,
+    occurrences: List<CalendarEventOccurrence>,
+    excludeKeywords: List<String>
+  ): Map<String, Boolean> {
+    if (!SaverPrefs.isCalendarFocusAiClassifyEnabled(context)) return emptyMap()
+    val apiKey = SaverPrefs.getGeminiApiKey(context)
+    if (apiKey.isBlank()) return emptyMap()
+    val cache = LinkedHashMap(SaverPrefs.getCalendarFocusAiDecisionCache(context))
+    val newlyClassified = LinkedHashMap<String, Boolean>()
+    var networkCalls = 0
+    for (occ in occurrences) {
+      if (occ.allDay || occ.isDeclined || occ.endMs <= occ.startMs) continue
+      val normalizedTitle = normalizeFocusText(occ.title)
+      val isExcluded = excludeKeywords.any { ex ->
+        val trimmed = normalizeFocusText(ex.trim())
+        trimmed.isNotEmpty() && normalizedTitle.contains(trimmed)
+      }
+      if (isExcluded) continue
+      val isBusy = occ.availability == CalendarContract.Events.AVAILABILITY_BUSY
+      val key = GeminiMediaDecisionHelper.cacheKeyForEvent(occ.title, occ.location, isBusy)
+      if (cache.containsKey(key)) continue
+      if (networkCalls >= 8) break
+      networkCalls += 1
+      val decision = GeminiMediaDecisionHelper.classifyCalendarEventFocus(
+        apiKey = apiKey,
+        title = occ.title,
+        location = occ.location,
+        isBusy = isBusy
+      )
+      if (decision != null) {
+        cache[key] = decision
+        newlyClassified[key] = decision
+      }
+    }
+    if (newlyClassified.isNotEmpty()) {
+      SaverPrefs.putCalendarFocusAiDecisionCache(context, newlyClassified)
+    }
+    return cache
   }
 
   private fun activateForEvent(context: Context, event: CalendarEventOccurrence) {
@@ -141,6 +193,7 @@ object CalendarFocusHelper {
         if (currentLock == 0) {
           // Activate Math Focus Lock during meeting/class if no lock was set
           SaverPrefs.setFocusLockMode(context, 1)
+          UltraSaverWidgetProvider.updateAll(context)
         }
       } else {
         SaverPrefs.setCalendarFocusPrevLockMode(context, -1)
@@ -171,11 +224,12 @@ object CalendarFocusHelper {
 
     val prevLock = SaverPrefs.getCalendarFocusPrevLockMode(context)
     if (breatherActive) {
-      if (prevLock >= 0) {
+      if (prevLock >= 0 && FocusLockGuard.canRestoreFocusLock(SaverPrefs.getFocusLockMode(context), prevLock)) {
         SaverPrefs.setEmergencyBreatherPrevLockMode(context, prevLock)
       }
-    } else if (prevLock >= 0) {
+    } else if (FocusLockGuard.canRestoreFocusLock(SaverPrefs.getFocusLockMode(context), prevLock)) {
       SaverPrefs.setFocusLockMode(context, prevLock)
+      UltraSaverWidgetProvider.updateAll(context)
     }
     SaverPrefs.setCalendarFocusPrevLockMode(context, -1)
 

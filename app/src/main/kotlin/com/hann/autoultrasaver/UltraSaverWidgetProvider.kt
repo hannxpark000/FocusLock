@@ -159,7 +159,9 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
       val isVacation = SaverPrefs.isVacationMode(context)
       val triggeredToday = SaverPrefs.wasTriggeredToday(context)
       val snoozeStep = SaverPrefs.getSnoozeStepMinutes(context)
-      val canSnooze = SaverPrefs.canSnoozeToday(context) && SaverPrefs.getFocusLockMode(context) == 0
+      val focusLockMode = SaverPrefs.getFocusLockMode(context)
+      val isFocusLocked = focusLockMode != 0
+      val canSnooze = SaverPrefs.canSnoozeToday(context) && !isFocusLocked
 
       val streakDays = if (hasAccess) SaverPrefs.getStoredStreakDays(context) else 0
       val usageRatio = (todaySec.toFloat() / targetSec.toFloat()).coerceAtLeast(0f)
@@ -201,12 +203,13 @@ class UltraSaverWidgetProvider : AppWidgetProvider() {
         2 -> " · ${s.profileTravel}"
         else -> ""
       }
+      val lockPrefix = if (isFocusLocked) "🔒 " else ""
       val badgeStr = when {
-        isVacation -> s.statusFrozen
-        triggeredToday -> s.statusDone
-        isSnoozed -> s.statusSnoozed
-        autoEnabled -> "${s.statusActive}$profileSuffix"
-        else -> "${s.statusWaiting}$profileSuffix"
+        isVacation -> "$lockPrefix${s.statusFrozen}"
+        triggeredToday -> "$lockPrefix${s.statusDone}"
+        isSnoozed -> "$lockPrefix${s.statusSnoozed}"
+        autoEnabled -> "$lockPrefix${s.statusActive}$profileSuffix"
+        else -> "$lockPrefix${s.statusWaiting}$profileSuffix"
       }
       val statusStr = when {
         !autoEnabled -> s.widgetOff

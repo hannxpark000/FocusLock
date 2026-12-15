@@ -147,6 +147,7 @@ data class TrackerUiState(
   val calendarSelectedIds: Set<String> = emptySet(),
   val calendarReminderSoundEnabled: Boolean = true,
   val calendarReminderVibrateEnabled: Boolean = true,
+  val calendarReminderGeminiTtsEnabled: Boolean = false,
   val isAccessibilityEnabled: Boolean = false,
   val triggeredToday: Boolean = false,
   val blockReason: String? = null,
@@ -162,6 +163,7 @@ data class TrackerUiState(
   val calendarFocusMatchBusy: Boolean = true,
   val calendarFocusAutoDnd: Boolean = true,
   val calendarFocusAutoLock: Boolean = true,
+  val calendarFocusAiClassifyEnabled: Boolean = false,
   val calendarFocusActive: Boolean = false,
   val calendarFocusActiveTitle: String = "",
   val calendarReminderTtsEnabled: Boolean = false,
@@ -188,6 +190,8 @@ data class TrackerUiState(
   val sleepGateMinute: Int = 0,
   val unlockBudgetEnabled: Boolean = false,
   val unlockBudgetLimit: Int = 50,
+  val unlockBudgetAction: Int = 0, // 0: Notify only, 1: Normal saver, 2: Ultra saver, 3: Strict Mindful Pause
+  val unlockStrictMindfulActiveToday: Boolean = false,
   val reclaimedMinutesTotal: Int = 0,
   val emergencyBreatherEndMs: Long = 0L,
   val calendarFocusBufferMinutes: Int = 0,
@@ -206,7 +210,7 @@ data class TrackerUiState(
   val pendingRecoveryDate: String = "",
   val isChargingNow: Boolean = false,
   val minimalistFocusView: Boolean = false,
-  val homeCardOrder: List<String> = listOf("hero", "quick_actions", "stats", "calendar"),
+  val homeCardOrder: List<String> = listOf("hero", "quick_actions", "pomodoro", "stats"),
   val hourly24MinutesToday: List<Int> = emptyList(),
   val categoryTotalsToday: Map<AppCategoryBucket, Long> = emptyMap()
 )
@@ -271,6 +275,12 @@ object SaverPrefs {
   private const val KEY_CIRCULAR_GAUGE = "circular_gauge"
   private const val KEY_THEME_MODE = "theme_mode"
   private const val KEY_APP_LANGUAGE = "app_language"
+  private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+  private const val KEY_GEMINI_MODEL = "gemini_model"
+  private const val KEY_GEMINI_LAST_COACH_JSON = "gemini_last_coach_json"
+  private const val KEY_CAL_REM_GEMINI_TTS = "cal_rem_gemini_tts"
+  private const val KEY_CAL_FOCUS_AI_CLASSIFY = "cal_focus_ai_classify"
+  private const val KEY_CAL_FOCUS_AI_CACHE = "cal_focus_ai_cache"
   private const val KEY_AMOLED_DARK = "amoled_dark"
   private const val KEY_ACCENT_INDEX = "accent_index"
   private const val KEY_EXEMPT_APPS = "exempt_apps"
@@ -392,6 +402,9 @@ object SaverPrefs {
   private const val KEY_SLEEP_GATE_MINUTE = "sleep_gate_minute"
   private const val KEY_UNLOCK_BUDGET_ENABLED = "unlock_budget_enabled"
   private const val KEY_UNLOCK_BUDGET_LIMIT = "unlock_budget_limit"
+  private const val KEY_UNLOCK_BUDGET_ACTION = "unlock_budget_action"
+  private const val KEY_UNLOCK_STRICT_MINDFUL_DATE = "unlock_strict_mindful_date"
+  private const val KEY_UNLOCK_STRICT_EXECUTED = "unlock_strict_executed"
   private const val KEY_UNLOCK_80_DATE = "unlock_80_date"
   private const val KEY_UNLOCK_100_DATE = "unlock_100_date"
   private const val KEY_RECLAIMED_MINUTES_TOTAL = "reclaimed_minutes_total"
@@ -410,6 +423,8 @@ object SaverPrefs {
   private const val KEY_PURCHASED_SAMIRA_ITEMS = "purchased_samira_items"
   private const val KEY_BONUS_STREAK_FREEZES = "bonus_streak_freezes"
   private const val KEY_DAILY_QUEST_DATE = "daily_quest_date"
+  private const val KEY_DAILY_QUEST_ASSIGNED_DATE = "daily_quest_assigned_date"
+  private const val KEY_DAILY_QUEST_ASSIGNED_TYPE = "daily_quest_assigned_type"
   private const val KEY_MINDFUL_STEPBACK_DATE = "mindful_stepback_date"
   private const val KEY_MINDFUL_STEPBACK_COUNT = "mindful_stepback_count"
   private const val KEY_POMODORO_DONE_DATE = "pomodoro_done_date"
@@ -424,6 +439,11 @@ object SaverPrefs {
   const val ACTION_NONE = "NONE"
   const val ACTION_ENABLE = "ENABLE"
   const val ACTION_DISABLE = "DISABLE"
+
+  const val UNLOCK_ACTION_NOTIFY_ONLY = 0
+  const val UNLOCK_ACTION_NORMAL_SAVER = 1
+  const val UNLOCK_ACTION_ULTRA_SAVER = 2
+  const val UNLOCK_ACTION_STRICT_MINDFUL = 3
 
   private fun prefs(context: Context) =
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -656,6 +676,7 @@ object SaverPrefs {
   }
 
   fun applyQuickProfile(context: Context, profileId: Int, knownTodaySeconds: Long? = null) {
+    if (getFocusLockMode(context) == 3) return
     when (profileId) {
       1 -> { // Focus / Odak
         setTargetMinutes(context, 30, knownTodaySeconds)
@@ -1438,6 +1459,7 @@ object SaverPrefs {
   }
 
   fun applyNamedCustomProfile(context: Context, profile: CustomProfile, knownTodaySeconds: Long? = null) {
+    if (getFocusLockMode(context) == 3) return
     setTargetMinutes(context, profile.targetMinutes, knownTodaySeconds)
     setSaverMode(context, profile.saverMode)
     setPauseWhileCharging(context, profile.pauseCharging)
@@ -2028,6 +2050,13 @@ object SaverPrefs {
     }
     TrackerStateHolder.update { it.copy(mindfulPauseEnabled = enabled) }
     UltraSaverAccessibilityService.refreshServiceInfo(context)
+    if (enabled && UltraSaverAccessibilityService.instance == null) {
+      val appCtx = context.applicationContext
+      BackgroundWork.run {
+        UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx, forceRebindIfListed = true)
+        UltraSaverAccessibilityService.refreshServiceInfo(appCtx)
+      }
+    }
   }
 
   fun getMindfulPauseApps(context: Context): Set<String> =
@@ -2038,6 +2067,16 @@ object SaverPrefs {
     prefs(context).edit().putStringSet(KEY_MINDFUL_PAUSE_APPS, copy).apply()
     TrackerStateHolder.update { it.copy(mindfulPauseApps = copy) }
     UltraSaverAccessibilityService.refreshServiceInfo(context)
+    if (copy.isNotEmpty() &&
+      (isMindfulPauseEnabled(context) || isUnlockStrictMindfulActiveToday(context)) &&
+      UltraSaverAccessibilityService.instance == null
+    ) {
+      val appCtx = context.applicationContext
+      BackgroundWork.run {
+        UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx, forceRebindIfListed = true)
+        UltraSaverAccessibilityService.refreshServiceInfo(appCtx)
+      }
+    }
   }
 
   fun getMindfulPauseSeconds(context: Context): Int =
@@ -2348,6 +2387,9 @@ object SaverPrefs {
   fun setUnlockBudgetEnabled(context: Context, enabled: Boolean) {
     prefs(context).edit().putBoolean(KEY_UNLOCK_BUDGET_ENABLED, enabled).apply()
     TrackerStateHolder.update { it.copy(unlockBudgetEnabled = enabled) }
+    if (!enabled) {
+      clearUnlockStrictMindfulToday(context)
+    }
   }
 
   fun getUnlockBudgetLimit(context: Context): Int =
@@ -2357,6 +2399,43 @@ object SaverPrefs {
     val clamped = limit.coerceIn(10, 200)
     prefs(context).edit().putInt(KEY_UNLOCK_BUDGET_LIMIT, clamped).apply()
     TrackerStateHolder.update { it.copy(unlockBudgetLimit = clamped) }
+  }
+
+  fun getUnlockBudgetAction(context: Context): Int =
+    prefs(context).getInt(KEY_UNLOCK_BUDGET_ACTION, UNLOCK_ACTION_NOTIFY_ONLY).coerceIn(0, 3)
+
+  fun setUnlockBudgetAction(context: Context, action: Int) {
+    val clamped = action.coerceIn(0, 3)
+    prefs(context).edit().putInt(KEY_UNLOCK_BUDGET_ACTION, clamped).apply()
+    TrackerStateHolder.update { it.copy(unlockBudgetAction = clamped) }
+    if (clamped != UNLOCK_ACTION_STRICT_MINDFUL) {
+      clearUnlockStrictMindfulToday(context)
+    }
+  }
+
+  fun isUnlockStrictMindfulActiveToday(context: Context): Boolean =
+    prefs(context).getString(KEY_UNLOCK_STRICT_MINDFUL_DATE, "") == todayKey(context)
+
+  fun markUnlockStrictMindfulActiveToday(context: Context) {
+    prefs(context).edit().putString(KEY_UNLOCK_STRICT_MINDFUL_DATE, todayKey(context)).apply()
+    TrackerStateHolder.update { it.copy(unlockStrictMindfulActiveToday = true) }
+    UltraSaverAccessibilityService.refreshServiceInfo(context)
+  }
+
+  fun clearUnlockStrictMindfulToday(context: Context) {
+    prefs(context).edit().remove(KEY_UNLOCK_STRICT_MINDFUL_DATE).apply()
+    TrackerStateHolder.update { it.copy(unlockStrictMindfulActiveToday = false) }
+    UltraSaverAccessibilityService.refreshServiceInfo(context)
+  }
+
+  fun wasUnlockStrictActionExecutedToday(context: Context, action: Int): Boolean {
+    val expected = "${todayKey(context)}:${action.coerceIn(0, 3)}"
+    return prefs(context).getString(KEY_UNLOCK_STRICT_EXECUTED, "") == expected
+  }
+
+  fun markUnlockStrictActionExecutedToday(context: Context, action: Int) {
+    val token = "${todayKey(context)}:${action.coerceIn(0, 3)}"
+    prefs(context).edit().putString(KEY_UNLOCK_STRICT_EXECUTED, token).apply()
   }
 
   fun wasUnlock80AlertSentToday(context: Context): Boolean =
@@ -2525,6 +2604,31 @@ object SaverPrefs {
   fun isDailyQuestCompletedToday(context: Context): Boolean =
     prefs(context).getString(KEY_DAILY_QUEST_DATE, "") == todayKey(context)
 
+  fun getOrAssignDailyQuestType(
+    context: Context,
+    mindfulPauseAvailable: Boolean,
+    dateKey: String = todayKey(context)
+  ): DailyMicroQuestType {
+    val p = prefs(context)
+    val persistedDate = p.getString(KEY_DAILY_QUEST_ASSIGNED_DATE, "")
+    val persistedType = p.getString(KEY_DAILY_QUEST_ASSIGNED_TYPE, "")
+    val completedToday = p.getString(KEY_DAILY_QUEST_DATE, "") == dateKey
+    val resolved = SamiraQuestHelper.resolveStableQuestForDay(
+      dateKey = dateKey,
+      persistedDateKey = persistedDate,
+      persistedTypeName = persistedType,
+      mindfulPauseAvailable = mindfulPauseAvailable,
+      alreadyCompletedToday = completedToday
+    )
+    if (persistedDate != dateKey || persistedType != resolved.name) {
+      p.edit()
+        .putString(KEY_DAILY_QUEST_ASSIGNED_DATE, dateKey)
+        .putString(KEY_DAILY_QUEST_ASSIGNED_TYPE, resolved.name)
+        .apply()
+    }
+    return resolved
+  }
+
   fun markDailyQuestCompletedToday(context: Context, rewardPaws: Int = 15): Boolean {
     if (isDailyQuestCompletedToday(context)) return false
     prefs(context).edit().putString(KEY_DAILY_QUEST_DATE, todayKey(context)).apply()
@@ -2588,18 +2692,46 @@ object SaverPrefs {
     TrackerStateHolder.update { it.copy(minimalistFocusView = enabled) }
   }
 
-  val DEFAULT_HOME_CARD_ORDER = listOf("hero", "quick_actions", "stats", "calendar")
+  const val HOME_CARD_HERO = "hero"
+  const val HOME_CARD_QUICK_ACTIONS = "quick_actions"
+  const val HOME_CARD_POMODORO = "pomodoro"
+  const val HOME_CARD_STATS = "stats"
+
+  val DEFAULT_HOME_CARD_ORDER = listOf(
+    HOME_CARD_HERO,
+    HOME_CARD_QUICK_ACTIONS,
+    HOME_CARD_POMODORO,
+    HOME_CARD_STATS
+  )
+
+  fun normalizeHomeCardOrder(order: List<String>): List<String> {
+    val mapped = order.mapNotNull { raw ->
+      when (raw.trim()) {
+        HOME_CARD_HERO -> HOME_CARD_HERO
+        HOME_CARD_QUICK_ACTIONS -> HOME_CARD_QUICK_ACTIONS
+        HOME_CARD_POMODORO, "calendar" -> HOME_CARD_POMODORO
+        HOME_CARD_STATS -> HOME_CARD_STATS
+        else -> null
+      }
+    }.distinct()
+    val missing = DEFAULT_HOME_CARD_ORDER.filter { it !in mapped }
+    return mapped + missing
+  }
+
+  fun shouldShowPomodoroCardOnHome(
+    showHomePomodoroCard: Boolean,
+    pomodoroEndMs: Long,
+    nowMs: Long = System.currentTimeMillis()
+  ): Boolean = showHomePomodoroCard || pomodoroEndMs > nowMs
 
   fun getHomeCardOrder(context: Context): List<String> {
     val raw = prefs(context).getString(KEY_HOME_CARD_ORDER, "") ?: ""
     if (raw.isBlank()) return DEFAULT_HOME_CARD_ORDER
-    val parsed = raw.split(",").map { it.trim() }.filter { it in DEFAULT_HOME_CARD_ORDER }.distinct()
-    val missing = DEFAULT_HOME_CARD_ORDER.filter { it !in parsed }
-    return parsed + missing
+    return normalizeHomeCardOrder(raw.split(","))
   }
 
   fun setHomeCardOrder(context: Context, order: List<String>) {
-    val clean = (order.filter { it in DEFAULT_HOME_CARD_ORDER } + DEFAULT_HOME_CARD_ORDER).distinct()
+    val clean = normalizeHomeCardOrder(order)
     prefs(context).edit().putString(KEY_HOME_CARD_ORDER, clean.joinToString(",")).apply()
     TrackerStateHolder.update { it.copy(homeCardOrder = clean) }
   }
@@ -2609,5 +2741,73 @@ object SaverPrefs {
 
   fun setActiveQuickProfile(context: Context, idx: Int) {
     prefs(context).edit().putInt(KEY_ACTIVE_QUICK_PROFILE, idx.coerceIn(0, 2)).apply()
+  }
+
+  // --- Gemini AI Focus Coach (stored locally only; never exported to plaintext JSON backups) ---
+  fun getGeminiApiKey(context: Context): String =
+    prefs(context).getString(KEY_GEMINI_API_KEY, "") ?: ""
+
+  fun setGeminiApiKey(context: Context, apiKey: String) {
+    prefs(context).edit().putString(KEY_GEMINI_API_KEY, apiKey.trim()).apply()
+  }
+
+  fun getGeminiModel(context: Context): String =
+    GeminiFocusCoachHelper.normalizeModel(prefs(context).getString(KEY_GEMINI_MODEL, null))
+
+  fun setGeminiModel(context: Context, model: String) {
+    prefs(context).edit().putString(KEY_GEMINI_MODEL, GeminiFocusCoachHelper.normalizeModel(model)).apply()
+  }
+
+  fun getLastGeminiCoachJson(context: Context): String =
+    prefs(context).getString(KEY_GEMINI_LAST_COACH_JSON, "") ?: ""
+
+  fun setLastGeminiCoachJson(context: Context, json: String) {
+    prefs(context).edit().putString(KEY_GEMINI_LAST_COACH_JSON, json).apply()
+  }
+
+  fun isCalendarReminderGeminiTtsEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_REM_GEMINI_TTS, false)
+
+  fun setCalendarReminderGeminiTtsEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_REM_GEMINI_TTS, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarReminderGeminiTtsEnabled = enabled) }
+  }
+
+  fun isCalendarFocusAiClassifyEnabled(context: Context): Boolean =
+    prefs(context).getBoolean(KEY_CAL_FOCUS_AI_CLASSIFY, false)
+
+  fun setCalendarFocusAiClassifyEnabled(context: Context, enabled: Boolean) {
+    prefs(context).edit().putBoolean(KEY_CAL_FOCUS_AI_CLASSIFY, enabled).apply()
+    TrackerStateHolder.update { it.copy(calendarFocusAiClassifyEnabled = enabled) }
+  }
+
+  fun getCalendarFocusAiDecisionCache(context: Context): Map<String, Boolean> {
+    val raw = prefs(context).getString(KEY_CAL_FOCUS_AI_CACHE, "") ?: ""
+    if (raw.isBlank()) return emptyMap()
+    return try {
+      val obj = org.json.JSONObject(raw)
+      val out = LinkedHashMap<String, Boolean>()
+      val keys = obj.keys()
+      while (keys.hasNext()) {
+        val k = keys.next()
+        out[k] = obj.optBoolean(k, false)
+      }
+      out
+    } catch (_: Exception) {
+      emptyMap()
+    }
+  }
+
+  fun putCalendarFocusAiDecisionCache(context: Context, entries: Map<String, Boolean>) {
+    if (entries.isEmpty()) return
+    val merged = LinkedHashMap<String, Boolean>(getCalendarFocusAiDecisionCache(context))
+    merged.putAll(entries)
+    while (merged.size > 100) {
+      val firstKey = merged.keys.firstOrNull() ?: break
+      merged.remove(firstKey)
+    }
+    val obj = org.json.JSONObject()
+    merged.forEach { (k, v) -> obj.put(k, v) }
+    prefs(context).edit().putString(KEY_CAL_FOCUS_AI_CACHE, obj.toString()).apply()
   }
 }

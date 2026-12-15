@@ -70,14 +70,50 @@ data class DailyMicroQuestStatus(
   val type: DailyMicroQuestType,
   val isCompleted: Boolean,
   val progressCurrent: Int,
-  val progressTarget: Int
+  val progressTarget: Int,
+  val isFailed: Boolean = false,
+  val requiresCheckpoint: Boolean = false
 )
 
 object SamiraQuestHelper {
-  fun questForDateKey(dateKey: String): DailyMicroQuestType {
+  const val QUEST_CHECKPOINT_HOUR = 20
+
+  fun questForDateKey(
+    dateKey: String,
+    mindfulPauseAvailable: Boolean = true
+  ): DailyMicroQuestType {
     val hash = dateKey.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
     val all = DailyMicroQuestType.entries
-    return all[hash % all.size]
+    val picked = all[hash % all.size]
+    if (picked == DailyMicroQuestType.MINDFUL_STEP_BACK && !mindfulPauseAvailable) {
+      return DailyMicroQuestType.COMPLETE_POMODORO
+    }
+    return picked
+  }
+
+  /**
+   * Keeps today's assigned quest stable across mid-day setting toggles (e.g. turning Mindful Pause
+   * on/off), while preventing a user from getting stuck on an uncompleted MINDFUL_STEP_BACK quest
+   * if Mindful Pause is turned off before completion.
+   */
+  fun resolveStableQuestForDay(
+    dateKey: String,
+    persistedDateKey: String?,
+    persistedTypeName: String?,
+    mindfulPauseAvailable: Boolean,
+    alreadyCompletedToday: Boolean
+  ): DailyMicroQuestType {
+    if (persistedDateKey == dateKey && !persistedTypeName.isNullOrBlank()) {
+      val persisted = DailyMicroQuestType.entries.firstOrNull { it.name == persistedTypeName }
+      if (persisted != null) {
+        if (alreadyCompletedToday) return persisted
+        if (persisted == DailyMicroQuestType.MINDFUL_STEP_BACK && !mindfulPauseAvailable) {
+          return DailyMicroQuestType.COMPLETE_POMODORO
+        }
+        return persisted
+      }
+    }
+    return questForDateKey(dateKey, mindfulPauseAvailable = mindfulPauseAvailable)
   }
 
   fun evaluateQuest(
@@ -86,16 +122,22 @@ object SamiraQuestHelper {
     pomodoroCompletedToday: Int,
     elapsedSeconds: Long,
     targetMinutes: Int,
-    mindfulStepBacksToday: Int
+    mindfulStepBacksToday: Int,
+    currentHour: Int = QUEST_CHECKPOINT_HOUR,
+    hasUsageAccess: Boolean = true
   ): DailyMicroQuestStatus {
     return when (type) {
       DailyMicroQuestType.UNDER_UNLOCKS -> {
         val target = 35
+        val count = unlockCountToday.coerceAtLeast(0)
+        val failed = count > target
         DailyMicroQuestStatus(
           type = type,
-          isCompleted = unlockCountToday in 1..target,
-          progressCurrent = unlockCountToday.coerceAtLeast(0),
-          progressTarget = target
+          isCompleted = hasUsageAccess && !failed && currentHour >= QUEST_CHECKPOINT_HOUR,
+          progressCurrent = count,
+          progressTarget = target,
+          isFailed = failed,
+          requiresCheckpoint = true
         )
       }
       DailyMicroQuestType.COMPLETE_POMODORO -> {
@@ -104,17 +146,22 @@ object SamiraQuestHelper {
           type = type,
           isCompleted = done >= 1,
           progressCurrent = done.coerceAtMost(1),
-          progressTarget = 1
+          progressTarget = 1,
+          isFailed = false,
+          requiresCheckpoint = false
         )
       }
       DailyMicroQuestType.UNDER_TARGET_BUDGET -> {
         val budgetMin = ((targetMinutes * 85) / 100).coerceAtLeast(10)
         val elapsedMin = (elapsedSeconds / 60L).toInt().coerceAtLeast(0)
+        val failed = elapsedMin > budgetMin
         DailyMicroQuestStatus(
           type = type,
-          isCompleted = elapsedMin in 1..budgetMin,
+          isCompleted = hasUsageAccess && !failed && currentHour >= QUEST_CHECKPOINT_HOUR,
           progressCurrent = elapsedMin,
-          progressTarget = budgetMin
+          progressTarget = budgetMin,
+          isFailed = failed,
+          requiresCheckpoint = true
         )
       }
       DailyMicroQuestType.MINDFUL_STEP_BACK -> {
@@ -123,7 +170,9 @@ object SamiraQuestHelper {
           type = type,
           isCompleted = done >= 1,
           progressCurrent = done.coerceAtMost(1),
-          progressTarget = 1
+          progressTarget = 1,
+          isFailed = false,
+          requiresCheckpoint = false
         )
       }
     }

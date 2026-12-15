@@ -87,7 +87,7 @@ class AppStringsTest {
         assertTrue("oemDiagTitle blank for mode $mode", s.oemDiagTitle.isNotBlank())
         assertTrue("focusLockBiometric blank for mode $mode", s.focusLockBiometric.isNotBlank())
         assertTrue("morningSummaryTitle blank for mode $mode", s.morningSummaryTitle.isNotBlank())
-        assertTrue("whatsNew 2.19 missing for mode $mode", s.whatsNewBodyForVersion("2.19").isNotBlank())
+        assertTrue("whatsNew 2.20 missing for mode $mode", s.whatsNewBodyForVersion("2.20").isNotBlank())
         assertTrue("sessionLimitTitleFmt missing min for mode $mode", s.sessionLimitTitleFmt(30).contains("30"))
         assertTrue("countdownReasonSessionLimitFmt missing min for mode $mode", s.countdownReasonSessionLimitFmt(30).contains("30"))
         assertTrue("focusScoreLabel blank for mode $mode", s.focusScoreLabel.isNotBlank())

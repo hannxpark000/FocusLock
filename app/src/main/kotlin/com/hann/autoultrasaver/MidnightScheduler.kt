@@ -83,7 +83,11 @@ class MidnightResetReceiver : BroadcastReceiver() {
       MonitorScheduler.cancelDelayedTrigger(appCtx)
       NotificationHelper.cancelCountdown(appCtx)
       val saverMode = SaverPrefs.getSaverMode(appCtx)
-      if (saverMode == 0 || saverMode == 2 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
+      if (saverMode == 0 ||
+        saverMode == 2 ||
+        SaverPrefs.isLowBatteryUltraEnabled(appCtx) ||
+        SaverPrefs.isMindfulPauseEnabled(appCtx)
+      ) {
         UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx)
       }
       if (SaverPrefs.isRolloverEnabled(appCtx) && UsageStatsHelper.hasUsageAccess(appCtx)) {
@@ -108,6 +112,7 @@ class MidnightResetReceiver : BroadcastReceiver() {
         SaverPrefs.setRolloverBonusForToday(appCtx, 0)
       }
       SaverPrefs.clearTriggeredToday(appCtx, clearBonus = true, resetSnoozeCount = true)
+      SaverPrefs.clearUnlockStrictMindfulToday(appCtx)
       AppLogger.log(appCtx, "Günlük sıfırlama çalıştı")
 
       if (SaverPrefs.isAutoDisableAtMidnight(appCtx)) {

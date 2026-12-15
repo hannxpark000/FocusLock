@@ -65,7 +65,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
-            android:showOnLockScreen="false" />
+            android:showOnLockScreen="false"
+            android:taskAffinity="" />
 
         <activity
             android:name=".CalendarReminderActivity"
@@ -79,7 +80,6 @@
             android:name=".MindfulPauseActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:finishOnTaskLaunch="true"
             android:launchMode="singleTop"
             android:showOnLockScreen="false"
             android:taskAffinity="" />

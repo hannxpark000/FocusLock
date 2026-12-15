@@ -10,8 +10,8 @@ android {
     applicationId = "com.hann.autoultrasaver"
     minSdk = 29
     targetSdk = 36
-    versionCode = 22
-    versionName = "2.19"
+    versionCode = 23
+    versionName = "2.20"
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }
@@ -99,6 +99,7 @@ dependencies {
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation("org.json:json:20240303")
 
   // Instrumented tests: jUnit rules and runners
   androidTestImplementation(libs.androidx.test.core)

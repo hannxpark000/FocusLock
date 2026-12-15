@@ -32,6 +32,7 @@ object NotificationHelper {
   const val ACTION_CYCLE_WIDGET_PROFILE = "com.hann.autoultrasaver.CYCLE_WIDGET_PROFILE"
   const val ACTION_APPLY_UNPLUG_FOCUS = "com.hann.autoultrasaver.APPLY_UNPLUG_FOCUS"
   const val EXTRA_FORCE_ULTRA = "force_ultra"
+  const val EXTRA_MARK_DAILY_TRIGGER = "mark_daily_trigger"
 
   private fun ensureChannel(context: Context) {
     val s = AppStrings.fromContext(context)
@@ -110,7 +111,11 @@ object NotificationHelper {
     safeNotify(context, APP_PREWARN_ID, notification)
   }
 
-  fun showCountdownPrompt(context: Context, forceUltra: Boolean = false) {
+  fun showCountdownPrompt(
+    context: Context,
+    forceUltra: Boolean = false,
+    markDailyTrigger: Boolean = true
+  ) {
     ensureChannel(context)
     val s = AppStrings.fromContext(context)
     val countdownSec = SaverPrefs.getCountdownSeconds(context)
@@ -128,7 +133,8 @@ object NotificationHelper {
       13,
       Intent(context, AlertActionReceiver::class.java)
         .setAction(ACTION_TRIGGER_NOW)
-        .putExtra(EXTRA_FORCE_ULTRA, forceUltra),
+        .putExtra(EXTRA_FORCE_ULTRA, forceUltra)
+        .putExtra(EXTRA_MARK_DAILY_TRIGGER, markDailyTrigger),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
     val openCountdownIntent = PendingIntent.getActivity(
@@ -136,6 +142,7 @@ object NotificationHelper {
       20,
       Intent(context, CountdownActivity::class.java)
         .putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, forceUltra)
+        .putExtra(CountdownActivity.EXTRA_MARK_DAILY_TRIGGER, markDailyTrigger)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
@@ -400,22 +407,34 @@ object NotificationHelper {
     safeNotify(context, UNPLUG_BUDGET_ID, notification)
   }
 
-  fun showMindfulGraceEnded(context: Context, appLabel: String, minutes: Int) {
+  fun showMindfulGraceEnded(
+    context: Context,
+    appLabel: String,
+    minutes: Int,
+    fullScreenIntent: Intent? = null
+  ) {
     ensureChannel(context)
     val s = AppStrings.fromContext(context)
+    val targetIntent = fullScreenIntent ?: Intent(context, MainActivity::class.java)
     val openIntent = PendingIntent.getActivity(
-      context, 44, Intent(context, MainActivity::class.java),
+      context,
+      44,
+      targetIntent,
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
-    val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+    val builder = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
       .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentTitle(s.mindfulIntentEndTitleFmt(minutes))
       .setContentText(s.mindfulIntentEndBodyFmt(appLabel))
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setPriority(if (fullScreenIntent != null) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setContentIntent(openIntent)
-      .build()
-    safeNotify(context, MINDFUL_GRACE_END_ID, notification)
+    if (fullScreenIntent != null) {
+      builder
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setFullScreenIntent(openIntent, true)
+    }
+    safeNotify(context, MINDFUL_GRACE_END_ID, builder.build())
   }
 
   fun showUnlockBudgetAlert(context: Context, unlockCount: Int, limit: Int, isOver: Boolean) {
@@ -458,18 +477,26 @@ object NotificationHelper {
 }
 
 class AlertActionReceiver : BroadcastReceiver() {
+  private fun notifyFocusLockBlocked(appCtx: Context, actionTag: String) {
+    val s = AppStrings.fromContext(appCtx)
+    AppLogger.log(appCtx, "Odak Kilidi aktif: widget/bildirim işlemi engellendi ($actionTag)")
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+      android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    UltraSaverWidgetProvider.updateAll(appCtx)
+  }
+
   override fun onReceive(context: Context, intent: Intent?) {
     val action = intent?.action ?: return
     val forceUltra = intent.getBooleanExtra(NotificationHelper.EXTRA_FORCE_ULTRA, false)
+    val markDailyTrigger = intent.getBooleanExtra(NotificationHelper.EXTRA_MARK_DAILY_TRIGGER, true)
     val appCtx = context.applicationContext
     runAsync {
+      val lockMode = SaverPrefs.getFocusLockMode(appCtx)
       when (action) {
         NotificationHelper.ACTION_SNOOZE_15 -> {
-          if (SaverPrefs.getFocusLockMode(appCtx) != 0) {
-            val s = AppStrings.fromContext(appCtx)
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
-            }
+          if (FocusLockGuard.isWidgetActionBlocked(lockMode, action)) {
+            notifyFocusLockBlocked(appCtx, "SNOOZE")
             return@runAsync
           }
           NotificationHelper.cancelCountdown(appCtx)
@@ -484,21 +511,21 @@ class AlertActionReceiver : BroadcastReceiver() {
         NotificationHelper.ACTION_TRIGGER_NOW -> {
           NotificationHelper.cancelCountdown(appCtx)
           MonitorScheduler.cancelDelayedTrigger(appCtx)
-          SaverPrefs.markTriggeredToday(appCtx)
-          if (forceUltra) {
+          val activated = if (forceUltra) {
             UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
           } else {
             UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
           }
+          if (activated && markDailyTrigger) {
+            SaverPrefs.markTriggeredToday(appCtx)
+          }
           UltraSaverWidgetProvider.updateAll(appCtx)
         }
         NotificationHelper.ACTION_TOGGLE_VACATION -> {
-          val next = !SaverPrefs.isVacationMode(appCtx)
-          if (next && SaverPrefs.getFocusLockMode(appCtx) != 0) {
-            val s = AppStrings.fromContext(appCtx)
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
-            }
+          val isVacationNow = SaverPrefs.isVacationMode(appCtx)
+          val next = !isVacationNow
+          if (FocusLockGuard.isWidgetActionBlocked(lockMode, action, isVacationCurrently = isVacationNow)) {
+            notifyFocusLockBlocked(appCtx, "VACATION")
             return@runAsync
           }
           if (!next) {
@@ -518,6 +545,10 @@ class AlertActionReceiver : BroadcastReceiver() {
         NotificationHelper.ACTION_TOGGLE_POMODORO -> {
           val now = System.currentTimeMillis()
           val running = SaverPrefs.getPomodoroEndMs(appCtx) > now
+          if (FocusLockGuard.isWidgetActionBlocked(lockMode, action, isPomodoroRunning = running)) {
+            notifyFocusLockBlocked(appCtx, "POMODORO_STOP")
+            return@runAsync
+          }
           if (running) {
             MonitorScheduler.cancelPomodoro(appCtx)
           } else {
@@ -545,11 +576,8 @@ class AlertActionReceiver : BroadcastReceiver() {
           CalendarReminderHelper.dismissReminder(appCtx, instanceKey)
         }
         NotificationHelper.ACTION_CYCLE_WIDGET_PROFILE -> {
-          if (SaverPrefs.getFocusLockMode(appCtx) != 0) {
-            val s = AppStrings.fromContext(appCtx)
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-              android.widget.Toast.makeText(appCtx, s.strictLockActiveToast, android.widget.Toast.LENGTH_SHORT).show()
-            }
+          if (FocusLockGuard.isWidgetActionBlocked(lockMode, action)) {
+            notifyFocusLockBlocked(appCtx, "CYCLE_PROFILE")
             return@runAsync
           }
           val nextProfile = (SaverPrefs.getActiveQuickProfile(appCtx) + 1) % 3
@@ -558,6 +586,17 @@ class AlertActionReceiver : BroadcastReceiver() {
           UltraSaverWidgetProvider.updateAll(appCtx)
         }
         NotificationHelper.ACTION_APPLY_UNPLUG_FOCUS -> {
+          val currentTarget = SaverPrefs.getTargetMinutes(appCtx)
+          if (FocusLockGuard.isWidgetActionBlocked(
+              focusLockMode = lockMode,
+              action = action,
+              currentTargetMinutes = currentTarget,
+              newTargetMinutes = SmartConditions.quickProfileTargetMinutes(1)
+            )
+          ) {
+            notifyFocusLockBlocked(appCtx, "UNPLUG_FOCUS")
+            return@runAsync
+          }
           SaverPrefs.applyQuickProfile(appCtx, 1)
           SaverPrefs.setUnplugBudgetBannerPct(appCtx, 0)
           appCtx.getSystemService(NotificationManager::class.java).cancel(NotificationHelper.UNPLUG_BUDGET_ID)

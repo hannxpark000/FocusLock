@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -2115,12 +2116,12 @@ internal fun HomeCardOrderDialog(
   onDismiss: () -> Unit
 ) {
   val s = LocalAppStrings.current
-  var order by remember { mutableStateOf(initialOrder) }
+  var order by remember(initialOrder) { mutableStateOf(SaverPrefs.normalizeHomeCardOrder(initialOrder)) }
   fun labelFor(key: String): String = when (key) {
-    "hero" -> s.homeTitle
-    "quick_actions" -> s.quickProfilesTitle
-    "stats" -> s.statsCardTitle
-    "calendar" -> s.pomodoroTitle
+    SaverPrefs.HOME_CARD_HERO -> s.homeTitle
+    SaverPrefs.HOME_CARD_QUICK_ACTIONS -> s.quickProfilesTitle
+    SaverPrefs.HOME_CARD_STATS -> s.statsCardTitle
+    SaverPrefs.HOME_CARD_POMODORO, "calendar" -> s.pomodoroTitle
     else -> key
   }
 
@@ -2184,6 +2185,275 @@ internal fun HomeCardOrderDialog(
         onSave(order)
         onDismiss()
       }) { Text(s.saveBtn) }
+    }
+  )
+}
+
+@Composable
+internal fun GeminiFocusCoachDialog(
+  snapshot: FocusCoachSnapshot,
+  onApplyTargetMinutes: (Int) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val context = LocalContext.current
+  val s = LocalAppStrings.current
+  val scope = rememberCoroutineScope()
+
+  var apiKey by remember { mutableStateOf(SaverPrefs.getGeminiApiKey(context)) }
+  var selectedModel by remember { mutableStateOf(SaverPrefs.getGeminiModel(context)) }
+  var showKeySection by remember { mutableStateOf(apiKey.isBlank()) }
+  var loading by remember { mutableStateOf(false) }
+  var errorText by remember { mutableStateOf<String?>(null) }
+  var advice by remember {
+    mutableStateOf(
+      GeminiFocusCoachHelper.deserializeAdviceFromJson(
+        SaverPrefs.getLastGeminiCoachJson(context),
+        snapshot.targetMinutes
+      )
+    )
+  }
+
+  fun runAnalysis() {
+    val cleanKey = apiKey.trim()
+    if (cleanKey.isEmpty()) {
+      showKeySection = true
+      errorText = s.aiCoachErrMissingKey
+      return
+    }
+    SaverPrefs.setGeminiApiKey(context, cleanKey)
+    SaverPrefs.setGeminiModel(context, selectedModel)
+    loading = true
+    errorText = null
+    scope.launch {
+      val result = withContext(Dispatchers.IO) {
+        GeminiFocusCoachHelper.requestCoaching(
+          apiKey = cleanKey,
+          model = selectedModel,
+          snapshot = snapshot,
+          languageName = s.aiCoachLanguageName
+        )
+      }
+      loading = false
+      when (result) {
+        is FocusCoachResult.Success -> {
+          advice = result.advice
+          showKeySection = false
+          SaverPrefs.setLastGeminiCoachJson(
+            context,
+            GeminiFocusCoachHelper.serializeAdviceToJson(result.advice)
+          )
+        }
+        FocusCoachResult.MissingApiKey -> {
+          showKeySection = true
+          errorText = s.aiCoachErrMissingKey
+        }
+        FocusCoachResult.InvalidApiKey -> {
+          showKeySection = true
+          errorText = s.aiCoachErrInvalidKey
+        }
+        FocusCoachResult.RateLimited -> {
+          errorText = s.aiCoachErrRateLimit
+        }
+        is FocusCoachResult.Error -> {
+          errorText = s.aiCoachErrNetworkFmt(result.detail)
+        }
+      }
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(s.aiCoachTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+          s.aiCoachSub,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
+    },
+    text = {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(s.aiCoachModelLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+          TextButton(
+            onClick = { showKeySection = !showKeySection },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+          ) {
+            Text(
+              if (apiKey.isBlank()) s.aiCoachApiKeyLabel else "🔑 API",
+              style = MaterialTheme.typography.labelSmall
+            )
+          }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          listOf(
+            GeminiFocusCoachHelper.MODEL_DEFAULT to "Gemini 4 Hydrogen",
+            GeminiFocusCoachHelper.MODEL_FAST to "3.5 Flash-Lite"
+          ).forEach { (modelId, label) ->
+            CompactChoiceChip(
+              label = label,
+              selected = selectedModel == modelId,
+              onClick = {
+                selectedModel = modelId
+                SaverPrefs.setGeminiModel(context, modelId)
+              },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+
+        if (showKeySection) {
+          OutlinedTextField(
+            value = apiKey,
+            onValueChange = {
+              apiKey = it
+              SaverPrefs.setGeminiApiKey(context, it)
+            },
+            label = { Text(s.aiCoachApiKeyLabel) },
+            placeholder = { Text(s.aiCoachApiKeyHint) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+          )
+          OutlinedButton(
+            onClick = {
+              try {
+                context.startActivity(
+                  Intent(Intent.ACTION_VIEW, Uri.parse(GeminiFocusCoachHelper.AI_STUDIO_KEY_URL))
+                )
+              } catch (_: Exception) {
+              }
+            },
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Text(s.aiCoachGetKeyBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+
+        if (loading) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Row(
+              modifier = Modifier.padding(14.dp),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
+              Text(s.aiCoachRefreshing, style = MaterialTheme.typography.bodySmall)
+            }
+          }
+        }
+
+        if (!errorText.isNullOrBlank()) {
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Text(
+              text = errorText.orEmpty(),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onErrorContainer,
+              modifier = Modifier.padding(10.dp)
+            )
+          }
+        }
+
+        val currentAdvice = advice
+        if (currentAdvice != null) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Text(
+                s.aiCoachSummaryLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+              )
+              Text(currentAdvice.summary, style = MaterialTheme.typography.bodySmall)
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+              Text(
+                s.aiCoachTipsLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+              )
+              currentAdvice.tips.forEachIndexed { idx, tip ->
+                Text(
+                  text = "${idx + 1}. $tip",
+                  style = MaterialTheme.typography.bodySmall
+                )
+              }
+              if (currentAdvice.motivationQuote.isNotBlank()) {
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Text(
+                    text = "🐾 ${currentAdvice.motivationQuote}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp)
+                  )
+                }
+              }
+              if (currentAdvice.recommendedTargetMinutes != snapshot.targetMinutes) {
+                FilledTonalButton(
+                  onClick = {
+                    onApplyTargetMinutes(currentAdvice.recommendedTargetMinutes)
+                  },
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Text(
+                    s.aiCoachApplyTargetFmt(currentAdvice.recommendedTargetMinutes),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        Text(
+          text = s.aiCoachPrivacyNote,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text(s.close) }
+    },
+    confirmButton = {
+      Button(
+        onClick = { runAnalysis() },
+        enabled = !loading
+      ) {
+        Text(s.aiCoachAnalyzeBtn)
+      }
     }
   )
 }

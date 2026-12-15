@@ -68,13 +68,15 @@ class MiniSaverWidgetProvider : AppWidgetProvider() {
       val isVacation = SaverPrefs.isVacationMode(context)
       val triggeredToday = SaverPrefs.wasTriggeredToday(context)
 
+      val isFocusLocked = SaverPrefs.getFocusLockMode(context) != 0
+      val lockPrefix = if (isFocusLocked) "🔒 " else ""
       val usageStr = "${formatCompact(todaySec, s)} / ${formatTargetCompact(targetMin, s)}"
       val badgeStr = when {
-        isVacation -> s.statusFrozen
-        triggeredToday -> s.statusDone
-        isSnoozed -> s.statusSnoozed
-        autoEnabled -> s.statusActive
-        else -> s.statusWaiting
+        isVacation -> "$lockPrefix${s.statusFrozen}"
+        triggeredToday -> "$lockPrefix${s.statusDone}"
+        isSnoozed -> "$lockPrefix${s.statusSnoozed}"
+        autoEnabled -> "$lockPrefix${s.statusActive}"
+        else -> "$lockPrefix${s.statusWaiting}"
       }
       val statusStr = when {
         !autoEnabled -> s.widgetOff

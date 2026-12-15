@@ -19,8 +19,14 @@ class BootReceiver : BroadcastReceiver() {
             UsageStatsHelper.invalidateCaches()
           }
           val saverMode = SaverPrefs.getSaverMode(appCtx)
-          if (saverMode == 0 || saverMode == 2 || SaverPrefs.isLowBatteryUltraEnabled(appCtx)) {
-            UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx)
+          val needsA11y = saverMode == 0 ||
+            saverMode == 2 ||
+            SaverPrefs.isLowBatteryUltraEnabled(appCtx) ||
+            SaverPrefs.isMindfulPauseEnabled(appCtx) ||
+            SaverPrefs.isUnlockStrictMindfulActiveToday(appCtx)
+          if (needsA11y) {
+            val forceRebind = action == Intent.ACTION_MY_PACKAGE_REPLACED || action == Intent.ACTION_BOOT_COMPLETED
+            UltraSaverAccessibilityService.ensureAccessibilityEnabled(appCtx, forceRebindIfListed = forceRebind)
           }
           MidnightScheduler.scheduleNextMidnight(appCtx)
           MidnightScheduler.scheduleEveningSummary(appCtx)

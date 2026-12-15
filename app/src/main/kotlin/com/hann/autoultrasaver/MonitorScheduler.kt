@@ -19,7 +19,41 @@ object MonitorScheduler {
   private const val VACATION_EXPIRE_REQ_CODE = 3005
   private const val EMERGENCY_BREATHER_REQ_CODE = 3013
   private const val EXTRA_FORCE_ULTRA = "force_ultra"
+  const val EXTRA_MARK_DAILY_TRIGGER = "mark_daily_trigger"
   const val OEM_DRIFT_THRESHOLD_MS = 15 * 60_000L
+  const val IDLE_HEARTBEAT_DELAY_MS = 15 * 60_000L
+  const val EXACT_POLL_THRESHOLD_MS = 120_000L
+
+  fun shouldUseExactMonitorAlarm(delayMs: Long): Boolean = delayMs <= EXACT_POLL_THRESHOLD_MS
+
+  fun shouldKeepIdleHeartbeat(
+    isInteractive: Boolean,
+    hasAccessibilityScreenReceiver: Boolean,
+    autoMonitorEnabled: Boolean,
+    isVacation: Boolean
+  ): Boolean {
+    // Always keep a non-wakeup RTC watchdog while screen is off so OEM LockScreenClean killing
+    // a bound AccessibilityService during sleep can never permanently terminate monitoring.
+    return !isInteractive && autoMonitorEnabled && !isVacation
+  }
+
+  fun shouldContinueMonitoringAfterDailyTrigger(
+    needsLowBattNormal: Boolean,
+    needsLowBattUltra: Boolean,
+    tempThresholdEnabled: Boolean,
+    needsChargeGuard: Boolean,
+    unlockBudgetPending: Boolean,
+    dailyQuestPending: Boolean,
+    needsA11yWatchdog: Boolean
+  ): Boolean {
+    return needsLowBattNormal ||
+      needsLowBattUltra ||
+      tempThresholdEnabled ||
+      needsChargeGuard ||
+      unlockBudgetPending ||
+      dailyQuestPending ||
+      needsA11yWatchdog
+  }
 
   fun computeAlarmDriftMs(scheduledAtMs: Long, actualAtMs: Long): Long {
     if (scheduledAtMs <= 0L || actualAtMs <= scheduledAtMs) return 0L
@@ -43,7 +77,10 @@ object MonitorScheduler {
   fun scheduleNextCheck(context: Context, delayMs: Long = 300_000L) {
     if (!SaverPrefs.isAutoMonitorEnabled(context) || SaverPrefs.isVacationMode(context)) return
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    if (!pm.isInteractive) return
+    if (!pm.isInteractive) {
+      scheduleScreenOffWatchdog(context)
+      return
+    }
 
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val pi = PendingIntent.getBroadcast(
@@ -54,8 +91,41 @@ object MonitorScheduler {
     )
     val triggerAt = System.currentTimeMillis() + delayMs
     SaverPrefs.setScheduledCheckAtMs(context, triggerAt)
-    // Use Doze-friendly inexact alarm for periodic checks to allow system batching
+    // Use exact alarm when close to/at limit so OEM Doze batching does not delay enforcement
+    if (shouldUseExactMonitorAlarm(delayMs)) {
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+          am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        } else {
+          am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
+        return
+      } catch (_: SecurityException) {
+      }
+    }
     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+  }
+
+  /**
+   * Schedules a battery-free non-wakeup [AlarmManager.RTC] watchdog while the screen is off.
+   * It never wakes the CPU during sleep; if HyperOS LockScreenClean kills the process overnight,
+   * Android delivers this alarm as soon as the device wakes up and revives monitoring + A11y.
+   */
+  fun scheduleScreenOffWatchdog(context: Context) {
+    if (!SaverPrefs.isAutoMonitorEnabled(context) || SaverPrefs.isVacationMode(context)) {
+      cancelChecks(context)
+      return
+    }
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(
+      context,
+      MONITOR_REQ_CODE,
+      Intent(context, MonitorReceiver::class.java),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val triggerAt = System.currentTimeMillis() + IDLE_HEARTBEAT_DELAY_MS
+    SaverPrefs.setScheduledCheckAtMs(context, 0L)
+    am.set(AlarmManager.RTC, triggerAt, pi)
   }
 
   fun cancelChecks(context: Context) {
@@ -70,10 +140,16 @@ object MonitorScheduler {
     if (pi != null) am.cancel(pi)
   }
 
-  fun scheduleDelayedTrigger(context: Context, delayMs: Long = 10_000L, forceUltra: Boolean = false) {
+  fun scheduleDelayedTrigger(
+    context: Context,
+    delayMs: Long = 10_000L,
+    forceUltra: Boolean = false,
+    markDailyTrigger: Boolean = true
+  ) {
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val intent = Intent(context, DelayedTriggerReceiver::class.java).apply {
       putExtra(EXTRA_FORCE_ULTRA, forceUltra)
+      putExtra(EXTRA_MARK_DAILY_TRIGGER, markDailyTrigger)
     }
     val pi = PendingIntent.getBroadcast(
       context,
@@ -247,9 +323,12 @@ object MonitorScheduler {
     val endMs = System.currentTimeMillis() + durationMinutes.coerceIn(1, 15) * 60_000L
     if (SaverPrefs.getEmergencyBreatherEndMs(appCtx) <= System.currentTimeMillis()) {
       val prevLock = SaverPrefs.getFocusLockMode(appCtx)
-      SaverPrefs.setEmergencyBreatherPrevLockMode(appCtx, prevLock)
-      if (prevLock != 0) {
+      // Strict Lock (3) must never be downgraded to 0 via Emergency Breather (only DND pauses)
+      if (prevLock != 0 && prevLock != 3) {
+        SaverPrefs.setEmergencyBreatherPrevLockMode(appCtx, prevLock)
         SaverPrefs.setFocusLockMode(appCtx, 0)
+      } else {
+        SaverPrefs.setEmergencyBreatherPrevLockMode(appCtx, -1)
       }
       if (UltraSaverAccessibilityService.hasDndAccess(appCtx)) {
         try {
@@ -338,7 +417,17 @@ object MonitorScheduler {
   fun evaluateAndScheduleNext(context: Context) {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     if (!pm.isInteractive) {
-      cancelChecks(context)
+      if (shouldKeepIdleHeartbeat(
+          isInteractive = false,
+          hasAccessibilityScreenReceiver = UltraSaverAccessibilityService.instance != null,
+          autoMonitorEnabled = SaverPrefs.isAutoMonitorEnabled(context),
+          isVacation = SaverPrefs.isVacationMode(context)
+        )
+      ) {
+        scheduleScreenOffWatchdog(context)
+      } else {
+        cancelChecks(context)
+      }
       return
     }
     val remainingSec = evaluateNow(context)
@@ -359,10 +448,26 @@ object MonitorScheduler {
         SmartConditions.readBatterySnapshot(context).isCharging
       val needsLowBattNormal = SaverPrefs.isLowBatteryNormalEnabled(context) && !SaverPrefs.wasLowBatteryNormalSent(context)
       val needsLowBattUltra = SaverPrefs.isLowBatteryUltraEnabled(context) && !SaverPrefs.wasLowBatteryUltraSent(context)
-      if (needsLowBattNormal ||
-        needsLowBattUltra ||
-        SaverPrefs.isTempThresholdEnabled(context) ||
-        needsChargeGuard
+      val unlockActionMode = SaverPrefs.getUnlockBudgetAction(context)
+      val unlockBudgetPending = SaverPrefs.isUnlockBudgetEnabled(context) && (
+        !SaverPrefs.wasUnlock100AlertSentToday(context) ||
+          (unlockActionMode != SaverPrefs.UNLOCK_ACTION_NOTIFY_ONLY &&
+            !SaverPrefs.wasUnlockStrictActionExecutedToday(context, unlockActionMode))
+        )
+      val dailyQuestPending = !SaverPrefs.isDailyQuestCompletedToday(context)
+      val needsA11yWatchdog = MindfulPauseHelper.isEffectivelyEnabled(
+        mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(context),
+        strictUnlockOverrideActive = SaverPrefs.isUnlockStrictMindfulActiveToday(context)
+      ) || !UltraSaverAccessibilityService.isServiceEnabled(context)
+      if (shouldContinueMonitoringAfterDailyTrigger(
+          needsLowBattNormal = needsLowBattNormal,
+          needsLowBattUltra = needsLowBattUltra,
+          tempThresholdEnabled = SaverPrefs.isTempThresholdEnabled(context),
+          needsChargeGuard = needsChargeGuard,
+          unlockBudgetPending = unlockBudgetPending,
+          dailyQuestPending = dailyQuestPending,
+          needsA11yWatchdog = needsA11yWatchdog
+        )
       ) {
         scheduleNextCheck(context, 300_000L)
       } else {
@@ -400,7 +505,11 @@ object MonitorScheduler {
 
     val saverMode = SaverPrefs.getSaverMode(context)
     val lowBattUltraEnabled = SaverPrefs.isLowBatteryUltraEnabled(context)
-    val accessibilityOk = if (saverMode == 0 || saverMode == 2 || lowBattUltraEnabled) {
+    val mindfulNeedsA11y = MindfulPauseHelper.isEffectivelyEnabled(
+      mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(context),
+      strictUnlockOverrideActive = SaverPrefs.isUnlockStrictMindfulActiveToday(context)
+    )
+    val accessibilityOk = if (saverMode == 0 || saverMode == 2 || lowBattUltraEnabled || mindfulNeedsA11y) {
       UltraSaverAccessibilityService.ensureAccessibilityEnabled(context)
     } else {
       UltraSaverAccessibilityService.isServiceEnabled(context)
@@ -494,20 +603,75 @@ object MonitorScheduler {
       }
     }
 
-    // 2.3 Unlock Budget 80% / 100% notification
+    // 2.3 Unlock Budget 80% / 100% notification + configurable strict enforcement action
     if (SaverPrefs.isUnlockBudgetEnabled(context) && snapshot.unlockCount > 0) {
       val status = SmartConditions.evaluateUnlockBudget(
         snapshot.unlockCount,
         SaverPrefs.getUnlockBudgetLimit(context)
       )
-      if (status.is100Reached && !SaverPrefs.wasUnlock100AlertSentToday(context)) {
-        SaverPrefs.markUnlock100AlertSentToday(context)
-        NotificationHelper.showUnlockBudgetAlert(context, status.unlockCount, status.limit, isOver = true)
-      } else if (status.is80Reached && !status.is100Reached && !SaverPrefs.wasUnlock80AlertSentToday(context)) {
+      val actionMode = SaverPrefs.getUnlockBudgetAction(context)
+      if (status.is100Reached) {
+        if (!SaverPrefs.wasUnlock100AlertSentToday(context)) {
+          SaverPrefs.markUnlock100AlertSentToday(context)
+          NotificationHelper.showUnlockBudgetAlert(context, status.unlockCount, status.limit, isOver = true)
+        }
+        val strictAction = SmartConditions.resolveUnlockBudgetAction(
+          enabled = true,
+          status = status,
+          actionMode = actionMode,
+          alreadyTriggeredToday = SaverPrefs.wasUnlockStrictActionExecutedToday(context, actionMode),
+          isVacation = SaverPrefs.isVacationMode(context)
+        )
+        when (strictAction) {
+          SaverPrefs.UNLOCK_ACTION_NORMAL_SAVER -> {
+            val alreadyOn = UltraSaverAccessibilityService.isNormalBatterySaverActive(context) ||
+              OemBatterySaver.isUltraSaverActive(context)
+            val ok = alreadyOn || UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
+            if (ok) {
+              SaverPrefs.markUnlockStrictActionExecutedToday(context, strictAction)
+              AppLogger.log(context, "Kilit bütçesi aşıldı (${status.unlockCount}/${status.limit}): Normal Tasarruf açıldı")
+            } else {
+              AppLogger.log(context, "Kilit bütçesi aşıldı (${status.unlockCount}/${status.limit}): Normal Tasarruf açılamadı (izin eksik)")
+            }
+          }
+          SaverPrefs.UNLOCK_ACTION_ULTRA_SAVER -> {
+            if (OemBatterySaver.isUltraSaverActive(context)) {
+              SaverPrefs.markUnlockStrictActionExecutedToday(context, strictAction)
+            } else if (blockReason == null) {
+              SaverPrefs.markUnlockStrictActionExecutedToday(context, strictAction)
+              val s = AppStrings.fromContext(context)
+              AppLogger.log(context, "Kilit bütçesi aşıldı (${status.unlockCount}/${status.limit}): Ultra Mod tetikleniyor")
+              launchCountdownOrFallback(
+                context = context,
+                forceUltra = true,
+                reason = s.countdownReasonUnlockBudgetFmt(status.unlockCount, status.limit),
+                markDailyTrigger = false
+              )
+            }
+          }
+          SaverPrefs.UNLOCK_ACTION_STRICT_MINDFUL -> {
+            SaverPrefs.markUnlockStrictMindfulActiveToday(context)
+            SaverPrefs.markUnlockStrictActionExecutedToday(context, strictAction)
+            MindfulPauseHelper.clearGracePeriods(context)
+            UltraSaverAccessibilityService.ensureAccessibilityEnabled(context, forceRebindIfListed = true)
+            UltraSaverAccessibilityService.refreshServiceInfo(context)
+            AppLogger.log(context, "Kilit bütçesi aşıldı (${status.unlockCount}/${status.limit}): Sıkı Mindful Pause etkin")
+          }
+        }
+      } else if (status.is80Reached && !SaverPrefs.wasUnlock80AlertSentToday(context)) {
         SaverPrefs.markUnlock80AlertSentToday(context)
         NotificationHelper.showUnlockBudgetAlert(context, status.unlockCount, status.limit, isOver = false)
       }
     }
+
+    // 4.1 Evaluate Daily Micro-Quest in background too so Paw Points are awarded reliably
+    evaluateAndRewardDailyQuestIfNeeded(
+      context = context,
+      unlockCount = snapshot.unlockCount,
+      elapsedSeconds = todaySec,
+      targetMinutes = targetMin,
+      hasUsageAccess = hasAccess
+    )
 
     if (!charging) {
       SaverPrefs.clearChargeGuardSent(context)
@@ -545,7 +709,8 @@ object MonitorScheduler {
         launchCountdownOrFallback(
           context = context,
           forceUltra = true,
-          reason = s.countdownReasonBatteryFmt(batteryPct)
+          reason = s.countdownReasonBatteryFmt(batteryPct),
+          markDailyTrigger = false
         )
         return 60L
       }
@@ -562,8 +727,25 @@ object MonitorScheduler {
     }
 
     val needsAccessibility = saverMode == 0 || saverMode == 2
-    if ((needsAccessibility && !accessibilityOk) || triggeredToday || isSnoozed) {
+    if (triggeredToday || isSnoozed) {
       return Long.MAX_VALUE
+    }
+    if (needsAccessibility && !accessibilityOk) {
+      // Fallback: if daily target is already reached and we have WRITE_SECURE_SETTINGS,
+      // activate Normal Battery Saver rather than leaving the user completely unprotected.
+      val highTempFallback = SmartConditions.isHighTemperatureTrigger(context, battery)
+      if ((todaySec >= targetSec || highTempFallback) &&
+        blockReason == null &&
+        UltraSaverAccessibilityService.hasSecureSettingsPermission(context)
+      ) {
+        if (UltraSaverAccessibilityService.setNormalBatterySaver(context, true)) {
+          SaverPrefs.markTriggeredToday(context)
+          AppLogger.log(context, "Ultra erişilebilirlik bağlı değil — Normal Tasarruf yedek olarak açıldı")
+          UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
+          return 60L
+        }
+      }
+      return (targetSec - todaySec).coerceAtLeast(60L)
     }
 
     // Check per-app daily quota (with 80% early soft warning) for the active foreground app
@@ -577,7 +759,8 @@ object MonitorScheduler {
         launchCountdownOrFallback(
           context = context,
           forceUltra = saverMode != 1,
-          reason = s.countdownReasonAppLimitFmt(appName, appLimitMin)
+          reason = s.countdownReasonAppLimitFmt(appName, appLimitMin),
+          markDailyTrigger = false
         )
         return 60L
       } else if (SaverPrefs.isMilestoneAlertsEnabled(context) &&
@@ -603,7 +786,8 @@ object MonitorScheduler {
         launchCountdownOrFallback(
           context = context,
           forceUltra = saverMode != 1,
-          reason = s.countdownReasonAppLimitFmt(matchedGroup.name, matchedGroup.limitMinutes)
+          reason = s.countdownReasonAppLimitFmt(matchedGroup.name, matchedGroup.limitMinutes),
+          markDailyTrigger = false
         )
         return 60L
       }
@@ -629,7 +813,8 @@ object MonitorScheduler {
         launchCountdownOrFallback(
           context = context,
           forceUltra = saverMode == 2,
-          reason = reason
+          reason = reason,
+          markDailyTrigger = false
         )
       }
       return 60L
@@ -650,8 +835,9 @@ object MonitorScheduler {
     if ((todaySec >= targetSec || highTemp) && blockReason == null) {
       val s = AppStrings.fromContext(context)
       if (saverMode == 1) {
-        SaverPrefs.markTriggeredToday(context)
-        UltraSaverAccessibilityService.setNormalBatterySaver(context, true)
+        if (UltraSaverAccessibilityService.setNormalBatterySaver(context, true)) {
+          SaverPrefs.markTriggeredToday(context)
+        }
         UltraSaverWidgetProvider.updateAll(context, knownTodaySeconds = todaySec)
       } else if (saverMode == 2 && !highTemp && todaySec < targetSec + 900L) {
         if (!SaverPrefs.wasStagedNormalTriggeredToday(context)) {
@@ -667,7 +853,12 @@ object MonitorScheduler {
         } else {
           s.countdownReasonLimit
         }
-        launchCountdownOrFallback(context = context, forceUltra = saverMode == 2, reason = reason)
+        launchCountdownOrFallback(
+          context = context,
+          forceUltra = saverMode == 2,
+          reason = reason,
+          markDailyTrigger = true
+        )
       }
       return 60L
     }
@@ -679,29 +870,82 @@ object MonitorScheduler {
     return remainingSec
   }
 
-  private fun launchCountdownOrFallback(context: Context, forceUltra: Boolean, reason: String) {
+  fun evaluateAndRewardDailyQuestIfNeeded(
+    context: Context,
+    unlockCount: Int? = null,
+    elapsedSeconds: Long? = null,
+    targetMinutes: Int? = null,
+    hasUsageAccess: Boolean = UsageStatsHelper.hasUsageAccess(context)
+  ): Boolean {
+    if (SaverPrefs.isDailyQuestCompletedToday(context)) return false
+    val todayKey = SaverPrefs.todayKey(context)
+    val mindfulAvailable = MindfulPauseHelper.isEffectivelyEnabled(
+      mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(context),
+      strictUnlockOverrideActive = SaverPrefs.isUnlockStrictMindfulActiveToday(context)
+    ) && SaverPrefs.getMindfulPauseApps(context).isNotEmpty()
+    val questType = SaverPrefs.getOrAssignDailyQuestType(context, mindfulPauseAvailable = mindfulAvailable, dateKey = todayKey)
+    val snapshot = if ((unlockCount == null || elapsedSeconds == null) && hasUsageAccess) {
+      UsageStatsHelper.getTodaySnapshot(context)
+    } else {
+      null
+    }
+    val status = SamiraQuestHelper.evaluateQuest(
+      type = questType,
+      unlockCountToday = unlockCount ?: snapshot?.unlockCount ?: 0,
+      pomodoroCompletedToday = SaverPrefs.getPomodoroCompletedToday(context),
+      elapsedSeconds = elapsedSeconds ?: snapshot?.totalSeconds ?: 0L,
+      targetMinutes = targetMinutes ?: SaverPrefs.getEffectiveTargetMinutes(context),
+      mindfulStepBacksToday = SaverPrefs.getMindfulStepBacksToday(context),
+      currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+      hasUsageAccess = hasUsageAccess
+    )
+    if (status.isCompleted) {
+      val rewarded = SaverPrefs.markDailyQuestCompletedToday(context, questType.rewardPaws)
+      if (rewarded) {
+        AppLogger.log(context, "Günün Küçük Görevi tamamlandı (+${questType.rewardPaws} Pati Puanı)")
+      }
+      return rewarded
+    }
+    return false
+  }
+
+  private fun launchCountdownOrFallback(
+    context: Context,
+    forceUltra: Boolean,
+    reason: String,
+    markDailyTrigger: Boolean = true
+  ) {
     if (CountdownActivity.isActive) return
     val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
     val unlocked = km?.isKeyguardLocked != true
-    val canLaunchFromBg = unlocked && (
-      UltraSaverAccessibilityService.instance != null ||
-        Settings.canDrawOverlays(context)
-      )
-    if (canLaunchFromBg) {
+    val a11yService = UltraSaverAccessibilityService.instance
+    // Only trust direct background Activity launch from a bound AccessibilityService.
+    // On HyperOS/Android 14+, context.startActivity with SYSTEM_ALERT_WINDOW alone is silently
+    // dropped when MIUIOP(10008) is ignored — always fall back to notification + delayed alarm.
+    if (unlocked && a11yService != null) {
       val warningIntent = Intent(context, CountdownActivity::class.java).apply {
         putExtra(CountdownActivity.EXTRA_FORCE_ULTRA, forceUltra)
         putExtra(CountdownActivity.EXTRA_TRIGGER_REASON, reason)
+        putExtra(CountdownActivity.EXTRA_MARK_DAILY_TRIGGER, markDailyTrigger)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
       }
-      val launchCtx = UltraSaverAccessibilityService.instance ?: context
       try {
-        launchCtx.startActivity(warningIntent)
+        a11yService.startActivity(warningIntent)
         return
       } catch (_: Exception) {
       }
     }
-    NotificationHelper.showCountdownPrompt(context, forceUltra = forceUltra)
-    scheduleDelayedTrigger(context, SaverPrefs.getCountdownSeconds(context) * 1000L, forceUltra = forceUltra)
+    NotificationHelper.showCountdownPrompt(
+      context,
+      forceUltra = forceUltra,
+      markDailyTrigger = markDailyTrigger
+    )
+    scheduleDelayedTrigger(
+      context,
+      SaverPrefs.getCountdownSeconds(context) * 1000L,
+      forceUltra = forceUltra,
+      markDailyTrigger = markDailyTrigger
+    )
   }
 }
 
@@ -732,18 +976,23 @@ class DelayedTriggerReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
     val appCtx = context.applicationContext
     val forceUltra = intent?.getBooleanExtra("force_ultra", false) ?: false
+    val markDailyTrigger = intent?.getBooleanExtra(MonitorScheduler.EXTRA_MARK_DAILY_TRIGGER, true) ?: true
     runAsync {
       NotificationHelper.cancelCountdown(appCtx)
       if (!SaverPrefs.isAutoMonitorEnabled(appCtx)) return@runAsync
-      if (SaverPrefs.wasTriggeredToday(appCtx)) return@runAsync
+      if (markDailyTrigger && SaverPrefs.wasTriggeredToday(appCtx)) return@runAsync
       if (SaverPrefs.getSnoozedUntilMs(appCtx) > System.currentTimeMillis()) return@runAsync
       if (SmartConditions.getBlockingReason(appCtx) != null) return@runAsync
 
-      SaverPrefs.markTriggeredToday(appCtx)
-      if (forceUltra) {
+      val activated = if (forceUltra) {
         UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
       } else {
         UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
+      }
+      if (activated && markDailyTrigger) {
+        SaverPrefs.markTriggeredToday(appCtx)
+      } else if (!activated) {
+        AppLogger.log(appCtx, "Otomatik pil tasarrufu geçişi başlatılamadı (servis/izin kontrol edin)")
       }
       UltraSaverWidgetProvider.updateAll(appCtx)
     }
@@ -777,6 +1026,7 @@ class PomodoroReceiver : BroadcastReceiver() {
       val durationMin = SaverPrefs.getPomodoroDurationMinutes(appCtx)
       SaverPrefs.setPomodoroEndMs(appCtx, 0L)
       SaverPrefs.incrementPomodoroCompletedToday(appCtx)
+      MonitorScheduler.evaluateAndRewardDailyQuestIfNeeded(appCtx)
       MonitorScheduler.restorePomodoroDndIfNeeded(appCtx)
       val s = AppStrings.fromContext(appCtx)
       if (SaverPrefs.isPomodoroAutoSaverEnabled(appCtx)) {
@@ -805,6 +1055,7 @@ class PomodoroReceiver : BroadcastReceiver() {
         s.pomodoroDoneTitle,
         s.pomodoroSummaryDoneFmt(durationMin)
       )
+      UltraSaverWidgetProvider.updateAll(appCtx)
       AppLogger.log(appCtx, "Odak seansı tamamlandı ($durationMin dk)")
     }
   }

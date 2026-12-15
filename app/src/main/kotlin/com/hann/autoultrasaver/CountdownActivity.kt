@@ -1,6 +1,7 @@
 package com.hann.autoultrasaver
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -10,10 +11,16 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -75,42 +82,147 @@ import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
+internal fun applyImmersiveStickySystemBars(window: Window) {
+  try {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    controller.systemBarsBehavior =
+      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(WindowInsetsCompat.Type.systemBars())
+  } catch (_: Exception) {
+  }
+}
+
 class CountdownActivity : ComponentActivity() {
 
   companion object {
     const val EXTRA_FORCE_ULTRA = "force_ultra"
     const val EXTRA_TRIGGER_REASON = "trigger_reason"
     const val EXTRA_PREVIEW_MODE = "preview_mode"
+    const val EXTRA_MARK_DAILY_TRIGGER = "mark_daily_trigger"
 
     @Volatile
     var isActive: Boolean = false
       private set
+
+    @Volatile
+    var isEnforcementPending: Boolean = false
+      private set
+
+    @Volatile
+    var isBiometricAuthInProgress: Boolean = false
+      private set
+
+    @Volatile
+    private var pendingForceUltra: Boolean = false
+
+    @Volatile
+    private var pendingMarkDailyTrigger: Boolean = true
+
+    @Volatile
+    private var pendingTriggerReason: String = ""
+
+    @Volatile
+    var pendingCountdownEndMs: Long = 0L
+      private set
+
+    fun computeRemainingSeconds(
+      endMs: Long,
+      nowMs: Long,
+      totalSeconds: Int
+    ): Int {
+      val safeTotal = totalSeconds.coerceAtLeast(1)
+      if (endMs <= nowMs) return 0
+      return ((endMs - nowMs + 999L) / 1000L).toInt().coerceIn(0, safeTotal)
+    }
+
+    fun shouldBlockDismissal(
+      previewMode: Boolean,
+      actionHandled: Boolean,
+      biometricInProgress: Boolean
+    ): Boolean = !previewMode && !actionHandled && !biometricInProgress
+
+    fun buildReopenIntent(context: Context): Intent =
+      Intent(context, CountdownActivity::class.java).apply {
+        putExtra(EXTRA_FORCE_ULTRA, pendingForceUltra)
+        putExtra(EXTRA_TRIGGER_REASON, pendingTriggerReason)
+        putExtra(EXTRA_PREVIEW_MODE, false)
+        putExtra(EXTRA_MARK_DAILY_TRIGGER, pendingMarkDailyTrigger)
+        addFlags(
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
+      }
+
+    internal fun clearEnforcementState() {
+      isEnforcementPending = false
+      isBiometricAuthInProgress = false
+      pendingCountdownEndMs = 0L
+      UltraSaverAccessibilityService.syncTemporaryWatchAllPackages()
+    }
   }
 
   private val actionHandled = AtomicBoolean(false)
   private var toneGenerator: ToneGenerator? = null
   private val mainHandler = Handler(Looper.getMainLooper())
   private val releaseToneRunnable = Runnable { releaseToneGenerator() }
+  private val reopenCheckRunnable = Runnable {
+    if (!isActive && shouldBlockDismissal(previewModeState, actionHandled.get(), isBiometricAuthInProgress)) {
+      reopenCountdownOverlay()
+    }
+  }
   private var forceUltraState by mutableStateOf(false)
   private var previewModeState by mutableStateOf(false)
+  private var markDailyTriggerState by mutableStateOf(true)
   private var triggerReasonState by mutableStateOf("")
+  private var countdownEndMsState by mutableLongStateOf(0L)
   private var launchSeq by mutableIntStateOf(0)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     isActive = true
+    setFinishOnTouchOutside(false)
     enableEdgeToEdge()
-
-    if (SaverPrefs.isCountdownVibrateEnabled(this)) vibrateSubtle()
-    if (SaverPrefs.isCountdownSoundEnabled(this)) playSubtleTone()
+    applyImmersiveStickySystemBars(window)
 
     val appCtx = applicationContext
     val s = AppStrings.fromContext(appCtx)
+    val totalSec = SaverPrefs.getCountdownSeconds(this)
     forceUltraState = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
     previewModeState = intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false)
+    markDailyTriggerState = intent.getBooleanExtra(EXTRA_MARK_DAILY_TRIGGER, true)
     triggerReasonState = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
+
+    val now = System.currentTimeMillis()
+    val reusingActiveDeadline = !previewModeState &&
+      isEnforcementPending &&
+      pendingCountdownEndMs > now &&
+      forceUltraState == pendingForceUltra &&
+      triggerReasonState == pendingTriggerReason
+    countdownEndMsState = if (reusingActiveDeadline) {
+      pendingCountdownEndMs
+    } else {
+      now + totalSec.coerceAtLeast(1) * 1000L
+    }
+    syncEnforcementState()
+
+    if (!reusingActiveDeadline && savedInstanceState == null) {
+      if (SaverPrefs.isCountdownVibrateEnabled(this)) vibrateSubtle()
+      if (SaverPrefs.isCountdownSoundEnabled(this)) playSubtleTone()
+    }
+
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        if (previewModeState) {
+          clearEnforcementState()
+          finishAndRemoveTask()
+        } else {
+          applyImmersiveStickySystemBars(window)
+        }
+      }
+    })
     val customMessage = SaverPrefs.getCustomCountdownMessage(appCtx)
-    val totalSec = SaverPrefs.getCountdownSeconds(this)
     val snoozeMin = SaverPrefs.getSnoozeStepMinutes(this)
     val canSnooze = SaverPrefs.canSnoozeToday(this)
     val holdToSnooze = SaverPrefs.isHoldToSnooze(this)
@@ -151,42 +263,60 @@ class CountdownActivity : ComponentActivity() {
               holdToSnooze = holdToSnooze,
               focusLockMode = focusLockMode,
               focusLockPin = focusLockPin,
+              previewMode = previewMode,
+              countdownEndMs = countdownEndMsState,
               resetKey = launchSeq,
+              onResumeDeadlineFromSeconds = { sec ->
+                if (!previewMode) {
+                  val nextEnd = System.currentTimeMillis() + sec.coerceAtLeast(1) * 1000L
+                  countdownEndMsState = nextEnd
+                  pendingCountdownEndMs = nextEnd
+                }
+              },
+              onBiometricPendingChanged = { pending ->
+                isBiometricAuthInProgress = pending
+              },
             onSnooze = {
               if (previewMode) {
-                finish()
+                clearEnforcementState()
+                finishAndRemoveTask()
                 return@CountdownWarningScreen
               }
               if (!actionHandled.compareAndSet(false, true)) return@CountdownWarningScreen
               val ok = SaverPrefs.snoozeMinutes(appCtx, snoozeMin)
               if (ok) {
+                clearEnforcementState()
                 NotificationHelper.cancelCountdown(appCtx)
                 MonitorScheduler.cancelDelayedTrigger(appCtx)
                 MonitorScheduler.scheduleNextCheck(appCtx, snoozeMin * 60_000L)
                 BackgroundWork.run { UltraSaverWidgetProvider.updateAll(appCtx) }
-                finish()
+                finishAndRemoveTask()
               } else {
                 actionHandled.set(false)
               }
             },
             onTriggerNow = {
               if (previewMode) {
-                finish()
+                clearEnforcementState()
+                finishAndRemoveTask()
                 return@CountdownWarningScreen
               }
               if (!actionHandled.compareAndSet(false, true)) return@CountdownWarningScreen
+              clearEnforcementState()
               BackgroundWork.run {
                 NotificationHelper.cancelCountdown(appCtx)
                 MonitorScheduler.cancelDelayedTrigger(appCtx)
-                SaverPrefs.markTriggeredToday(appCtx)
-                if (forceUltra) {
+                val activated = if (forceUltra) {
                   UltraSaverAccessibilityService.triggerUltraBatterySaver(appCtx)
                 } else {
                   UltraSaverAccessibilityService.triggerConfiguredSaver(appCtx)
                 }
+                if (activated && markDailyTriggerState) {
+                  SaverPrefs.markTriggeredToday(appCtx)
+                }
                 UltraSaverWidgetProvider.updateAll(appCtx)
               }
-              finish()
+              finishAndRemoveTask()
             }
           )
           }
@@ -195,20 +325,79 @@ class CountdownActivity : ComponentActivity() {
     }
   }
 
+  private fun syncEnforcementState() {
+    val enforce = !previewModeState && !actionHandled.get()
+    pendingForceUltra = forceUltraState
+    pendingMarkDailyTrigger = markDailyTriggerState
+    pendingTriggerReason = triggerReasonState
+    pendingCountdownEndMs = if (enforce) countdownEndMsState else 0L
+    isEnforcementPending = enforce
+    UltraSaverAccessibilityService.syncTemporaryWatchAllPackages(applicationContext)
+  }
+
+  private fun reopenCountdownOverlay() {
+    val reopen = buildReopenIntent(applicationContext)
+    try {
+      val a11y = UltraSaverAccessibilityService.instance
+      if (a11y != null) {
+        a11y.startActivity(reopen)
+      } else {
+        startActivity(reopen)
+      }
+    } catch (_: Exception) {
+    }
+  }
+
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     val s = AppStrings.fromContext(applicationContext)
+    val isSameCountdownReopen =
+      !intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false) &&
+        isEnforcementPending &&
+        !actionHandled.get() &&
+        intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false) == forceUltraState &&
+        (intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit) == triggerReasonState
+    if (isSameCountdownReopen) {
+      applyImmersiveStickySystemBars(window)
+      return
+    }
     actionHandled.set(false)
     forceUltraState = intent.getBooleanExtra(EXTRA_FORCE_ULTRA, false)
     previewModeState = intent.getBooleanExtra(EXTRA_PREVIEW_MODE, false)
+    markDailyTriggerState = intent.getBooleanExtra(EXTRA_MARK_DAILY_TRIGGER, true)
     triggerReasonState = intent.getStringExtra(EXTRA_TRIGGER_REASON) ?: s.countdownReasonLimit
+    val totalSec = SaverPrefs.getCountdownSeconds(this)
+    countdownEndMsState = System.currentTimeMillis() + totalSec.coerceAtLeast(1) * 1000L
+    syncEnforcementState()
     launchSeq += 1
   }
 
   override fun onStart() {
     super.onStart()
     isActive = true
+  }
+
+  override fun onResume() {
+    super.onResume()
+    mainHandler.removeCallbacks(reopenCheckRunnable)
+    applyImmersiveStickySystemBars(window)
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      applyImmersiveStickySystemBars(window)
+    }
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (shouldBlockDismissal(previewModeState, actionHandled.get(), isBiometricAuthInProgress)) {
+      reopenCountdownOverlay()
+      mainHandler.removeCallbacks(reopenCheckRunnable)
+      mainHandler.postDelayed(reopenCheckRunnable, 220L)
+    }
   }
 
   override fun onStop() {
@@ -218,6 +407,10 @@ class CountdownActivity : ComponentActivity() {
 
   override fun onDestroy() {
     isActive = false
+    mainHandler.removeCallbacks(reopenCheckRunnable)
+    if (actionHandled.get() || previewModeState) {
+      clearEnforcementState()
+    }
     mainHandler.removeCallbacks(releaseToneRunnable)
     releaseToneGenerator()
     super.onDestroy()
@@ -270,24 +463,70 @@ private fun CountdownWarningScreen(
   holdToSnooze: Boolean,
   focusLockMode: Int,
   focusLockPin: String,
+  previewMode: Boolean = false,
+  countdownEndMs: Long = 0L,
   resetKey: Int = 0,
+  onResumeDeadlineFromSeconds: (Int) -> Unit = {},
+  onBiometricPendingChanged: (Boolean) -> Unit = {},
   onSnooze: () -> Unit,
   onTriggerNow: () -> Unit
 ) {
-  var secondsLeft by remember(totalSeconds, resetKey) { mutableIntStateOf(totalSeconds) }
+  var secondsLeft by remember(totalSeconds, countdownEndMs, resetKey) {
+    mutableIntStateOf(
+      if (!previewMode && countdownEndMs > 0L) {
+        CountdownActivity.computeRemainingSeconds(countdownEndMs, System.currentTimeMillis(), totalSeconds)
+      } else {
+        totalSeconds
+      }
+    )
+  }
   var showFocusChallenge by remember(resetKey) { mutableStateOf(false) }
   var isBiometricPending by remember(resetKey) { mutableStateOf(false) }
+  var pausedSecondsRef by remember(resetKey) { mutableIntStateOf(0) }
+  LaunchedEffect(isBiometricPending) {
+    onBiometricPendingChanged(isBiometricPending)
+  }
+  BackHandler(enabled = !previewMode) {
+    // Back button/gesture disabled while countdown is active
+  }
   val isAuthPaused = showFocusChallenge || isBiometricPending
   val s = LocalAppStrings.current
   val context = LocalContext.current
 
-  LaunchedEffect(isAuthPaused, resetKey) {
-    while (secondsLeft > 0 && !isAuthPaused) {
-      delay(1000L)
-      secondsLeft -= 1
+  LaunchedEffect(isAuthPaused) {
+    if (isAuthPaused) {
+      pausedSecondsRef = secondsLeft.coerceAtLeast(1)
+    } else if (pausedSecondsRef > 0) {
+      val resumeFrom = pausedSecondsRef
+      pausedSecondsRef = 0
+      onResumeDeadlineFromSeconds(resumeFrom)
     }
-    if (secondsLeft <= 0 && !isAuthPaused) {
-      onTriggerNow()
+  }
+
+  LaunchedEffect(isAuthPaused, countdownEndMs, previewMode, resetKey) {
+    if (isAuthPaused) return@LaunchedEffect
+    if (!previewMode && countdownEndMs > 0L) {
+      while (true) {
+        val left = CountdownActivity.computeRemainingSeconds(
+          endMs = countdownEndMs,
+          nowMs = System.currentTimeMillis(),
+          totalSeconds = totalSeconds
+        )
+        secondsLeft = left
+        if (left <= 0) {
+          onTriggerNow()
+          break
+        }
+        delay(250L)
+      }
+    } else {
+      while (secondsLeft > 0) {
+        delay(1000L)
+        secondsLeft -= 1
+      }
+      if (secondsLeft <= 0) {
+        onTriggerNow()
+      }
     }
   }
 
@@ -550,6 +789,56 @@ private fun CountdownWarningScreen(
           )
 
         val effectiveCanSnooze = canSnooze && focusLockMode != 3
+        if (focusLockMode == 3) {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Lock,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.error,
+                  modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                  text = s.strictLockBlockedNotice,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  textAlign = TextAlign.Center,
+                  maxLines = 2
+                )
+              }
+            }
+            Button(
+              onClick = onTriggerNow,
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = accentColor,
+                contentColor = if (isUrgent) Color.White else MaterialTheme.colorScheme.onPrimary
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+            ) {
+              Text(s.switchNowBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        } else {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -637,7 +926,6 @@ private fun CountdownWarningScreen(
             ) {
               Text(
                 text = when {
-                  focusLockMode == 3 -> s.strictLockBlockedNotice
                   effectiveCanSnooze -> s.snoozeBtnFmt(snoozeMinutes)
                   else -> s.quotaReachedBtn
                 },
@@ -657,6 +945,7 @@ private fun CountdownWarningScreen(
           ) {
             Text(s.switchNowBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
+        }
         }
       }
     }

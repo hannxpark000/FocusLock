@@ -216,8 +216,9 @@ class MainActivity : ComponentActivity() {
         ).show()
       }
       "com.hann.autoultrasaver.SHORTCUT_NOW" -> {
-        SaverPrefs.markTriggeredToday(this)
-        UltraSaverAccessibilityService.triggerConfiguredSaver(this)
+        if (UltraSaverAccessibilityService.triggerConfiguredSaver(this)) {
+          SaverPrefs.markTriggeredToday(this)
+        }
       }
       "com.hann.autoultrasaver.SHORTCUT_VACATION" -> {
         val s = AppStrings.fromContext(this)
@@ -249,6 +250,7 @@ class MainActivity : ComponentActivity() {
       val blockReason = SmartConditions.getBlockingReason(ctx, insights.foregroundPackage)
       val snoozedUntil = SaverPrefs.getSnoozedUntilMs(ctx)
       val triggeredToday = SaverPrefs.wasTriggeredToday(ctx)
+      val pomodoroEndMs = SaverPrefs.getPomodoroEndMs(ctx)
       TrackerStateHolder.update {
         it.copy(
           hasUsageAccess = hasAccess,
@@ -261,7 +263,8 @@ class MainActivity : ComponentActivity() {
           categoryTotalsToday = insights.categoryTotalsSeconds,
           blockReason = blockReason,
           snoozedUntilMs = snoozedUntil,
-          triggeredToday = triggeredToday
+          triggeredToday = triggeredToday,
+          pomodoroEndMs = pomodoroEndMs
         )
       }
     }
@@ -376,7 +379,13 @@ class MainActivity : ComponentActivity() {
       val exemptApps = SaverPrefs.getExemptApps(ctx)
       val hasAccess = UsageStatsHelper.hasUsageAccess(ctx)
       val hasSecure = UltraSaverAccessibilityService.hasSecureSettingsPermission(ctx)
-      val accessibilityOk = if (saverMode == 0 || saverMode == 2 || lowBattUltraEnabled) {
+      val unlockStrictMindfulActive = SaverPrefs.isUnlockStrictMindfulActiveToday(ctx)
+      val needsA11y = saverMode == 0 ||
+        saverMode == 2 ||
+        lowBattUltraEnabled ||
+        mindfulPauseEnabled ||
+        unlockStrictMindfulActive
+      val accessibilityOk = if (needsA11y) {
         UltraSaverAccessibilityService.ensureAccessibilityEnabled(ctx)
       } else {
         UltraSaverAccessibilityService.isServiceEnabled(ctx)
@@ -400,12 +409,35 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.showRankUpCelebration(ctx, sLoc.rankUpNotifTitle, sLoc.rankUpNotifBodyFmt(rankName, streak))
       }
 
+      MonitorScheduler.evaluateAndRewardDailyQuestIfNeeded(
+        context = ctx,
+        unlockCount = insights.unlockCount,
+        elapsedSeconds = insights.totalSeconds,
+        targetMinutes = effectiveTarget,
+        hasUsageAccess = hasAccess
+      )
+
       if (rescheduleAlarms) {
         MidnightScheduler.scheduleNextMidnight(ctx)
         MidnightScheduler.scheduleEveningSummary(ctx)
         if (autoEnabled && !vacationMode) {
           val now = System.currentTimeMillis()
+          val unlockBudgetEnabledNow = SaverPrefs.isUnlockBudgetEnabled(ctx)
+          val unlockActionModeNow = SaverPrefs.getUnlockBudgetAction(ctx)
+          val unlockBudgetPending = unlockBudgetEnabledNow && (
+            !SaverPrefs.wasUnlock100AlertSentToday(ctx) ||
+              (unlockActionModeNow != SaverPrefs.UNLOCK_ACTION_NOTIFY_ONLY &&
+                !SaverPrefs.wasUnlockStrictActionExecutedToday(ctx, unlockActionModeNow))
+            )
+          val unlockStrictReadyNow = unlockBudgetEnabledNow &&
+            hasAccess &&
+            insights.unlockCount >= SaverPrefs.getUnlockBudgetLimit(ctx) &&
+            unlockActionModeNow != SaverPrefs.UNLOCK_ACTION_NOTIFY_ONLY &&
+            !SaverPrefs.wasUnlockStrictActionExecutedToday(ctx, unlockActionModeNow)
           when {
+            unlockStrictReadyNow -> {
+              MonitorScheduler.scheduleNextCheck(ctx, 3_000L)
+            }
             snoozedUntil > now -> {
               val wakeDelay = (snoozedUntil - now).coerceIn(5_000L, 1_800_000L)
               MonitorScheduler.scheduleNextCheck(ctx, wakeDelay)
@@ -416,7 +448,21 @@ class MainActivity : ComponentActivity() {
                 SmartConditions.readBatterySnapshot(ctx).isCharging
               val needsLowBattNormal = lowBattNormalEnabled && !SaverPrefs.wasLowBatteryNormalSent(ctx)
               val needsLowBattUltra = lowBattUltraEnabled && !SaverPrefs.wasLowBatteryUltraSent(ctx)
-              if (needsLowBattNormal || needsLowBattUltra || tempThreshEnabled || needsChargeGuard) {
+              val dailyQuestPending = !SaverPrefs.isDailyQuestCompletedToday(ctx)
+              val needsA11yWatchdog = MindfulPauseHelper.isEffectivelyEnabled(
+                mindfulPauseEnabled = mindfulPauseEnabled,
+                strictUnlockOverrideActive = unlockStrictMindfulActive
+              ) || !accessibilityOk
+              if (MonitorScheduler.shouldContinueMonitoringAfterDailyTrigger(
+                  needsLowBattNormal = needsLowBattNormal,
+                  needsLowBattUltra = needsLowBattUltra,
+                  tempThresholdEnabled = tempThreshEnabled,
+                  needsChargeGuard = needsChargeGuard,
+                  unlockBudgetPending = unlockBudgetPending,
+                  dailyQuestPending = dailyQuestPending,
+                  needsA11yWatchdog = needsA11yWatchdog
+                )
+              ) {
                 MonitorScheduler.scheduleNextCheck(ctx, 300_000L)
               } else {
                 MonitorScheduler.cancelChecks(ctx)
@@ -538,6 +584,7 @@ class MainActivity : ComponentActivity() {
           calendarSelectedIds = calSelectedIds,
           calendarReminderSoundEnabled = calSoundEnabled,
           calendarReminderVibrateEnabled = calVibrateEnabled,
+          calendarReminderGeminiTtsEnabled = SaverPrefs.isCalendarReminderGeminiTtsEnabled(ctx),
           mindfulPauseEnabled = mindfulPauseEnabled,
           mindfulPauseApps = mindfulPauseApps,
           mindfulPauseSeconds = mindfulPauseSeconds,
@@ -545,6 +592,7 @@ class MainActivity : ComponentActivity() {
           calendarFocusMatchBusy = calFocusBusy,
           calendarFocusAutoDnd = calFocusDnd,
           calendarFocusAutoLock = calFocusLock,
+          calendarFocusAiClassifyEnabled = SaverPrefs.isCalendarFocusAiClassifyEnabled(ctx),
           calendarFocusActive = calFocusActive,
           calendarFocusActiveTitle = calFocusActiveTitle,
           calendarReminderTtsEnabled = calTtsEnabled,
@@ -570,6 +618,8 @@ class MainActivity : ComponentActivity() {
           sleepGateMinute = SaverPrefs.getSleepGateMinute(ctx),
           unlockBudgetEnabled = SaverPrefs.isUnlockBudgetEnabled(ctx),
           unlockBudgetLimit = SaverPrefs.getUnlockBudgetLimit(ctx),
+          unlockBudgetAction = SaverPrefs.getUnlockBudgetAction(ctx),
+          unlockStrictMindfulActiveToday = unlockStrictMindfulActive,
           reclaimedMinutesTotal = SaverPrefs.getReclaimedMinutesTotal(ctx),
           emergencyBreatherEndMs = SaverPrefs.getEmergencyBreatherEndMs(ctx),
           calendarFocusBufferMinutes = SaverPrefs.getCalendarFocusBufferMinutes(ctx),
@@ -1407,9 +1457,22 @@ private fun HomeSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(
             onClick = {
-              SaverPrefs.applyQuickProfile(context, 1, state.elapsedSeconds)
-              SaverPrefs.setUnplugBudgetBannerPct(context, 0)
-              onSettingsChanged()
+              val applyUnplug = {
+                SaverPrefs.applyQuickProfile(context, 1, state.elapsedSeconds)
+                SaverPrefs.setUnplugBudgetBannerPct(context, 0)
+                onSettingsChanged()
+              }
+              if (FocusLockGuard.isWidgetActionBlocked(
+                  focusLockMode = state.focusLockMode,
+                  action = NotificationHelper.ACTION_APPLY_UNPLUG_FOCUS,
+                  currentTargetMinutes = state.targetMinutes,
+                  newTargetMinutes = SmartConditions.quickProfileTargetMinutes(1)
+                )
+              ) {
+                onRequireFocusUnlock(applyUnplug)
+              } else {
+                applyUnplug()
+              }
             },
             shape = RoundedCornerShape(10.dp)
           ) { Text(s.unplugBudgetApplyBtn) }
@@ -1770,6 +1833,7 @@ private fun HomeSection(
 
   // Dedicated Streak & Mascot Sanctuary Card
   val rankCard: @Composable () -> Unit = {
+    var showAiCoachDialog by remember { mutableStateOf(false) }
     val currentRank = StreakRankHelper.currentTier(state.streakDays)
     val nextRank = StreakRankHelper.nextTier(state.streakDays)
     val rankFrac = StreakRankHelper.progressToNext(state.streakDays)
@@ -1863,6 +1927,16 @@ private fun HomeSection(
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.weight(1f).padding(end = 6.dp)
+                )
+                Text(
+                  text = s.aiCoachBtn,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = primaryColor,
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { showAiCoachDialog = true }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
                 Text(
                   text = s.shareCardBtn,
@@ -1992,17 +2066,88 @@ private fun HomeSection(
         onDismiss = { showRankDialog = false }
       )
     }
+    if (showAiCoachDialog) {
+      val todayFocusScore = StreakRankHelper.computeFocusScore(
+        elapsedSeconds = state.elapsedSeconds,
+        targetSeconds = state.effectiveTargetMinutes.coerceAtLeast(1) * 60L,
+        unlockCount = state.unlockCountToday,
+        avgSessionMinutes = state.avgSessionMinutes,
+        streakDays = state.streakDays
+      )
+      val weekAvgMin = if (state.weeklyHistory.isNotEmpty()) {
+        (state.weeklyHistory.map { it.seconds }.average() / 60.0).toInt()
+      } else {
+        (state.elapsedSeconds / 60L).toInt()
+      }
+      val peakHour = state.hourlyBlocksToday
+        .withIndex()
+        .maxByOrNull { it.value }
+        ?.takeIf { it.value > 0 }
+        ?.index
+      val snapshot = FocusCoachSnapshot(
+        todaySeconds = state.elapsedSeconds,
+        targetMinutes = state.effectiveTargetMinutes,
+        unlockCountToday = state.unlockCountToday,
+        streakDays = state.streakDays,
+        focusScore = todayFocusScore,
+        weekAvgMinutes = weekAvgMin,
+        peakHour = peakHour,
+        topApps = state.topAppsToday.take(5).map { it.appName to (it.seconds / 60L).toInt() },
+        catName = state.catName
+      )
+      GeminiFocusCoachDialog(
+        snapshot = snapshot,
+        onApplyTargetMinutes = { suggestedMin ->
+          if (suggestedMin > state.targetMinutes) {
+            onRequireFocusUnlock {
+              SaverPrefs.setTargetMinutes(context, suggestedMin, state.elapsedSeconds)
+              onSettingsChanged()
+              Toast.makeText(context, s.aiCoachAppliedToastFmt(suggestedMin), Toast.LENGTH_SHORT).show()
+            }
+          } else {
+            SaverPrefs.setTargetMinutes(context, suggestedMin, state.elapsedSeconds)
+            onSettingsChanged()
+            Toast.makeText(context, s.aiCoachAppliedToastFmt(suggestedMin), Toast.LENGTH_SHORT).show()
+          }
+        },
+        onDismiss = { showAiCoachDialog = false }
+      )
+    }
 
     // 4.1 Samira Daily Micro-Quest + 2.4 Reclaimed Time Piggy Bank + 2.3 Unlock Budget + 2.5 Emergency Breather
-    val todayDateKey = remember { SaverPrefs.todayKey(context) }
-    val questType = remember(todayDateKey) { SamiraQuestHelper.questForDateKey(todayDateKey) }
+    val questLifecycleActive = rememberIsLifecycleActive()
+    var questClockTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(questLifecycleActive) {
+      if (!questLifecycleActive) return@LaunchedEffect
+      while (true) {
+        delay(30_000L)
+        questClockTick += 1
+      }
+    }
+    val todayDateKey = remember(state.elapsedSeconds, state.hasInitialSync, state.dailyQuestCompletedToday, questClockTick) {
+      SaverPrefs.todayKey(context)
+    }
+    val mindfulPauseAvailable = remember(state.mindfulPauseEnabled, state.unlockStrictMindfulActiveToday, state.mindfulPauseApps) {
+      MindfulPauseHelper.isEffectivelyEnabled(
+        mindfulPauseEnabled = state.mindfulPauseEnabled,
+        strictUnlockOverrideActive = state.unlockStrictMindfulActiveToday
+      ) && state.mindfulPauseApps.isNotEmpty()
+    }
+    val questType = remember(todayDateKey, mindfulPauseAvailable, state.dailyQuestCompletedToday) {
+      SaverPrefs.getOrAssignDailyQuestType(context, mindfulPauseAvailable = mindfulPauseAvailable, dateKey = todayDateKey)
+    }
+    val currentHourNow = remember(state.elapsedSeconds, state.unlockCountToday, state.hasInitialSync, questClockTick) {
+      java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    }
     val questStatus = remember(
       questType,
       state.unlockCountToday,
       state.pomodoroCompletedToday,
       state.elapsedSeconds,
       state.effectiveTargetMinutes,
-      state.mindfulStepBacksToday
+      state.mindfulStepBacksToday,
+      currentHourNow,
+      state.hasUsageAccess
     ) {
       SamiraQuestHelper.evaluateQuest(
         type = questType,
@@ -2010,11 +2155,13 @@ private fun HomeSection(
         pomodoroCompletedToday = state.pomodoroCompletedToday,
         elapsedSeconds = state.elapsedSeconds,
         targetMinutes = state.effectiveTargetMinutes,
-        mindfulStepBacksToday = state.mindfulStepBacksToday
+        mindfulStepBacksToday = state.mindfulStepBacksToday,
+        currentHour = currentHourNow,
+        hasUsageAccess = state.hasUsageAccess
       )
     }
-    LaunchedEffect(questStatus.isCompleted, state.dailyQuestCompletedToday) {
-      if (questStatus.isCompleted && !state.dailyQuestCompletedToday) {
+    LaunchedEffect(state.hasInitialSync, questType, questStatus.isCompleted, state.dailyQuestCompletedToday) {
+      if (state.hasInitialSync && questStatus.isCompleted && !state.dailyQuestCompletedToday) {
         SaverPrefs.markDailyQuestCompletedToday(context, questType.rewardPaws)
       }
     }
@@ -2024,40 +2171,84 @@ private fun HomeSection(
       DailyMicroQuestType.UNDER_TARGET_BUDGET -> s.dailyQuestUnderTargetFmt(questStatus.progressCurrent, questStatus.progressTarget)
       DailyMicroQuestType.MINDFUL_STEP_BACK -> s.dailyQuestStepBackFmt(questStatus.progressCurrent, questStatus.progressTarget)
     }
+    val questDoneDisplay = questStatus.isCompleted || (state.dailyQuestCompletedToday && !questStatus.isFailed)
+    val questProgressFraction = if (questDoneDisplay) {
+      1f
+    } else {
+      (questStatus.progressCurrent.toFloat() / questStatus.progressTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    }
+    val questAccentColor = when {
+      questDoneDisplay -> primaryColor
+      questStatus.isFailed -> overLimitColor
+      else -> primaryColor
+    }
     Surface(
       shape = RoundedCornerShape(14.dp),
-      color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+      color = when {
+        questStatus.isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+        questDoneDisplay -> primaryColor.copy(alpha = 0.10f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+      },
       modifier = Modifier.fillMaxWidth()
     ) {
-      Row(
+      Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = "🎯 ${s.dailyQuestTitle}",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
-          )
-          Text(
-            text = if (state.dailyQuestCompletedToday || questStatus.isCompleted) s.dailyQuestCompleted else questDesc,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (state.dailyQuestCompletedToday || questStatus.isCompleted) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
-          )
-        }
-        Surface(
-          shape = RoundedCornerShape(999.dp),
-          color = primaryColor.copy(alpha = 0.14f)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Text(
-            text = "${state.pawPoints} 🐾",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = primaryColor,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-          )
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "🎯 ${s.dailyQuestTitle}",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold
+            )
+            Text(
+              text = questDesc,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val statusLine = when {
+              questDoneDisplay -> s.dailyQuestCompleted
+              questStatus.isFailed -> s.dailyQuestFailed
+              questStatus.requiresCheckpoint -> s.dailyQuestCheckpointHintFmt(SamiraQuestHelper.QUEST_CHECKPOINT_HOUR)
+              else -> null
+            }
+            if (statusLine != null) {
+              Text(
+                text = statusLine,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (questDoneDisplay || questStatus.isFailed) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                  questDoneDisplay -> primaryColor
+                  questStatus.isFailed -> overLimitColor
+                  else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                }
+              )
+            }
+          }
+          Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = primaryColor.copy(alpha = 0.14f)
+          ) {
+            Text(
+              text = "${state.pawPoints} 🐾",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = primaryColor,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+          }
         }
+        LinearProgressIndicator(
+          progress = { questProgressFraction },
+          color = questAccentColor,
+          trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+          modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp))
+        )
       }
     }
 
@@ -2239,9 +2430,28 @@ private fun HomeSection(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       Text(s.modeOnLimitTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CompactChoiceChip(label = s.ultraModeChip, selected = state.saverMode == 0, onClick = { SaverPrefs.setSaverMode(context, 0); onSettingsChanged() }, modifier = Modifier.weight(1f))
-        CompactChoiceChip(label = s.normalSaverChip, selected = state.saverMode == 1, onClick = { SaverPrefs.setSaverMode(context, 1); onSettingsChanged() }, modifier = Modifier.weight(1.35f))
-        CompactChoiceChip(label = s.stagedModeChip, selected = state.saverMode == 2, onClick = { SaverPrefs.setSaverMode(context, 2); onSettingsChanged() }, modifier = Modifier.weight(1f))
+        listOf(
+          Triple(0, s.ultraModeChip, 1f),
+          Triple(1, s.normalSaverChip, 1.35f),
+          Triple(2, s.stagedModeChip, 1f)
+        ).forEach { (modeId, chipLabel, chipWeight) ->
+          CompactChoiceChip(
+            label = chipLabel,
+            selected = state.saverMode == modeId,
+            onClick = {
+              val applyMode = {
+                SaverPrefs.setSaverMode(context, modeId)
+                onSettingsChanged()
+              }
+              if (FocusLockGuard.requiresUnlockForSaverModeChange(state.focusLockMode, state.saverMode, modeId)) {
+                onRequireFocusUnlock(applyMode)
+              } else {
+                applyMode()
+              }
+            },
+            modifier = Modifier.weight(chipWeight)
+          )
+        }
       }
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -2249,10 +2459,10 @@ private fun HomeSection(
       Text(s.quickProfilesTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(
-          Triple(0, s.profileNormal, 60),
-          Triple(1, s.profileFocus, 30),
-          Triple(2, s.profileTravel, 120)
-        ).forEach { (pid, plabel, profileMin) ->
+          Pair(0, s.profileNormal),
+          Pair(1, s.profileFocus),
+          Pair(2, s.profileTravel)
+        ).forEach { (pid, plabel) ->
           OutlinedButton(
             onClick = {
               val applyAction = {
@@ -2260,7 +2470,13 @@ private fun HomeSection(
                 onSettingsChanged()
                 Toast.makeText(context, s.profileAppliedFmt(plabel), Toast.LENGTH_SHORT).show()
               }
-              if (profileMin > state.targetMinutes) {
+              if (FocusLockGuard.requiresUnlockForQuickProfile(
+                  focusLockMode = state.focusLockMode,
+                  currentTargetMinutes = state.targetMinutes,
+                  currentSaverMode = state.saverMode,
+                  profileId = pid
+                )
+              ) {
                 onRequireFocusUnlock(applyAction)
               } else {
                 applyAction()
@@ -2291,7 +2507,17 @@ private fun HomeSection(
                     onSettingsChanged()
                     Toast.makeText(context, s.profileAppliedFmt(cp.name), Toast.LENGTH_SHORT).show()
                   }
-                  if (cp.targetMinutes > state.targetMinutes) {
+                  if (FocusLockGuard.requiresUnlockForCustomProfile(
+                      focusLockMode = state.focusLockMode,
+                      currentTargetMinutes = state.targetMinutes,
+                      currentSaverMode = state.saverMode,
+                      newTargetMinutes = cp.targetMinutes,
+                      newSaverMode = cp.saverMode,
+                      pauseCharging = cp.pauseCharging,
+                      pauseCallNav = cp.pauseCallNav,
+                      pauseBt = cp.pauseBt
+                    )
+                  ) {
                     onRequireFocusUnlock(applyCustom)
                   } else {
                     applyCustom()
@@ -2315,8 +2541,15 @@ private fun HomeSection(
                 modifier = Modifier
                   .clip(CircleShape)
                   .clickable {
-                    SaverPrefs.deleteCustomProfile(context, cp.name)
-                    onSettingsChanged()
+                    val deleteAction = {
+                      SaverPrefs.deleteCustomProfile(context, cp.name)
+                      onSettingsChanged()
+                    }
+                    if (FocusLockGuard.requiresUnlockForCustomProfileManage(state.focusLockMode)) {
+                      onRequireFocusUnlock(deleteAction)
+                    } else {
+                      deleteAction()
+                    }
                   }
                   .padding(horizontal = 4.dp)
               )
@@ -2324,7 +2557,13 @@ private fun HomeSection(
           }
         }
         OutlinedButton(
-          onClick = { showSaveCustomProfile = true },
+          onClick = {
+            if (FocusLockGuard.requiresUnlockForCustomProfileManage(state.focusLockMode)) {
+              onRequireFocusUnlock { showSaveCustomProfile = true }
+            } else {
+              showSaveCustomProfile = true
+            }
+          },
           shape = RoundedCornerShape(10.dp),
           contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) { Text(s.saveCustomProfileBtn, maxLines = 1) }
@@ -2387,8 +2626,18 @@ private fun HomeSection(
           SaverPrefs.setPomodoroAutoDndEnabled(context, enabled)
         }
       },
-      onStart = { mins -> MonitorScheduler.startPomodoro(context, mins) },
-      onCancel = { MonitorScheduler.cancelPomodoro(context) }
+      onStart = { mins ->
+        MonitorScheduler.startPomodoro(context, mins)
+        BackgroundWork.run {
+          UltraSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
+        }
+      },
+      onCancel = {
+        MonitorScheduler.cancelPomodoro(context)
+        BackgroundWork.run {
+          UltraSaverWidgetProvider.updateAll(context.applicationContext, knownTodaySeconds = state.elapsedSeconds)
+        }
+      }
     )
   }
 
@@ -2431,6 +2680,13 @@ private fun HomeSection(
       )
     }
   }
+  val showPomodoroCard = SaverPrefs.shouldShowPomodoroCardOnHome(
+    showHomePomodoroCard = state.showHomePomodoroCard,
+    pomodoroEndMs = state.pomodoroEndMs
+  )
+  val normalizedCardOrder = remember(state.homeCardOrder) {
+    SaverPrefs.normalizeHomeCardOrder(state.homeCardOrder)
+  }
   BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
     val isTabletWide = maxWidth >= 600.dp
     if (isTabletWide) {
@@ -2438,7 +2694,7 @@ private fun HomeSection(
         calendarFocusBanner()
         if (state.minimalistFocusView) {
           minimalistExitPill()
-          if (state.showHomePomodoroCard) {
+          if (showPomodoroCard) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
               Box(modifier = Modifier.weight(1f)) { heroCard() }
               Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
@@ -2452,7 +2708,7 @@ private fun HomeSection(
             Box(modifier = Modifier.weight(1f)) { rankCard() }
           }
           when {
-            state.showHomeStatsCard && state.showHomePomodoroCard -> {
+            state.showHomeStatsCard && showPomodoroCard -> {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(modifier = Modifier.weight(1f)) { limitCard() }
                 Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
@@ -2463,7 +2719,7 @@ private fun HomeSection(
               limitCard()
               statsCard()
             }
-            state.showHomePomodoroCard -> {
+            showPomodoroCard -> {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(modifier = Modifier.weight(1f)) { limitCard() }
                 Box(modifier = Modifier.weight(1f)) { pomodoroCard() }
@@ -2479,17 +2735,17 @@ private fun HomeSection(
         if (state.minimalistFocusView) {
           minimalistExitPill()
           heroCard()
-          if (state.showHomePomodoroCard) pomodoroCard()
+          if (showPomodoroCard) pomodoroCard()
         } else {
-          state.homeCardOrder.forEach { cardKey ->
+          normalizedCardOrder.forEach { cardKey ->
             when (cardKey) {
-              "hero" -> heroCard()
-              "quick_actions" -> {
+              SaverPrefs.HOME_CARD_HERO -> heroCard()
+              SaverPrefs.HOME_CARD_QUICK_ACTIONS -> {
                 rankCard()
                 limitCard()
               }
-              "stats" -> if (state.showHomeStatsCard) statsCard()
-              "calendar" -> if (state.showHomePomodoroCard) pomodoroCard()
+              SaverPrefs.HOME_CARD_POMODORO, "calendar" -> if (showPomodoroCard) pomodoroCard()
+              SaverPrefs.HOME_CARD_STATS -> if (state.showHomeStatsCard) statsCard()
             }
           }
         }
@@ -2812,9 +3068,13 @@ private fun ConditionsSection(
       fun selectFocusLock(targetMode: Int) {
         if (targetMode == state.focusLockMode) return
         if (state.focusLockMode != 0) {
-          onRequireFocusUnlock { SaverPrefs.setFocusLockMode(context, targetMode) }
+          onRequireFocusUnlock {
+            SaverPrefs.setFocusLockMode(context, targetMode)
+            onSettingsChanged()
+          }
         } else {
           SaverPrefs.setFocusLockMode(context, targetMode)
+          onSettingsChanged()
         }
       }
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3070,6 +3330,75 @@ private fun ConditionsSection(
             )
           }
         }
+        Text(
+          text = s.unlockBudgetActionTitle,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactChoiceChip(
+              label = s.unlockBudgetActionNotify,
+              selected = state.unlockBudgetAction == SaverPrefs.UNLOCK_ACTION_NOTIFY_ONLY,
+              onClick = {
+                SaverPrefs.setUnlockBudgetAction(context, SaverPrefs.UNLOCK_ACTION_NOTIFY_ONLY)
+                onSettingsChanged()
+              },
+              modifier = Modifier.weight(1f)
+            )
+            CompactChoiceChip(
+              label = s.unlockBudgetActionNormal,
+              selected = state.unlockBudgetAction == SaverPrefs.UNLOCK_ACTION_NORMAL_SAVER,
+              onClick = {
+                SaverPrefs.setUnlockBudgetAction(context, SaverPrefs.UNLOCK_ACTION_NORMAL_SAVER)
+                onSettingsChanged()
+              },
+              modifier = Modifier.weight(1f)
+            )
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CompactChoiceChip(
+              label = s.unlockBudgetActionUltra,
+              selected = state.unlockBudgetAction == SaverPrefs.UNLOCK_ACTION_ULTRA_SAVER,
+              onClick = {
+                SaverPrefs.setUnlockBudgetAction(context, SaverPrefs.UNLOCK_ACTION_ULTRA_SAVER)
+                onSettingsChanged()
+              },
+              modifier = Modifier.weight(1f)
+            )
+            CompactChoiceChip(
+              label = s.unlockBudgetActionStrictMindful,
+              selected = state.unlockBudgetAction == SaverPrefs.UNLOCK_ACTION_STRICT_MINDFUL,
+              onClick = {
+                SaverPrefs.setUnlockBudgetAction(context, SaverPrefs.UNLOCK_ACTION_STRICT_MINDFUL)
+                onSettingsChanged()
+              },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+        if (state.unlockBudgetAction == SaverPrefs.UNLOCK_ACTION_STRICT_MINDFUL && state.mindfulPauseApps.isEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().clickable { showMindfulPausePicker = true },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Text(
+              text = s.unlockBudgetStrictNeedAppsHint,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            FilledTonalButton(
+              onClick = { showMindfulPausePicker = true },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+              Text(s.choose)
+            }
+          }
+        }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       var showGroupLimitsDialog by remember { mutableStateOf(false) }
@@ -3219,6 +3548,8 @@ private fun ScheduleSection(
     matchesSearch(s.calRemSoundTitle, sq) ||
     matchesSearch(s.calRemVibrateTitle, sq) ||
     matchesSearch(s.calRemTtsTitle, sq) ||
+    matchesSearch(s.calRemGeminiTtsTitle, sq) ||
+    matchesSearch(s.calFocusAiTitle, sq) ||
     matchesSearch(s.calRemTtsSub, sq) ||
     matchesSearch(s.calRemPreviewBtn, sq) ||
     matchesSearch(s.calFocusAutoTitle, sq) ||
@@ -3715,6 +4046,14 @@ private fun ScheduleSection(
         SettingToggleRow(s.calRemTtsTitle, s.calRemTtsSub, state.calendarReminderTtsEnabled) {
           SaverPrefs.setCalendarReminderTtsEnabled(context, it)
         }
+        if (state.calendarReminderTtsEnabled) {
+          SettingToggleRow(s.calRemGeminiTtsTitle, s.calRemGeminiTtsSub, state.calendarReminderGeminiTtsEnabled) { enabled ->
+            SaverPrefs.setCalendarReminderGeminiTtsEnabled(context, enabled)
+            if (enabled && SaverPrefs.getGeminiApiKey(context).isBlank()) {
+              Toast.makeText(context, s.geminiNeedsKeyToast, Toast.LENGTH_LONG).show()
+            }
+          }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         SettingToggleRow(
           title = s.calFocusAutoTitle,
@@ -3733,6 +4072,13 @@ private fun ScheduleSection(
         if (state.calendarFocusAutoEnabled) {
           SettingToggleRow(s.calFocusMatchBusyTitle, s.calFocusMatchBusySub, state.calendarFocusMatchBusy) {
             SaverPrefs.setCalendarFocusMatchBusy(context, it)
+            BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
+          }
+          SettingToggleRow(s.calFocusAiTitle, s.calFocusAiSub, state.calendarFocusAiClassifyEnabled) { enabled ->
+            SaverPrefs.setCalendarFocusAiClassifyEnabled(context, enabled)
+            if (enabled && SaverPrefs.getGeminiApiKey(context).isBlank()) {
+              Toast.makeText(context, s.geminiNeedsKeyToast, Toast.LENGTH_LONG).show()
+            }
             BackgroundWork.run { CalendarFocusHelper.evaluateAndSchedule(context.applicationContext) }
           }
           SettingToggleRow(s.calFocusAutoDndTitle, "", state.calendarFocusAutoDnd) { enabled ->

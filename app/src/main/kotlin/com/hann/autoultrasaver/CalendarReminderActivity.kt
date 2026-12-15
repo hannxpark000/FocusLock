@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -14,6 +15,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -70,6 +73,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
+import java.io.File
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -80,15 +84,33 @@ class CalendarReminderActivity : ComponentActivity() {
     const val EXTRA_PREVIEW_MODE = "cal_preview_mode"
     private const val SOUND_VIBRATE_TIMEOUT_MS = 25_000L
     private const val AUTO_CLOSE_TIMEOUT_MS = 90_000L
+    private const val TTS_UTTERANCE_ID = "cal_rem_tts"
   }
 
   private val actionHandled = AtomicBoolean(false)
   private val mainHandler = Handler(Looper.getMainLooper())
   private var activeRingtone: Ringtone? = null
+  private var geminiMediaPlayer: MediaPlayer? = null
+  private var geminiTtsFile: File? = null
+  private var geminiTtsReadyFile: File? = null
+  private var geminiTtsFetchFinished = false
+  private var useGeminiTtsForSession = false
   private var ttsEngine: TextToSpeech? = null
   private var reminderState by mutableStateOf<ScheduledCalendarReminder?>(null)
   private var previewModeState by mutableStateOf(false)
+  private var alertsStopped = false
+  private var alertSessionId = 0L
+  private var soundEnabledForSession = false
+  private var ttsReady = false
+  private var ttsDelayElapsed = false
+  private var ttsSpokenForSession = false
+  private var alarmResumedAfterTts = false
+  private var pendingTtsText: String = ""
+  private var alertStartedAtMs: Long = 0L
+  private var alertTimeoutAtMs: Long = 0L
   private val stopAlertRunnable = Runnable { stopAlerts() }
+  private var pendingSpeakDelayRunnable: Runnable? = null
+  private var pendingResumeFallbackRunnable: Runnable? = null
   private val autoCloseRunnable = Runnable {
     stopAlerts()
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -124,14 +146,31 @@ class CalendarReminderActivity : ComponentActivity() {
   private fun startAlertsAndTimers(appCtx: Context) {
     stopAlerts()
     mainHandler.removeCallbacks(autoCloseRunnable)
-    if (SaverPrefs.isCalendarReminderVibrateEnabled(appCtx)) {
+    val sessionId = ++alertSessionId
+    alertsStopped = false
+    ttsReady = false
+    ttsDelayElapsed = false
+    ttsSpokenForSession = false
+    alarmResumedAfterTts = false
+    alertStartedAtMs = System.currentTimeMillis()
+    alertTimeoutAtMs = alertStartedAtMs + SOUND_VIBRATE_TIMEOUT_MS
+
+    val vibrateEnabled = SaverPrefs.isCalendarReminderVibrateEnabled(appCtx)
+    val soundEnabled = SaverPrefs.isCalendarReminderSoundEnabled(appCtx)
+    val ttsEnabled = SaverPrefs.isCalendarReminderTtsEnabled(appCtx)
+
+    if (vibrateEnabled) {
       startGentleVibration()
     }
-    if (SaverPrefs.isCalendarReminderSoundEnabled(appCtx)) {
+    val soundActuallyStarted = if (soundEnabled) {
       startGentleSound()
+    } else {
+      false
     }
-    if (SaverPrefs.isCalendarReminderTtsEnabled(appCtx)) {
-      startTtsAnnouncement(appCtx)
+    soundEnabledForSession = soundActuallyStarted
+    if (ttsEnabled) {
+      val ttsDelayMs = CalendarReminderTtsTiming.computeTtsDelayMs(soundActuallyStarted, ttsEnabled)
+      prepareTtsAnnouncement(appCtx, ttsDelayMs, sessionId)
     }
     mainHandler.postDelayed(stopAlertRunnable, SOUND_VIBRATE_TIMEOUT_MS)
     mainHandler.postDelayed(autoCloseRunnable, AUTO_CLOSE_TIMEOUT_MS)
@@ -225,22 +264,36 @@ class CalendarReminderActivity : ComponentActivity() {
     startAlertsAndTimers(appCtx)
   }
 
-  private fun startGentleSound() {
-    try {
+  private fun startGentleSound(): Boolean {
+    return try {
+      stopRingtoneOnly()
       val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-      if (am?.ringerMode == AudioManager.RINGER_MODE_SILENT) return
+      if (am?.ringerMode == AudioManager.RINGER_MODE_SILENT) return false
       val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        ?: return
-      val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return
+        ?: return false
+      val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return false
       ringtone.audioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        ringtone.isLooping = true
+      }
       ringtone.play()
       activeRingtone = ringtone
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun stopRingtoneOnly() {
+    try {
+      activeRingtone?.stop()
     } catch (_: Exception) {
     }
+    activeRingtone = null
   }
 
   private fun startGentleVibration() {
@@ -259,47 +312,260 @@ class CalendarReminderActivity : ComponentActivity() {
     }
   }
 
-  private fun startTtsAnnouncement(appCtx: Context) {
+  private fun prepareTtsAnnouncement(appCtx: Context, delayMs: Long, sessionId: Long) {
     val reminder = reminderState ?: return
     val s = AppStrings.fromContext(appCtx)
     val locale = Locale.forLanguageTag(s.localeTag)
-    val textToSpeak = buildString {
+    pendingTtsText = buildString {
       append(reminder.title)
       if (reminder.location.isNotBlank()) {
         append(". ")
         append(reminder.location)
       }
     }
+    geminiTtsReadyFile = null
+    val geminiKey = SaverPrefs.getGeminiApiKey(appCtx)
+    useGeminiTtsForSession = SaverPrefs.isCalendarReminderGeminiTtsEnabled(appCtx) && geminiKey.isNotBlank()
+    geminiTtsFetchFinished = !useGeminiTtsForSession
+    if (useGeminiTtsForSession && pendingTtsText.isNotBlank()) {
+      val textToSynthesize = pendingTtsText
+      val targetCacheDir = appCtx.cacheDir
+      BackgroundWork.run {
+        val wavBytes = GeminiMediaDecisionHelper.synthesizeWavBytes(
+          apiKey = geminiKey,
+          text = textToSynthesize
+        )
+        val readyFile = if (wavBytes != null) {
+          try {
+            File(targetCacheDir, "gemini_tts_$sessionId.wav").apply { writeBytes(wavBytes) }
+          } catch (_: Exception) {
+            null
+          }
+        } else null
+        mainHandler.post {
+          if (sessionId != alertSessionId || alertsStopped || actionHandled.get()) {
+            try { readyFile?.delete() } catch (_: Exception) {}
+            return@post
+          }
+          geminiTtsReadyFile = readyFile
+          geminiTtsFetchFinished = true
+          maybeSpeakPendingTts(sessionId)
+        }
+      }
+    }
+    pendingSpeakDelayRunnable?.let { mainHandler.removeCallbacks(it) }
+    if (delayMs > 0L) {
+      ttsDelayElapsed = false
+      val runnable = Runnable {
+        if (sessionId != alertSessionId) return@Runnable
+        ttsDelayElapsed = true
+        maybeSpeakPendingTts(sessionId)
+      }
+      pendingSpeakDelayRunnable = runnable
+      mainHandler.postDelayed(runnable, delayMs)
+    } else {
+      pendingSpeakDelayRunnable = null
+      ttsDelayElapsed = true
+    }
     try {
       ttsEngine?.stop()
       ttsEngine?.shutdown()
-      ttsEngine = TextToSpeech(appCtx) { status ->
-        if (status == TextToSpeech.SUCCESS) {
-          val engine = ttsEngine ?: return@TextToSpeech
-          val res = engine.setLanguage(locale)
-          if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            engine.language = Locale.getDefault()
+      var createdEngine: TextToSpeech? = null
+      createdEngine = TextToSpeech(appCtx) { status ->
+        mainHandler.post {
+          if (sessionId != alertSessionId || alertsStopped || actionHandled.get()) {
+            try { createdEngine?.shutdown() } catch (_: Exception) {}
+            return@post
           }
-          engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, "cal_rem_tts")
+          if (status == TextToSpeech.SUCCESS) {
+            val engine = ttsEngine ?: return@post
+            val res = engine.setLanguage(locale)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+              engine.language = Locale.getDefault()
+            }
+            engine.setAudioAttributes(
+              AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            )
+            val expectedUtteranceId = "${TTS_UTTERANCE_ID}_$sessionId"
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+              override fun onStart(utteranceId: String?) = Unit
+              override fun onDone(utteranceId: String?) {
+                if (utteranceId == null || utteranceId == expectedUtteranceId) {
+                  mainHandler.post { resumeAlarmAfterTtsIfAllowed(sessionId, "onDone") }
+                }
+              }
+              override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                if (utteranceId == null || utteranceId == expectedUtteranceId) {
+                  mainHandler.post { resumeAlarmAfterTtsIfAllowed(sessionId, "onStop") }
+                }
+              }
+              @Deprecated("Deprecated in Java")
+              override fun onError(utteranceId: String?) {
+                if (utteranceId == null || utteranceId == expectedUtteranceId) {
+                  mainHandler.post { resumeAlarmAfterTtsIfAllowed(sessionId, "onError") }
+                }
+              }
+              override fun onError(utteranceId: String?, errorCode: Int) {
+                if (utteranceId == null || utteranceId == expectedUtteranceId) {
+                  mainHandler.post { resumeAlarmAfterTtsIfAllowed(sessionId, "onError:$errorCode") }
+                }
+              }
+            })
+            ttsReady = true
+            maybeSpeakPendingTts(sessionId)
+          }
         }
       }
+      ttsEngine = createdEngine
     } catch (_: Exception) {
     }
   }
 
+  private fun maybeSpeakPendingTts(sessionId: Long) {
+    if (sessionId != alertSessionId || alertsStopped || actionHandled.get() || ttsSpokenForSession) return
+    if (!ttsDelayElapsed) return
+    if (pendingTtsText.isBlank()) return
+
+    // If Gemini 3.8 TTS is active for this session, wait for its prefetch before falling back to system TTS
+    if (useGeminiTtsForSession && !geminiTtsFetchFinished) return
+
+    val readyFile = geminiTtsReadyFile
+    if (useGeminiTtsForSession && readyFile != null && readyFile.exists()) {
+      if (playGeminiWavAnnouncement(sessionId, readyFile)) {
+        ttsSpokenForSession = true
+        return
+      }
+    }
+
+    if (!ttsReady) return
+    val engine = ttsEngine ?: return
+    ttsSpokenForSession = true
+    val elapsedMs = System.currentTimeMillis() - alertStartedAtMs
+    if (soundEnabledForSession) {
+      // Pause alarm sound cleanly right at +3s so the spoken reminder title is crystal clear
+      stopRingtoneOnly()
+      Log.i("OtoUltra", "CalendarReminderTTS: paused alarm at +${elapsedMs}ms, speaking '$pendingTtsText'")
+      pendingResumeFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+      val fallback = Runnable { resumeAlarmAfterTtsIfAllowed(sessionId, "fallback_timeout") }
+      pendingResumeFallbackRunnable = fallback
+      mainHandler.postDelayed(fallback, CalendarReminderTtsTiming.TTS_RESUME_FALLBACK_MS)
+    } else {
+      Log.i("OtoUltra", "CalendarReminderTTS: speaking immediately (+${elapsedMs}ms) '$pendingTtsText'")
+    }
+    try {
+      val utteranceId = "${TTS_UTTERANCE_ID}_$sessionId"
+      val result = engine.speak(pendingTtsText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+      if (result != TextToSpeech.SUCCESS) {
+        resumeAlarmAfterTtsIfAllowed(sessionId, "speak_error:$result")
+      }
+    } catch (_: Exception) {
+      resumeAlarmAfterTtsIfAllowed(sessionId, "speak_exception")
+    }
+  }
+
+  private fun playGeminiWavAnnouncement(sessionId: Long, outFile: File): Boolean {
+    return try {
+      stopGeminiMediaPlayer()
+      geminiTtsFile = outFile
+      geminiTtsReadyFile = null
+      val elapsedMs = System.currentTimeMillis() - alertStartedAtMs
+      if (soundEnabledForSession) {
+        stopRingtoneOnly()
+        Log.i("OtoUltra", "CalendarReminderGeminiTTS: paused alarm at +${elapsedMs}ms, playing Gemini 3.8 WAV")
+        pendingResumeFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+        val fallback = Runnable { resumeAlarmAfterTtsIfAllowed(sessionId, "gemini_tts_fallback_timeout") }
+        pendingResumeFallbackRunnable = fallback
+        mainHandler.postDelayed(fallback, CalendarReminderTtsTiming.TTS_RESUME_FALLBACK_MS)
+      }
+      val mp = MediaPlayer().apply {
+        setAudioAttributes(
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        )
+        setDataSource(outFile.absolutePath)
+        setOnCompletionListener {
+          mainHandler.post {
+            stopGeminiMediaPlayer()
+            resumeAlarmAfterTtsIfAllowed(sessionId, "gemini_tts_done")
+          }
+        }
+        setOnErrorListener { _, _, _ ->
+          mainHandler.post {
+            stopGeminiMediaPlayer()
+            resumeAlarmAfterTtsIfAllowed(sessionId, "gemini_tts_error")
+          }
+          true
+        }
+        prepare()
+        start()
+      }
+      geminiMediaPlayer = mp
+      true
+    } catch (e: Exception) {
+      Log.w("OtoUltra", "CalendarReminderGeminiTTS playback failed, falling back to system TTS", e)
+      stopGeminiMediaPlayer()
+      false
+    }
+  }
+
+  private fun stopGeminiMediaPlayer() {
+    try {
+      geminiMediaPlayer?.stop()
+    } catch (_: Exception) {
+    }
+    try {
+      geminiMediaPlayer?.release()
+    } catch (_: Exception) {
+    }
+    geminiMediaPlayer = null
+    try {
+      geminiTtsFile?.delete()
+    } catch (_: Exception) {
+    }
+    geminiTtsFile = null
+  }
+
+  private fun resumeAlarmAfterTtsIfAllowed(sessionId: Long, source: String) {
+    if (sessionId != alertSessionId || alarmResumedAfterTts) return
+    pendingResumeFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+    pendingResumeFallbackRunnable = null
+    if (CalendarReminderTtsTiming.shouldResumeAlarmAfterTts(
+        soundEnabled = soundEnabledForSession,
+        alertsStopped = alertsStopped,
+        actionHandled = actionHandled.get(),
+        nowMs = System.currentTimeMillis(),
+        alertTimeoutAtMs = alertTimeoutAtMs
+      )
+    ) {
+      alarmResumedAfterTts = true
+      Log.i("OtoUltra", "CalendarReminderTTS: resuming alarm after TTS ($source)")
+      startGentleSound()
+    }
+  }
+
   private fun stopAlerts() {
+    alertsStopped = true
+    alertSessionId += 1
     mainHandler.removeCallbacks(stopAlertRunnable)
+    pendingSpeakDelayRunnable?.let { mainHandler.removeCallbacks(it) }
+    pendingSpeakDelayRunnable = null
+    pendingResumeFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+    pendingResumeFallbackRunnable = null
     try {
       ttsEngine?.stop()
       ttsEngine?.shutdown()
     } catch (_: Exception) {
     }
     ttsEngine = null
-    try {
-      activeRingtone?.stop()
-    } catch (_: Exception) {
-    }
-    activeRingtone = null
+    stopGeminiMediaPlayer()
+    try { geminiTtsReadyFile?.delete() } catch (_: Exception) {}
+    geminiTtsReadyFile = null
+    stopRingtoneOnly()
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager

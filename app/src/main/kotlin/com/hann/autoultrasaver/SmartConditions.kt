@@ -53,11 +53,17 @@ object SmartConditions {
     }
   }
 
+  fun resolveIsCharging(status: Int, plugged: Int): Boolean {
+    if (plugged == 0) return false
+    return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+      status == BatteryManager.BATTERY_STATUS_FULL
+  }
+
   fun readBatterySnapshot(context: Context): BatterySnapshot {
     val batteryStatus = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-      status == BatteryManager.BATTERY_STATUS_FULL
+    val plugged = batteryStatus?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+    val isCharging = resolveIsCharging(status, plugged)
     val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
     val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
     val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
@@ -234,11 +240,28 @@ object SmartConditions {
       return false
     }
     if (match.profileIndex in 0..2) {
+      val targetMin = quickProfileTargetMinutes(match.profileIndex)
+      if (!FocusLockGuard.isAutoProfileRuleAllowed(
+          focusLockMode = SaverPrefs.getFocusLockMode(context),
+          currentTargetMinutes = SaverPrefs.getTargetMinutes(context),
+          newTargetMinutes = targetMin
+        )
+      ) {
+        return false
+      }
       SaverPrefs.applyQuickProfile(context, match.profileIndex)
     } else {
       val custom = SaverPrefs.getCustomProfiles(context)
         .firstOrNull { it.name.equals(match.customProfileName, ignoreCase = true) }
         ?: return false
+      if (!FocusLockGuard.isAutoProfileRuleAllowed(
+          focusLockMode = SaverPrefs.getFocusLockMode(context),
+          currentTargetMinutes = SaverPrefs.getTargetMinutes(context),
+          newTargetMinutes = custom.targetMinutes
+        )
+      ) {
+        return false
+      }
       SaverPrefs.applyNamedCustomProfile(context, custom)
     }
     SaverPrefs.setLastAppliedWifiSsid(context, ssid)
@@ -352,6 +375,15 @@ object SmartConditions {
       }
       val (tag, profileIdx) = resolved
       if (SaverPrefs.getLastNetworkRuleApplied(context) == tag) return false
+      val newTargetMin = quickProfileTargetMinutes(profileIdx)
+      if (!FocusLockGuard.isAutoProfileRuleAllowed(
+          focusLockMode = SaverPrefs.getFocusLockMode(context),
+          currentTargetMinutes = SaverPrefs.getTargetMinutes(context),
+          newTargetMinutes = newTargetMin
+        )
+      ) {
+        return false
+      }
       SaverPrefs.applyQuickProfile(context, profileIdx)
       SaverPrefs.setLastNetworkRuleApplied(context, tag)
       AppLogger.log(context, "Ağ profili kuralı uygulandı: $tag -> profil #$profileIdx")
@@ -381,6 +413,12 @@ object SmartConditions {
     val is100Reached: Boolean
   )
 
+  fun quickProfileTargetMinutes(profileIndex: Int): Int = when (profileIndex) {
+    1 -> 30
+    2 -> 120
+    else -> 60
+  }
+
   fun evaluateUnlockBudget(unlockCount: Int, budgetLimit: Int): UnlockBudgetStatus {
     val safeCount = unlockCount.coerceAtLeast(0)
     val safeLimit = budgetLimit.coerceIn(10, 200)
@@ -393,5 +431,151 @@ object SmartConditions {
       is80Reached = ratio >= 0.8f,
       is100Reached = safeCount >= safeLimit
     )
+  }
+
+  /**
+   * Resolves which unlock-budget enforcement action (0..3) should fire when the daily unlock
+   * budget reaches 100%, or -1 if no action should be triggered.
+   */
+  fun resolveUnlockBudgetAction(
+    enabled: Boolean,
+    status: UnlockBudgetStatus,
+    actionMode: Int,
+    alreadyTriggeredToday: Boolean,
+    isVacation: Boolean
+  ): Int {
+    if (!enabled || isVacation || alreadyTriggeredToday || !status.is100Reached) return -1
+    return actionMode.coerceIn(0, 3)
+  }
+}
+
+object FocusLockGuard {
+  /**
+   * Determines whether a widget or notification quick-action must be blocked while Focus Lock
+   * (mode 1..4, including Strict Lock = 3) is active.
+   *
+   * Note: Starting or stopping a Pomodoro focus timer never relaxes daily screen-time limits,
+   * so ACTION_TOGGLE_POMODORO is always permitted even under Strict Lock (mode 3).
+   */
+  fun isWidgetActionBlocked(
+    focusLockMode: Int,
+    action: String,
+    isVacationCurrently: Boolean = false,
+    isPomodoroRunning: Boolean = false,
+    currentTargetMinutes: Int = 60,
+    newTargetMinutes: Int? = null
+  ): Boolean {
+    if (focusLockMode == 0) return false
+    return when (action) {
+      NotificationHelper.ACTION_CYCLE_WIDGET_PROFILE -> true
+      NotificationHelper.ACTION_SNOOZE_15 -> true
+      NotificationHelper.ACTION_TOGGLE_VACATION -> !isVacationCurrently
+      NotificationHelper.ACTION_APPLY_UNPLUG_FOCUS -> {
+        focusLockMode == 3 || (newTargetMinutes != null && newTargetMinutes > currentTargetMinutes)
+      }
+      NotificationHelper.ACTION_TOGGLE_POMODORO -> false
+      else -> action.contains("EXTEND", ignoreCase = true) || action.contains("BONUS", ignoreCase = true)
+    }
+  }
+
+  /**
+   * Strictness rank for saver mode: Ultra (0) > Staged (2) > Normal (1).
+   */
+  fun saverModeStrictnessRank(saverMode: Int): Int = when (saverMode) {
+    0 -> 2
+    2 -> 1
+    else -> 0
+  }
+
+  fun isSaverModeRelaxation(currentSaverMode: Int, newSaverMode: Int): Boolean =
+    saverModeStrictnessRank(newSaverMode) < saverModeStrictnessRank(currentSaverMode)
+
+  /**
+   * Changing the saver mode on limit must be locked while Strict Lock (3) is active,
+   * and any downgrade (e.g. Ultra -> Normal/Staged) requires unlock under all Focus Lock modes.
+   */
+  fun requiresUnlockForSaverModeChange(
+    focusLockMode: Int,
+    currentSaverMode: Int,
+    newSaverMode: Int
+  ): Boolean {
+    if (focusLockMode == 0 || currentSaverMode == newSaverMode) return false
+    if (focusLockMode == 3) return true
+    return isSaverModeRelaxation(currentSaverMode, newSaverMode)
+  }
+
+  /**
+   * Quick Profiles (Normal / Focus / Travel) modify multiple protection settings (target limit,
+   * saver mode, snooze count, countdown, charging pause). While Focus Lock (especially Strict Lock = 3)
+   * is active, all quick profile switches must go through Focus Lock verification/blocking.
+   */
+  fun requiresUnlockForQuickProfile(
+    focusLockMode: Int,
+    currentTargetMinutes: Int,
+    currentSaverMode: Int,
+    profileId: Int
+  ): Boolean {
+    if (focusLockMode == 0) return false
+    if (focusLockMode == 3) return true
+    val targetMin = SmartConditions.quickProfileTargetMinutes(profileId)
+    val profileSaverMode = if (profileId == 2) 2 else 0
+    // Every built-in quick profile also mutates snooze/countdown/charging-pause flags,
+    // so require Focus Unlock whenever any Focus Lock mode is active.
+    return targetMin > currentTargetMinutes ||
+      isSaverModeRelaxation(currentSaverMode, profileSaverMode) ||
+      focusLockMode != 0
+  }
+
+  /**
+   * Custom Profiles can raise target limits, downgrade saver mode, or re-enable pause exemptions.
+   * Under Strict Lock (3), all custom profile applications are blocked; under other Focus Lock
+   * modes, any relaxation (or mode change) requires unlock.
+   */
+  fun requiresUnlockForCustomProfile(
+    focusLockMode: Int,
+    currentTargetMinutes: Int,
+    currentSaverMode: Int,
+    newTargetMinutes: Int,
+    newSaverMode: Int,
+    pauseCharging: Boolean = false,
+    pauseCallNav: Boolean = false,
+    pauseBt: Boolean = false
+  ): Boolean {
+    if (focusLockMode == 0) return false
+    if (focusLockMode == 3) return true
+    return newTargetMinutes > currentTargetMinutes ||
+      isSaverModeRelaxation(currentSaverMode, newSaverMode) ||
+      pauseCharging ||
+      pauseCallNav ||
+      pauseBt
+  }
+
+  /**
+   * Creating or deleting custom profiles is protected while Focus Lock is active.
+   */
+  fun requiresUnlockForCustomProfileManage(focusLockMode: Int): Boolean = focusLockMode != 0
+
+  /**
+   * Automatic Wi-Fi/Network profile rules must never run under Strict Lock (3) and must never
+   * raise the daily limit while any Focus Lock is active.
+   */
+  fun isAutoProfileRuleAllowed(
+    focusLockMode: Int,
+    currentTargetMinutes: Int,
+    newTargetMinutes: Int
+  ): Boolean {
+    if (focusLockMode == 0) return true
+    if (focusLockMode == 3) return false
+    return newTargetMinutes <= currentTargetMinutes
+  }
+
+  /**
+   * Automatic focus restorations (e.g. Calendar Focus ending) must never downgrade an active
+   * Strict Lock (3) to a weaker mode.
+   */
+  fun canRestoreFocusLock(currentLockMode: Int, previousLockMode: Int): Boolean {
+    if (previousLockMode < 0) return false
+    if (currentLockMode == 3 && previousLockMode != 3) return false
+    return true
   }
 }

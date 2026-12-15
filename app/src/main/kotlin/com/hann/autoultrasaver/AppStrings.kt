@@ -618,6 +618,14 @@ interface AppStringsData {
   val unlockBudgetOverTitleFmt: (Int, Int) -> String
   val unlockBudgetOverBody: String
   val unlockBudgetProgressFmt: (Int, Int) -> String
+  val unlockBudgetActionTitle: String
+  val unlockBudgetActionNotify: String
+  val unlockBudgetActionNormal: String
+  val unlockBudgetActionUltra: String
+  val unlockBudgetActionStrictMindful: String
+  val unlockBudgetStrictBadge: String
+  val unlockBudgetStrictNeedAppsHint: String
+  val countdownReasonUnlockBudgetFmt: (Int, Int) -> String
   val piggyBankTitle: String
   val piggyBankMinFmt: (Int) -> String
   val piggyBankEquivFmt: (Int, Int) -> String
@@ -639,6 +647,8 @@ interface AppStringsData {
   val calRemStartFocus25Btn: String
   val dailyQuestTitle: String
   val dailyQuestCompleted: String
+  val dailyQuestFailed: String
+  val dailyQuestCheckpointHintFmt: (Int) -> String
   val dailyQuestUnderUnlocksFmt: (Int, Int) -> String
   val dailyQuestPomodoroFmt: (Int, Int) -> String
   val dailyQuestUnderTargetFmt: (Int, Int) -> String
@@ -676,6 +686,36 @@ interface AppStringsData {
   val mindfulAltStretch: String
   val mindfulAltRead: String
   val mindfulAltTidy: String
+  val aiCoachBtn: String
+  val aiCoachTitle: String
+  val aiCoachSub: String
+  val aiCoachAnalyzeBtn: String
+  val aiCoachRefreshing: String
+  val aiCoachApiKeyLabel: String
+  val aiCoachApiKeyHint: String
+  val aiCoachGetKeyBtn: String
+  val aiCoachModelLabel: String
+  val aiCoachSummaryLabel: String
+  val aiCoachTipsLabel: String
+  val aiCoachApplyTargetFmt: (Int) -> String
+  val aiCoachAppliedToastFmt: (Int) -> String
+  val aiCoachErrMissingKey: String
+  val aiCoachErrInvalidKey: String
+  val aiCoachErrRateLimit: String
+  val aiCoachErrNetworkFmt: (String) -> String
+  val aiCoachPrivacyNote: String
+  val aiCoachLanguageName: String
+  val calRemGeminiTtsTitle: String
+  val calRemGeminiTtsSub: String
+  val calFocusAiTitle: String
+  val calFocusAiSub: String
+  val geminiNeedsKeyToast: String
+  // Mindful Pause Time-Up 10s Lockout
+  val mindfulTimeUpBadge: String
+  val mindfulTimeUpTitleFmt: (Int) -> String
+  val mindfulTimeUpBodyFmt: (String) -> String
+  val mindfulTimeUpLockedBtnFmt: (Int) -> String
+  val mindfulTimeUpNoBypassHint: String
 }
 
 object TrStrings : AppStringsData {
@@ -1038,6 +1078,7 @@ object TrStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "Yenilikler • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.20" -> "• Samira AI Odak Koçu (Gemini 4 Hydrogen / 3.5 Flash-Lite, store=false), Gemini 3.8 Doğal Ses (AI TTS) ve Gemini Decision 1 akıllı takvim sınıflandırma\n• Katı Kilit açıkken Hızlı Profiller engellendi; Widget'tan Pomodoro başlatma/durdurma Katı Kilit'ten bağımsız hale getirildi ve Ana Sayfa Pomodoro kartı geri getirildi\n• CountdownActivity ve MindfulPauseActivity tam ekran immersive kilitlendi; Mindful süresi dolunca 10 sn kapatılamayan tam ekran uyarı eklendi"
       "2.19" -> "• 25 yeni özellik (Faz 1–5): Şarjda aşırı ısı koruması, Hayatta Kalma Paketi, Mobil/Roaming profili, OEM alarm sapması dedektörü ve dinamik pil bütçesi\n• Niyet beyanlı Mindful Pause (2/5/10 dk) + alternatif eylem kartı, Gece Uyku Kapısı, Kilit Açma Bütçesi, Acil 5 dk Nefes Molası ve 7 günlük limit şeridi\n• Samira Günün Görevi, Pati Puanı mağazası, bağlamsal pozlar, Telafi Günü, Haftalık Odak Karnesi PNG ve 24 saatlik ısı haritası\n• Bildirim/Widget/Hızlı Ayarlar/Kısayol genelinde Odak Kilidi koruması, WCAG AA kontrast ve tam denetim düzeltmeleri"
       "2.18" -> "• Google Takvim'den etkinlik/hatırlatıcı çekip kilit ekranında gösteren Samsung Reminder tarzı tam ekran hatırlatıcı\n• Yeni Kalkan-Kilit Adaptive İkon, 2D anime tam animasyonlu kedi maskotu (Samira) ve 120 Hz GPU katmanlı UI animasyonları\n• Ana Sayfa, Pil & Koşullar ve Ayarlar sekmelerinde sadeleştirilmiş kategori düzeni, QuickActionDock, Odak Skoru ve Kesintisiz Oturum Limiti\n• Yenilenen 2x1 / 4x2 widget tasarımı, Samsung One UI 9.0 Maksimum mod geçişi ve kalıcı erişilebilirlik izni düzeltmeleri"
       "2.17" -> "• Gece 00:00 sıfırlamasında HyperOS Ultra Modu'nun erişilebilirlik servisini kapatma/çökertme sorunu giderildi\n• Kilit ekranı arkasında kalan gece kapatma işlemi artık kilit açıldığında otomatik tamamlanıyor\n• Erişilebilirlik bağlantısı ve iç içe anahtar (Switch) algılama güvenilirliği artırıldı"
@@ -1294,6 +1335,14 @@ object TrStrings : AppStringsData {
   override val unlockBudgetOverTitleFmt: (Int, Int) -> String = { c, l -> "Kilit açma bütçesi doldu ($c/$l)" }
   override val unlockBudgetOverBody = "Günlük kilit açma hedefine ulaştın."
   override val unlockBudgetProgressFmt: (Int, Int) -> String = { c, l -> "Kilit: $c / $l" }
+  override val unlockBudgetActionTitle = "Limit aşılınca uygulanacak aksiyon"
+  override val unlockBudgetActionNotify = "Sadece Bildirim"
+  override val unlockBudgetActionNormal = "Normal Tasarruf"
+  override val unlockBudgetActionUltra = "Ultra Mod"
+  override val unlockBudgetActionStrictMindful = "Sıkı Mindful Pause"
+  override val unlockBudgetStrictBadge = "Kilit Bütçesi Aşıldı · Sıkı Mod"
+  override val unlockBudgetStrictNeedAppsHint = "Sıkı mod için Mindful Pause uygulamalarını seçin"
+  override val countdownReasonUnlockBudgetFmt: (Int, Int) -> String = { c, l -> "Günlük kilit açma bütçesi aşıldı ($c/$l). Geçiş yapılıyor:" }
   override val piggyBankTitle = "Geri Kazanılan Zaman Kumbarası"
   override val piggyBankMinFmt: (Int) -> String = { m -> "$m dk birikti" }
   override val piggyBankEquivFmt: (Int, Int) -> String = { pages, walks -> "~$pages sayfa kitap · $walks yürüyüş" }
@@ -1315,6 +1364,8 @@ object TrStrings : AppStringsData {
   override val calRemStartFocus25Btn = "25 dk Odak Başlat"
   override val dailyQuestTitle = "Günün Küçük Görevi"
   override val dailyQuestCompleted = "Tamamlandı! (+15 🐾)"
+  override val dailyQuestFailed = "Bugün limit aşıldı · Yarın yeni görev!"
+  override val dailyQuestCheckpointHintFmt: (Int) -> String = { h -> "Saat %02d:00 kontrolünde tamamlanır".format(h) }
   override val dailyQuestUnderUnlocksFmt: (Int, Int) -> String = { c, t -> "Kilit açmayı $t altında tut ($c/$t)" }
   override val dailyQuestPomodoroFmt: (Int, Int) -> String = { c, t -> "1 Odak seansı tamamla ($c/$t)" }
   override val dailyQuestUnderTargetFmt: (Int, Int) -> String = { c, t -> "Kullanımı $t dk altında tut ($c/$t dk)" }
@@ -1352,6 +1403,35 @@ object TrStrings : AppStringsData {
   override val mindfulAltStretch = "Ayağa kalkıp 30 saniye esne"
   override val mindfulAltRead = "Kitaptan veya notlarından 2 sayfa oku"
   override val mindfulAltTidy = "Masanı 2 dakika hızlıca toparla"
+  override val aiCoachBtn = "✨ AI Koç"
+  override val aiCoachTitle = "Samira AI Odak Koçu"
+  override val aiCoachSub = "Gemini 4 ile ekran süreni analiz edip kişisel odak planı oluşturur"
+  override val aiCoachAnalyzeBtn = "Analiz Et"
+  override val aiCoachRefreshing = "Samira verilerini inceliyor..."
+  override val aiCoachApiKeyLabel = "Gemini API Anahtarı"
+  override val aiCoachApiKeyHint = "AIza..."
+  override val aiCoachGetKeyBtn = "AI Studio'dan Anahtar Al"
+  override val aiCoachModelLabel = "Gemini Modeli"
+  override val aiCoachSummaryLabel = "Özet Analiz"
+  override val aiCoachTipsLabel = "Kişisel Öneriler"
+  override val aiCoachApplyTargetFmt: (Int) -> String = { m -> "Önerilen Hedefi Uygula ($m dk)" }
+  override val aiCoachAppliedToastFmt: (Int) -> String = { m -> "Günlük hedef $m dk olarak güncellendi" }
+  override val aiCoachErrMissingKey = "Önce Gemini API anahtarını gir."
+  override val aiCoachErrInvalidKey = "API anahtarı geçersiz veya yetkisiz. AI Studio'dan kontrol et."
+  override val aiCoachErrRateLimit = "İstek limiti aşıldı. Biraz bekleyip tekrar dene."
+  override val aiCoachErrNetworkFmt: (String) -> String = { msg -> "Bağlantı/yanıt hatası: $msg" }
+  override val aiCoachPrivacyNote = "Yalnızca dokunduğunda çalışır • store=false (sunucuda saklanmaz) • anahtar yedeğe aktarılmaz"
+  override val aiCoachLanguageName = "Turkish"
+  override val calRemGeminiTtsTitle = "Gemini 3.8 Doğal Ses (AI TTS)"
+  override val calRemGeminiTtsSub = "Sistem sesi yerine sıcak ve doğal Gemini 3.8 sesiyle okur (çevrimdışıysa sistem TTS'e döner)"
+  override val calFocusAiTitle = "Gemini Decision 1 Akıllı Sınıflandırma"
+  override val calFocusAiSub = "Takvim etkinlik başlıklarını sabit kelime listesi yerine yapay zekâyla odak/normal diye ayırır"
+  override val geminiNeedsKeyToast = "Çalışması için Ana Sayfa → ✨ AI Koç bölümünden Gemini API anahtarını ekle"
+  override val mindfulTimeUpBadge = "Süre Doldu"
+  override val mindfulTimeUpTitleFmt: (Int) -> String = { m -> "$m dk süren doldu!" }
+  override val mindfulTimeUpBodyFmt: (String) -> String = { app -> "$app için belirlediğin izin süresi bitti. Kısa bir mola için ana ekrana dönülüyor." }
+  override val mindfulTimeUpLockedBtnFmt: (Int) -> String = { sec -> "Ana ekrana dönülüyor… $sec sn" }
+  override val mindfulTimeUpNoBypassHint = "Bu uyarı 10 saniye boyunca kapatılamaz ve geçilemez"
 }
 
 object EnStrings : AppStringsData {
@@ -1714,6 +1794,7 @@ object EnStrings : AppStringsData {
   override val whatsNewTitleFmt: (String) -> String = { v -> "What's New • v$v" }
   override val whatsNewBodyForVersion: (String) -> String = { v ->
     when (v) {
+      "2.20" -> "• Samira AI Focus Coach (Gemini 4 Hydrogen / 3.5 Flash-Lite, store=false), Gemini 3.8 Natural Voice (AI TTS) & Gemini Decision 1 smart calendar classification\n• Blocked Quick Profiles under Strict Lock; fixed Widget Pomodoro start/stop under Strict Lock & restored Home Pomodoro card\n• Immersive sticky lock on CountdownActivity & MindfulPauseActivity with 10-second unclosable Mindful Time-Up screen"
       "2.19" -> "• 25 new features (Phases 1–5): Charging overheat guard, Survival Whitelist, Cellular/Roaming trigger, OEM alarm drift watchdog & unplug-aware budget\n• Intent-based Mindful Pause (2/5/10m) + replacement habits, Wind-Down Gate, Pickup Budget, Emergency 5m Breather & 7-day limit strip\n• Samira Daily Micro-Quests, Paw Points shop, contextual poses, Streak Recovery, Weekly Report PNG & 24h attention heatmap\n• System-wide Focus Lock enforcement across notifications/widgets/QS tiles/shortcuts, WCAG AA contrast & full-audit fixes"
       "2.18" -> "• Google Calendar full-screen lockscreen reminders (Samsung Reminder style) via CalendarContract\n• New Shield-Lock Adaptive Icon, 2D anime fully animated cat mascot (Samira), and 120 Hz GPU-layered UI animations\n• Simplified Home, Conditions & Settings categories, QuickActionDock, Focus Score & Continuous Session Limit\n• Redesigned 2x1 / 4x2 widgets, Samsung One UI 9.0 Maximum mode switch fix & persistent accessibility recovery"
       "2.17" -> "• Fixed HyperOS Ultra Mode disabling/crashing accessibility service during 00:00 midnight reset\n• Pending midnight disable behind lockscreen now retries automatically on device unlock\n• Improved async accessibility binding and nested Switch detection on SuperPowerSettings"
@@ -1970,6 +2051,14 @@ object EnStrings : AppStringsData {
   override val unlockBudgetOverTitleFmt: (Int, Int) -> String = { c, l -> "Unlock budget reached ($c/$l)" }
   override val unlockBudgetOverBody = "You have reached your daily unlock limit."
   override val unlockBudgetProgressFmt: (Int, Int) -> String = { c, l -> "Unlocks: $c / $l" }
+  override val unlockBudgetActionTitle = "Action when limit is exceeded"
+  override val unlockBudgetActionNotify = "Notify Only"
+  override val unlockBudgetActionNormal = "Normal Saver"
+  override val unlockBudgetActionUltra = "Ultra Mode"
+  override val unlockBudgetActionStrictMindful = "Strict Mindful Pause"
+  override val unlockBudgetStrictBadge = "Unlock Budget Exceeded · Strict Mode"
+  override val unlockBudgetStrictNeedAppsHint = "Select Mindful Pause apps for strict enforcement"
+  override val countdownReasonUnlockBudgetFmt: (Int, Int) -> String = { c, l -> "Daily unlock budget exceeded ($c/$l). Switching:" }
   override val piggyBankTitle = "Reclaimed Time Piggy Bank"
   override val piggyBankMinFmt: (Int) -> String = { m -> "$m min saved" }
   override val piggyBankEquivFmt: (Int, Int) -> String = { pages, walks -> "~$pages book pages · $walks walks" }
@@ -1991,6 +2080,8 @@ object EnStrings : AppStringsData {
   override val calRemStartFocus25Btn = "Start 25m Focus"
   override val dailyQuestTitle = "Daily Micro-Quest"
   override val dailyQuestCompleted = "Completed! (+15 🐾)"
+  override val dailyQuestFailed = "Limit exceeded today · New quest tomorrow!"
+  override val dailyQuestCheckpointHintFmt: (Int) -> String = { h -> "Completes at %02d:00 daily check".format(h) }
   override val dailyQuestUnderUnlocksFmt: (Int, Int) -> String = { c, t -> "Keep unlocks under $t ($c/$t)" }
   override val dailyQuestPomodoroFmt: (Int, Int) -> String = { c, t -> "Complete 1 Focus session ($c/$t)" }
   override val dailyQuestUnderTargetFmt: (Int, Int) -> String = { c, t -> "Stay under $t min ($c/$t min)" }
@@ -2028,6 +2119,35 @@ object EnStrings : AppStringsData {
   override val mindfulAltStretch = "Stand up and stretch for 30 seconds"
   override val mindfulAltRead = "Read 2 pages of a book or your notes"
   override val mindfulAltTidy = "Tidy up your desk for 2 minutes"
+  override val aiCoachBtn = "✨ AI Coach"
+  override val aiCoachTitle = "Samira AI Focus Coach"
+  override val aiCoachSub = "Analyzes your screen-time habits with Gemini 4 to build a tailored plan"
+  override val aiCoachAnalyzeBtn = "Analyze Now"
+  override val aiCoachRefreshing = "Samira is analyzing your habits..."
+  override val aiCoachApiKeyLabel = "Gemini API Key"
+  override val aiCoachApiKeyHint = "AIza..."
+  override val aiCoachGetKeyBtn = "Get Key on AI Studio"
+  override val aiCoachModelLabel = "Gemini Model"
+  override val aiCoachSummaryLabel = "Summary"
+  override val aiCoachTipsLabel = "Tailored Tips"
+  override val aiCoachApplyTargetFmt: (Int) -> String = { m -> "Apply Suggested Goal ($m min)" }
+  override val aiCoachAppliedToastFmt: (Int) -> String = { m -> "Daily goal updated to $m min" }
+  override val aiCoachErrMissingKey = "Enter your Gemini API key first."
+  override val aiCoachErrInvalidKey = "Invalid or unauthorized API key. Check AI Studio."
+  override val aiCoachErrRateLimit = "Rate limit reached. Please try again shortly."
+  override val aiCoachErrNetworkFmt: (String) -> String = { msg -> "Request failed: $msg" }
+  override val aiCoachPrivacyNote = "On-demand only • store=false (not stored on server) • key excluded from backups"
+  override val aiCoachLanguageName = "English"
+  override val calRemGeminiTtsTitle = "Gemini 3.8 Natural Voice (AI TTS)"
+  override val calRemGeminiTtsSub = "Reads reminders in a warm Gemini 3.8 voice (automatically falls back to system TTS offline)"
+  override val calFocusAiTitle = "Gemini Decision 1 Smart Classification"
+  override val calFocusAiSub = "Uses calibrated AI decisions to classify calendar titles as focus vs. casual automatically"
+  override val geminiNeedsKeyToast = "Add your Gemini API key in Home → ✨ AI Coach to activate"
+  override val mindfulTimeUpBadge = "Time's Up"
+  override val mindfulTimeUpTitleFmt: (Int) -> String = { m -> "Your ${m}m limit is up!" }
+  override val mindfulTimeUpBodyFmt: (String) -> String = { app -> "Your planned time in $app has ended. Returning to the home screen for a break." }
+  override val mindfulTimeUpLockedBtnFmt: (Int) -> String = { sec -> "Returning home… ${sec}s" }
+  override val mindfulTimeUpNoBypassHint = "This warning cannot be dismissed or bypassed for 10 seconds"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStringsData> { TrStrings }

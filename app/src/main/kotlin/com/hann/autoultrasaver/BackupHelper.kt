@@ -80,6 +80,8 @@ object BackupHelper {
       put("calendarSelectedIds", JSONArray().apply { SaverPrefs.getCalendarSelectedIds(context).forEach { put(it) } })
       put("calendarReminderSoundEnabled", SaverPrefs.isCalendarReminderSoundEnabled(context))
       put("calendarReminderVibrateEnabled", SaverPrefs.isCalendarReminderVibrateEnabled(context))
+      put("calendarReminderGeminiTtsEnabled", SaverPrefs.isCalendarReminderGeminiTtsEnabled(context))
+      put("calendarFocusAiClassifyEnabled", SaverPrefs.isCalendarFocusAiClassifyEnabled(context))
       put("customCountdownMessage", SaverPrefs.getCustomCountdownMessage(context))
       put("breakWindowEnabled", SaverPrefs.isBreakWindowEnabled(context))
       put("breakStartHour", SaverPrefs.getBreakStartHour(context))
@@ -149,6 +151,7 @@ object BackupHelper {
       put("sleepGateMinute", SaverPrefs.getSleepGateMinute(context))
       put("unlockBudgetEnabled", SaverPrefs.isUnlockBudgetEnabled(context))
       put("unlockBudgetLimit", SaverPrefs.getUnlockBudgetLimit(context))
+      put("unlockBudgetAction", SaverPrefs.getUnlockBudgetAction(context))
       put("reclaimedMinutesTotal", SaverPrefs.getReclaimedMinutesTotal(context))
       put("calendarFocusBufferMinutes", SaverPrefs.getCalendarFocusBufferMinutes(context))
       put("calendarFocusCustomKeywords", JSONArray().apply { SaverPrefs.getCalendarFocusCustomKeywords(context).forEach { put(it) } })
@@ -326,6 +329,8 @@ object BackupHelper {
     }
     optBooleanSafe(json, "calendarReminderSoundEnabled")?.let { SaverPrefs.setCalendarReminderSoundEnabled(context, it) }
     optBooleanSafe(json, "calendarReminderVibrateEnabled")?.let { SaverPrefs.setCalendarReminderVibrateEnabled(context, it) }
+    optBooleanSafe(json, "calendarReminderGeminiTtsEnabled")?.let { SaverPrefs.setCalendarReminderGeminiTtsEnabled(context, it) }
+    optBooleanSafe(json, "calendarFocusAiClassifyEnabled")?.let { SaverPrefs.setCalendarFocusAiClassifyEnabled(context, it) }
     if (json.has("customCountdownMessage") && !json.isNull("customCountdownMessage")) {
       SaverPrefs.setCustomCountdownMessage(context, json.optString("customCountdownMessage", ""))
     }
@@ -432,6 +437,7 @@ object BackupHelper {
     }
     optBooleanSafe(json, "unlockBudgetEnabled")?.let { SaverPrefs.setUnlockBudgetEnabled(context, it) }
     optIntSafe(json, "unlockBudgetLimit")?.let { SaverPrefs.setUnlockBudgetLimit(context, it) }
+    optIntSafe(json, "unlockBudgetAction")?.let { SaverPrefs.setUnlockBudgetAction(context, it) }
     optIntSafe(json, "reclaimedMinutesTotal")?.let { targetRec ->
       val diff = targetRec - SaverPrefs.getReclaimedMinutesTotal(context)
       if (diff > 0) SaverPrefs.addReclaimedMinutes(context, diff)

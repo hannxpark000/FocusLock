@@ -28,6 +28,41 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     var instance: UltraSaverAccessibilityService? = null
       private set
 
+    @Volatile
+    var lastForegroundPackage: String = ""
+      private set
+
+    @Volatile
+    private var temporaryWatchAllPackages: Boolean = false
+
+    fun setTemporaryWatchAllPackages(enabled: Boolean) {
+      if (temporaryWatchAllPackages == enabled) return
+      temporaryWatchAllPackages = enabled
+      instance?.postApplyPackageFilter()
+    }
+
+    fun syncTemporaryWatchAllPackages(context: Context? = null) {
+      val needed = CountdownActivity.isEnforcementPending ||
+        MindfulPauseHelper.anyActiveTimeUpLockout(context = context) != null
+      setTemporaryWatchAllPackages(needed)
+    }
+
+    internal fun shouldBlockPackageDuringCountdown(
+      pkg: String,
+      ownPackageName: String,
+      isEnforcementPending: Boolean,
+      isBiometricInProgress: Boolean,
+      isCountdownActive: Boolean,
+      hasPendingSaverAction: Boolean,
+      supportedA11yPackages: Set<String>
+    ): Boolean {
+      if (!isEnforcementPending || isBiometricInProgress) return false
+      if (pkg.isEmpty() || pkg == ownPackageName) return false
+      if (hasPendingSaverAction && pkg in supportedA11yPackages) return false
+      if (isCountdownActive && pkg == "com.android.systemui") return false
+      return true
+    }
+
     private val rebindLock = Any()
     @Volatile
     private var lastRebindAttemptElapsedMs = 0L
@@ -105,13 +140,12 @@ class UltraSaverAccessibilityService : AccessibilityService() {
     }
 
     fun isServiceEnabled(context: Context): Boolean {
-      if (instance != null || isServiceBoundInSystem(context)) return true
-      return isServiceListedInSecureSettings(context)
+      return instance != null || isServiceBoundInSystem(context)
     }
 
     /**
      * If WRITE_SECURE_SETTINGS is granted (via ADB), automatically re-enables our
-     * AccessibilityService if HyperOS turned it off during Ultra Battery Saver.
+     * AccessibilityService if HyperOS turned it off or Android marked it crashed/unbound.
      * Never cycles/toggles an already-bound service.
      */
     fun ensureAccessibilityEnabled(
@@ -147,25 +181,21 @@ class UltraSaverAccessibilityService : AccessibilityService() {
               TrackerStateHolder.update { it.copy(isAccessibilityEnabled = true) }
               return@synchronized true
             }
-            // Never wipe/cycle ENABLED_ACCESSIBILITY_SERVICES during passive checks (onResume,
-            // BootReceiver, MonitorScheduler) when the service is already listed in Settings.
-            if (!forceRebindIfListed) {
-              val listed = isServiceListedInSecureSettings(context)
-              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = listed) }
-              return@synchronized listed
-            }
+            // Service is listed in Settings but genuinely unbound/crashed (e.g. after APK update
+            // or HyperOS Ultra Saver kill). Auto-recover with a safe cooldown.
             val now = SystemClock.elapsedRealtime()
-            val cooldownPassed = lastRebindAttemptElapsedMs == 0L || (now - lastRebindAttemptElapsedMs) >= 15_000L
+            val cooldownMs = if (forceRebindIfListed) 15_000L else 60_000L
+            val cooldownPassed = lastRebindAttemptElapsedMs == 0L || (now - lastRebindAttemptElapsedMs) >= cooldownMs
             if (!cooldownPassed) {
-              val listed = isServiceListedInSecureSettings(context)
-              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = listed) }
-              return@synchronized listed
+              val bound = instance != null || isServiceBoundInSystem(context)
+              TrackerStateHolder.update { it.copy(isAccessibilityEnabled = bound) }
+              return@synchronized bound
             }
-            // Service is listed in Settings but genuinely unbound/dead when actively needed (e.g. after HyperOS Ultra Saver): cycle once
             lastRebindAttemptElapsedMs = now
+            Log.i("OtoUltra", "ensureAccessibilityEnabled cycling crashed/unbound service (force=$forceRebindIfListed)")
             Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, plan.withoutUs)
             if (Looper.myLooper() != Looper.getMainLooper()) {
-              try { Thread.sleep(150L) } catch (_: InterruptedException) {}
+              try { Thread.sleep(200L) } catch (_: InterruptedException) {}
             }
             Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, plan.restored)
             Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
@@ -177,12 +207,15 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           }
 
           if (Looper.myLooper() != Looper.getMainLooper()) {
-            repeat(6) {
+            repeat(8) {
               if (instance != null || isServiceBoundInSystem(context)) return@repeat
               try { Thread.sleep(100L) } catch (_: InterruptedException) {}
             }
           }
-          val enabled = instance != null || isServiceEnabled(context)
+          val enabled = instance != null || isServiceBoundInSystem(context)
+          if (enabled && plan.alreadyListed) {
+            AppLogger.log(context, "Erişilebilirlik servisi otomatik yeniden bağlandı")
+          }
           TrackerStateHolder.update { it.copy(isAccessibilityEnabled = enabled) }
           enabled
         } catch (e: Exception) {
@@ -263,8 +296,8 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       return false
     }
 
-    fun triggerConfiguredSaver(context: Context) {
-      if (SaverPrefs.getSaverMode(context) == 1) {
+    fun triggerConfiguredSaver(context: Context): Boolean {
+      return if (SaverPrefs.getSaverMode(context) == 1) {
         setNormalBatterySaver(context, true)
       } else {
         triggerUltraBatterySaver(context)
@@ -275,21 +308,24 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       instance?.applyPackageFilter()
     }
 
-    fun triggerUltraBatterySaver(context: Context) {
-      launchSuperPowerSettings(context, SaverPrefs.ACTION_ENABLE)
+    fun triggerUltraBatterySaver(context: Context): Boolean {
+      return launchSuperPowerSettings(context, SaverPrefs.ACTION_ENABLE)
     }
 
-    fun disableUltraBatterySaver(context: Context) {
-      launchSuperPowerSettings(context, SaverPrefs.ACTION_DISABLE)
+    fun disableUltraBatterySaver(context: Context): Boolean {
+      return launchSuperPowerSettings(context, SaverPrefs.ACTION_DISABLE)
     }
 
-    private fun launchSuperPowerSettings(context: Context, action: String) {
+    private fun launchSuperPowerSettings(context: Context, action: String): Boolean {
       val oem = OemBatterySaver.currentOemFamily()
       ensureAccessibilityEnabled(context, forceRebindIfListed = true)
       if (!isServiceEnabled(context)) {
-        if (oem != OemFamily.XIAOMI && hasSecureSettingsPermission(context)) {
+        if (hasSecureSettingsPermission(context)) {
           val ok = setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
-          if (ok) return
+          if (ok) {
+            AppLogger.log(context, "Ultra erişilebilirlik bağlı değil — Normal Tasarruf yedek olarak uygulandı")
+            return true
+          }
         }
         val s = AppStrings.fromContext(context)
         val featureName = OemBatterySaver.ultraFeatureLabel(oem, english = s.isEnglish)
@@ -305,7 +341,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
             Toast.LENGTH_LONG
           ).show()
         }
-        return
+        return false
       }
       instance?.resetClickState()
       SaverPrefs.setPendingAction(context, action)
@@ -323,15 +359,17 @@ class UltraSaverAccessibilityService : AccessibilityService() {
           instance?.scheduleWindowProcess()
           launched = true
           break
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+          Log.w("OtoUltra", "launchSuperPowerSettings candidate failed: ${e.message}")
         }
       }
       if (!launched) {
         SaverPrefs.setPendingAction(context, SaverPrefs.ACTION_NONE)
         if (hasSecureSettingsPermission(context)) {
-          setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
+          return setNormalBatterySaver(context, action == SaverPrefs.ACTION_ENABLE)
         }
       }
+      return launched
     }
   }
 
@@ -360,7 +398,7 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       val appCtx = context.applicationContext
       when (action) {
         Intent.ACTION_SCREEN_OFF -> {
-          MonitorScheduler.cancelChecks(appCtx)
+          MonitorScheduler.scheduleScreenOffWatchdog(appCtx)
           MonitorScheduler.scheduleNightIdleCheck(appCtx)
           BackgroundWork.run {
             SaverPrefs.recordChargingScreenTick(appCtx, false)
@@ -495,18 +533,40 @@ class UltraSaverAccessibilityService : AccessibilityService() {
       try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
       screenReceiverRegistered = false
     }
+    if (SaverPrefs.isAutoMonitorEnabled(this) && !SaverPrefs.isVacationMode(this)) {
+      MonitorScheduler.scheduleScreenOffWatchdog(this)
+    }
+  }
+
+  @Volatile
+  private var lastOverlayReopenElapsedMs = 0L
+
+  private fun postApplyPackageFilter() {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      applyPackageFilter()
+    } else {
+      serviceHandler.post { applyPackageFilter() }
+    }
   }
 
   private fun applyPackageFilter() {
     try {
       serviceInfo?.let { info ->
-        val base = OemBatterySaver.supportedAccessibilityPackages()
-        val extra = if (SaverPrefs.isMindfulPauseEnabled(this)) {
-          SaverPrefs.getMindfulPauseApps(this)
+        if (temporaryWatchAllPackages) {
+          info.packageNames = null
         } else {
-          emptySet()
+          val base = OemBatterySaver.supportedAccessibilityPackages()
+          val mindfulActive = MindfulPauseHelper.isEffectivelyEnabled(
+            mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(this),
+            strictUnlockOverrideActive = SaverPrefs.isUnlockStrictMindfulActiveToday(this)
+          )
+          val extra = if (mindfulActive) {
+            SaverPrefs.getMindfulPauseApps(this)
+          } else {
+            emptySet()
+          }
+          info.packageNames = (base + extra).distinct().toTypedArray()
         }
-        info.packageNames = (base + extra).distinct().toTypedArray()
         setServiceInfo(info)
       }
     } catch (e: Exception) {
@@ -516,29 +576,121 @@ class UltraSaverAccessibilityService : AccessibilityService() {
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-      val pkg = event.packageName?.toString() ?: ""
-      if (pkg.isNotEmpty() && SaverPrefs.isMindfulPauseEnabled(this) && !SaverPrefs.isVacationMode(this)) {
-        val selected = SaverPrefs.getMindfulPauseApps(this)
-        val now = System.currentTimeMillis()
-        if (MindfulPauseHelper.shouldTriggerPause(
-            packageName = pkg,
-            enabled = true,
-            selectedApps = selected,
-            nowMs = now,
-            ownPackageName = packageName
-          )
-        ) {
-          MindfulPauseHelper.markLaunched(pkg, now)
+      val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() }
+        ?: rootInActiveWindow?.packageName?.toString()
+        ?: ""
+      if (pkg.isNotEmpty()) {
+        lastForegroundPackage = pkg
+      }
+      val nowElapsed = SystemClock.elapsedRealtime()
+      val now = System.currentTimeMillis()
+
+      // 1. Enforce active CountdownActivity — block leaving/escaping before countdown completes
+      val hasPendingSaverAction = SaverPrefs.getPendingAction(this) != SaverPrefs.ACTION_NONE
+      if (shouldBlockPackageDuringCountdown(
+          pkg = pkg,
+          ownPackageName = packageName,
+          isEnforcementPending = CountdownActivity.isEnforcementPending,
+          isBiometricInProgress = CountdownActivity.isBiometricAuthInProgress,
+          isCountdownActive = CountdownActivity.isActive,
+          hasPendingSaverAction = hasPendingSaverAction,
+          supportedA11yPackages = OemBatterySaver.supportedAccessibilityPackages()
+        )
+      ) {
+        val reopenCooldownMs = if (CountdownActivity.isActive) 400L else 180L
+        if ((nowElapsed - lastOverlayReopenElapsedMs) >= reopenCooldownMs) {
+          lastOverlayReopenElapsedMs = nowElapsed
           try {
-            startActivity(
-              Intent(this, MindfulPauseActivity::class.java).apply {
-                putExtra(MindfulPauseActivity.EXTRA_TARGET_PACKAGE, pkg)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-              }
-            )
-          } catch (_: Exception) {
+            Log.i("OtoUltra", "Countdown enforcement re-bringing overlay over pkg=$pkg")
+            startActivity(CountdownActivity.buildReopenIntent(this))
+          } catch (e: Exception) {
+            Log.w("OtoUltra", "Countdown re-open failed: ${e.message}")
+            try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (_: Exception) {}
           }
-          return
+        }
+        return
+      }
+
+      // 2. Enforce active 10-second Mindful Time-Up lockout — block returning/escaping until 10s ends
+      val activeTimeUp = MindfulPauseHelper.anyActiveTimeUpLockout(now, this)
+      if (activeTimeUp != null &&
+        pkg.isNotEmpty() &&
+        pkg != packageName &&
+        (!MindfulPauseHelper.isOverlayActive || pkg != "com.android.systemui")
+      ) {
+        val reopenCooldownMs = if (MindfulPauseHelper.isOverlayActive) 400L else 180L
+        if ((nowElapsed - lastOverlayReopenElapsedMs) >= reopenCooldownMs) {
+          lastOverlayReopenElapsedMs = nowElapsed
+          val (lockedPkg, lockout) = activeTimeUp
+          try {
+            Log.i("OtoUltra", "Mindful 10s Time-Up re-bringing overlay over pkg=$pkg (target=$lockedPkg)")
+            startActivity(
+              MindfulPauseHelper.buildTimeUpIntent(
+                context = this,
+                packageName = lockedPkg,
+                graceMinutes = lockout.graceMinutes,
+                timeUpEndMs = lockout.endMs
+              )
+            )
+          } catch (e: Exception) {
+            Log.w("OtoUltra", "Mindful Time-Up re-open failed: ${e.message}")
+            try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (_: Exception) {}
+          }
+        }
+        return
+      }
+
+      // 3. Mindful Pause / Expired Grace detection
+      val strictUnlockMode = SaverPrefs.isUnlockStrictMindfulActiveToday(this)
+      val mindfulActive = MindfulPauseHelper.isEffectivelyEnabled(
+        mindfulPauseEnabled = SaverPrefs.isMindfulPauseEnabled(this),
+        strictUnlockOverrideActive = strictUnlockMode
+      )
+      if (pkg.isNotEmpty() && mindfulActive && !SaverPrefs.isVacationMode(this)) {
+        val selected = SaverPrefs.getMindfulPauseApps(this)
+        val decision = MindfulPauseHelper.resolveAppOpenDecision(
+          packageName = pkg,
+          enabled = true,
+          selectedApps = selected,
+          nowMs = now,
+          ownPackageName = packageName,
+          context = this
+        )
+        when (decision.action) {
+          MindfulLaunchAction.TIME_UP_LOCKOUT -> {
+            syncTemporaryWatchAllPackages(this)
+            try {
+              Log.i("OtoUltra", "MindfulPause 10s Time-Up launching on reopen for pkg=$pkg")
+              startActivity(
+                MindfulPauseHelper.buildTimeUpIntent(
+                  context = this,
+                  packageName = pkg,
+                  graceMinutes = decision.graceMinutes,
+                  timeUpEndMs = decision.timeUpEndMs
+                )
+              )
+            } catch (e: Exception) {
+              Log.w("OtoUltra", "MindfulPause Time-Up launch failed for $pkg: ${e.message}")
+            }
+            return
+          }
+          MindfulLaunchAction.NORMAL_PAUSE -> {
+            MindfulPauseHelper.markLaunched(pkg, now)
+            try {
+              Log.i("OtoUltra", "MindfulPause launching for pkg=$pkg strict=$strictUnlockMode")
+              startActivity(
+                Intent(this, MindfulPauseActivity::class.java).apply {
+                  putExtra(MindfulPauseActivity.EXTRA_TARGET_PACKAGE, pkg)
+                  putExtra(MindfulPauseActivity.EXTRA_STRICT_UNLOCK_MODE, strictUnlockMode)
+                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+              )
+            } catch (e: Exception) {
+              Log.w("OtoUltra", "MindfulPause launch failed for $pkg: ${e.message}")
+            }
+            return
+          }
+          MindfulLaunchAction.NONE -> Unit
         }
       }
     }

@@ -60,6 +60,26 @@ data class ScheduledCalendarReminder(
   val isSnoozed: Boolean = false
 )
 
+object CalendarReminderTtsTiming {
+  const val TTS_DELAY_AFTER_ALARM_MS = 3_000L
+  const val TTS_RESUME_FALLBACK_MS = 12_000L
+
+  fun computeTtsDelayMs(soundEnabled: Boolean, ttsEnabled: Boolean): Long {
+    if (!ttsEnabled) return -1L
+    return if (soundEnabled) TTS_DELAY_AFTER_ALARM_MS else 0L
+  }
+
+  fun shouldResumeAlarmAfterTts(
+    soundEnabled: Boolean,
+    alertsStopped: Boolean,
+    actionHandled: Boolean,
+    nowMs: Long,
+    alertTimeoutAtMs: Long
+  ): Boolean {
+    return soundEnabled && !alertsStopped && !actionHandled && nowMs < alertTimeoutAtMs
+  }
+}
+
 object CalendarReminderHelper {
   private const val ALARM_REQ_CODE = 3010
   private const val DEFAULT_CALENDAR_COLOR = 0xFF3B82F6.toInt()
